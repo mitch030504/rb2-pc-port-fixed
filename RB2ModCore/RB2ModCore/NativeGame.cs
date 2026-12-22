@@ -1,0 +1,77 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+
+namespace RB2ModCore;
+
+/// <summary>The game program that Game/build.sh makes. It reads the disc image or folder directly and takes its settings from rb2.toml.</summary>
+public static class NativeGame
+{
+	/// <summary>The program in this folder, or null.</summary>
+	public static string? Program(string root)
+	{
+		string path = Path.Combine(root, OperatingSystem.IsWindows() ? "rb2.exe" : "rb2");
+		return File.Exists(path) ? path : null;
+	}
+
+	/// <summary>The player's disc image or game folder, or null when none is chosen or it is gone.</summary>
+	public static string? Source(string root)
+	{
+		string file = ConfigFile(root);
+		string? path = File.Exists(file) ? Get(File.ReadAllText(file), "title.game_root") : null;
+		return File.Exists(path) || Directory.Exists(path) ? path : null;
+	}
+
+	public static ProcessStartInfo Start(string root) => new(Program(root)!, ["--app.root=" + root]) { WorkingDirectory = root, UseShellExecute = false };
+
+	/// <summary>Writes these settings to rb2.toml. What else is in there stays: the game's own settings screen saves there too.</summary>
+	public static void Save(string root, IEnumerable<KeyValuePair<string, object>> settings)
+	{
+		string file = ConfigFile(root), text = File.Exists(file) ? File.ReadAllText(file) : "";
+		foreach ((string name, object value) in settings) text = Set(text, name, value);
+		File.WriteAllText(file + ".tmp", text);
+		File.Move(file + ".tmp", file, overwrite: true);
+	}
+
+	private static string ConfigFile(string root) => Path.Combine(root, "rb2.toml");
+
+	private static string Quote(string text) => "\"" + text.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+
+	/// <summary>`name` is table.key, as in gpu.vsync. Knows only the form that the game writes: one line for each key, under its [table].</summary>
+	internal static string Set(string text, string name, object value)
+	{
+		string written = value switch { bool b => b ? "true" : "false", string s => Quote(s), _ => FormattableString.Invariant($"{value}") };
+		List<string> lines = [.. text.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n')];
+		(int end, int line) = Find(lines, name);
+		string entry = $"{name[(name.LastIndexOf('.') + 1)..]} = {written}";
+		if (line >= 0) lines[line] = entry;
+		else if (end > 0) lines.Insert(end, entry);
+		else lines.AddRange([$"[{name[..name.LastIndexOf('.')]}]", entry]);
+		return string.Join('\n', lines).TrimStart('\n') + "\n";
+	}
+
+	internal static string? Get(string text, string name)
+	{
+		string[] lines = text.ReplaceLineEndings("\n").Split('\n');
+		int line = Find(lines, name).Line;
+		if (line < 0) return null;
+		string value = lines[line][(lines[line].IndexOf('=') + 1)..].Trim();
+		if (value.Length >= 2 && value[0] == '\'' && value[^1] == '\'') return value[1..^1];
+		return value.Trim('"').Replace("\\\"", "\"").Replace("\\\\", "\\");
+	}
+
+	/// <summary>The line after the last one of the table, 0 if there is no such table, and the line of the key, -1 if there is none.</summary>
+	private static (int End, int Line) Find(IReadOnlyList<string> lines, string name)
+	{
+		int dot = name.LastIndexOf('.'), end = 0;
+		for (int i = 0; i < lines.Count; i++)
+		{
+			string line = lines[i].Trim();
+			if (end > 0 && line.StartsWith('[')) break;
+			if (line == $"[{name[..dot]}]" || (end > 0 && line.Length > 0)) end = i + 1;
+			if (end > 0 && line.Split('=')[0].Trim() == name[(dot + 1)..]) return (end, i);
+		}
+		return (end, -1);
+	}
+}

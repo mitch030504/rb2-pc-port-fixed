@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The library itself: the code in ../Xv2Pack without its test program, behind the 14 exports of the original. -->
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Xv2Pack/*.cs" Exclude="../Xv2Pack/Program.cs;../Xv2Pack/Dump.cs;../Xv2Pack/*Samples.cs" />
+  </ItemGroup>
+</Project>

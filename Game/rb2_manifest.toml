@@ -1,0 +1,14 @@
+[project]
+name = "rb2"
+sdk_version = "0.15.0"
+game_root = "assets"
+hook_sources = ["src"]
+
+[entrypoint]
+file_path = "assets/default.xex"
+out_directory_path = "generated/default"
+includes = []
+
+[entrypoint.functions]
+# Reached only by a jump from another function, so the analysis takes it for a part of that one.
+0x82228868 = {}

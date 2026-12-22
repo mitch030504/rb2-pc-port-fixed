@@ -1,0 +1,244 @@
+address	size	evidence
+140048750	11594	RB2_TEST_ITEM_CUSTOMS
+14004cbc0	4249	RB2_VOICE_CHAIN
+1400d6f70	244	RB2_TEST_CHIP_PAD_MB | rb2::charsel::ClonePrivateChip(PPCContext &, std::uint8_t *, std::uint32_t, std::uint32_t)::(lambda)::operator()
+1400d70a0	552	rb2::charsel::ReleasePrivateChips
+1400d7ee0	348	rb2::charsel::CommitNativeCostume
+1400d81f0	1131	rb2::charsel::SetPageHover
+1400d8860	2249	rb2::charsel::DirectAddonPick
+1400d9220	299	rb2::charsel::DirectAddonPick(PPCContext &, std::uint8_t *, std::uint32_t, std::size_t)::(lambda)::operator()
+1400d9620	2177	rb2::charsel::DirectEnhancedPick
+1400f0810	58	RB2_PERFORMANCE_RUN
+14014a5c0	49112	RB2_PC_CharacterSelect
+1401a6b10	2489	RB2_IORAM_IN_EXTENSION | RB2_VRAM_IN_EXTENSION
+1401a99b0	667	RB2_KARNEL_EXTRA_MB
+1401a9cd0	865	RB2_KARNEL_MB
+1401aa360	1463	RB2_IORAM_EXTRA_MB | RB2_MAIN_KEEP_MB | RB2_VRAM_EXTRA_MB
+1401dfdb0	679	rb2::clip_camera::OnEvent
+1401e0090	314	rb2::szfx::ArmSpaCamera
+1401e7580	10951	RB2_XV2_BONELOG | RB2_XV2_BONE_TURN | RB2_XV2_RAW_TARGET
+1401f0190	10962	RB2_XV2_TEXLOG
+14024aa40	469	RB2_XV2FACE_TRACE
+140255fe0	53	RB2_GIANT_THROW_RATIO
+14025a080	2616	RB2_GIANT_CAM_BACK | RB2_GIANT_CAM_PITCH | RB2_GIANT_CAM_RAISE | RB2_GIANT_FACING_BACK | RB2_GIANT_FACING_PITCH_MAX | RB2_GIANT_FACING_PITCH_MIN | RB2_GIANT_FACING_SELF_MARGIN | RB2_GIANT_FACING_UP
+14025ef60	193	RB2_HANG_SAMPLER
+140268de0	128	RB2_PERF
+140268e60	174	RB2_PERF
+140268f10	1587	RB2_PERF
+140269970	381	RB2_SZ_PHYSICS
+14026c420	6240	RB2_PERF | RB2_SZ_PHYSICS
+140274010	28148	RB2_SZ_RIGS
+1402ac780	83	RB2_RB1_SHADERS
+1402ae9e0	80	RB2_NATIVE_SKINNING
+1402b0000	47	RB2_NATIVE_VERTEX_COPY
+1402b08b0	1389	rb2::platform::pc::graphics::(anonymous namespace)::NoteFrameGap
+1402b0f10	4256	RB2_ASYNC_PIPELINES | RB2_FRAME_SKIP | rb2::platform::pc::graphics::LoadPerformanceSettings
+1402b2300	330	rb2::platform::pc::graphics::BeginNormalFrame
+1402b2d80	2816	rb2::platform::pc::graphics::EnableShaderStorage
+1402b3d50	324	rb2::platform::pc::audio::LogOnce
+1402b3fe0	1507	rb2::platform::pc::audio::(anonymous namespace)::Scan
+1402b5410	3934	rb2::platform::pc::audio::(anonymous namespace)::LogIntro
+1402b6d80	900	rb2::platform::pc::audio::(anonymous namespace)::TransformationSound
+1402b87b0	7353	rb2::platform::pc::audio::(anonymous namespace)::ReadFile
+1402bd570	738	rb2::platform::pc::character_select::ApplyPackageFusionPage
+1402bdb50	807	rb2::platform::pc::character_select::ProjectPackageFusionCommand
+1402be860	4613	rb2::platform::pc::battle_flow::(anonymous namespace)::Prepare | rb2::platform::pc::battle_flow::(anonymous namespace)::Ready | rb2::platform::pc::battle_flow::(anonymous namespace)::Scan
+1402bfef0	3601	rb2::platform::pc::battle_flow::(anonymous namespace)::ReadFile
+1402c1a80	2848	rb2::platform::pc::battle_flow::(anonymous namespace)::Scan | rb2::platform::pc::battle_flow::TransformationLoopHold::TransformationLoopHold
+1402c2df0	2528	rb2::platform::pc::battle_flow::(anonymous namespace)::ScanPackage
+1402c45c0	5064	rb2::platform::pc::ps3_native::(anonymous namespace)::CompletePs3Material
+1402c5c70	1460	rb2::platform::pc::ps3_native::(anonymous namespace)::DescribePs3Texture
+1402c7ca0	23673	RB2_PC_Online
+1402cf680	9833	RB2_PC_Online
+1402d4660	10084	RB2_PROFILE_OUT
+1402d7be0	269	RB2_PROFILE | RB2_PROFILE_SECONDS
+1402df260	3031	RB2_TEST_HEAP_GUARD | rb2::heap_guard::BeforeFree
+1402e15e0	416	rb2_bone_mark_test
+1402e7800	1732	rb2::teleport::OnEvent
+1402e80b0	637	rb2::teleport::Update
+1402e9230	429	RB2_HIT_HOLD_LOG
+1402e9eb0	128	RB2_HIT_HOLD_LOG
+1402ea250	639	rb2::effect_trigger::OnEvent
+1402ea560	1409	rb2::effect_trigger::BeforeEffectUpdate
+1402ebc00	1519	rb2::intro_waiting_fighter::BeforeFighterDraw
+1402f5cc0	3807	RB2_LIGHT_CAPTURE | RB2_LIGHT_SCAN
+1402f6eb0	128	RB2_LIGHT_CAPTURE
+1402f6f30	312	RB2_LIGHT_CAPTURE
+1402f7140	117	RB2_BATTLE_TRACE
+1402f71c0	5846	RB2_BATTLE_TRACE
+1402f88a0	691	rb2::member_arrival::Update
+1402f9030	3488	rb2::sz_light::BeginModel
+1402f9ea0	1374	RB2_SZ_LIGHT
+1402fa400	1884	RB2_SZ_LIGHT_TRACE
+1402ff520	3592	rb2::engine_launch::(anonymous namespace)::PublishTraining
+1403009b0	977	rb2::engine_launch::(anonymous namespace)::ApplyCpuPlan
+140301940	587	RB2_ENGINE_LAUNCH | rb2::engine_launch::(anonymous namespace)::LoadPlan
+140313cd0	518	rb2::battle_flow::BeforeSceneManagerUpdate
+140314010	455	RB2_ENGINE_LIVE | rb2::engine_live::Start()::(lambda)::operator()
+1403143d0	7956	rb2::engine_live::(anonymous namespace)::Handle
+140316b50	3589	RB2_ENGINE_LIVE
+140317a20	172	RB2_ENGINE_EMBED
+140318320	2847	rb2::engine_live::(anonymous namespace)::Serve
+140327b70	3310	rb2::engine_live::GameplayLog
+1403290b0	1312	rb2::engine_live::ForceRagingSoul
+140329900	1218	rb2::engine_live::ForceSkill
+140329e70	332	rb2::engine_live::CancelForcedSkills
+14032a000	1745	rb2::engine_live::ForceTransform
+14032a860	861	rb2::engine_live::ForceFusion
+14032b730	904	rb2::engine_live::InjectTriggers
+140330980	32	RB2_ENGINE_LIVE
+1403389a0	601	rb2::platform::pc::input::BeginVersusInputSplit
+140338c90	378	rb2::platform::pc::input::EndVersusInputSplit
+140339ea0	1327	rb2::charsel::guest::DeviceAlloc
+14033a490	936	rb2::charsel::guest::WatchDevice
+14033b690	223	rb2::charsel::guest::Step
+14033c0e0	21626	RB2_MAP_DUMP | rb2::charsel::stage::(anonymous namespace)::Animate | rb2::charsel::stage::(anonymous namespace)::EnsureCamera | rb2::charsel::stage::(anonymous namespace)::EnsureLight
+1403430e0	18472	rb2::charsel::stage::(anonymous namespace)::ApplyMapFactory | rb2::charsel::stage::(anonymous namespace)::LoadSea | rb2::charsel::stage::(anonymous namespace)::LoadStage
+14034b890	692	rb2::charsel::stage::Release
+14034bf80	5098	rb2::charsel::stage::(anonymous namespace)::ReadStageFiles
+140352340	8383	rb2::charsel::mapdump::DumpMapState
+1403594e0	855	RB2_MAP_DUMP
+14035a3a0	5739	rb2::charsel::model::(anonymous namespace)::Build
+140360bb0	4070	rb2::charsel::model::BuildRing
+1403629b0	5497	rb2::charsel::model::DrawViewer
+140364ee0	1759	rb2::charsel::model::DrawShadows
+140365680	1554	rb2::charsel::model::Release
+140366850	211	rb2::charsel::model::(anonymous namespace)::TakeJobs
+140366930	184	rb2::charsel::model::(anonymous namespace)::TakeJobs
+140367d80	183	rb2::charsel::model::(anonymous namespace)::Trace
+140368fa0	5625	rb2::charsel::model::(anonymous namespace)::Prepare
+14036a5a0	246	rb2::charsel::model::(anonymous namespace)::PrepareAddonFace
+14036cf70	3636	rb2::charsel::model::(anonymous namespace)::RetailResolver(const std::string &, const std::string &)::(lambda)::operator()
+14036e290	1292	rb2::charsel::model::(anonymous namespace)::ReplacementPack
+140373a10	5388	RB2_TEST_CHARSEL_TRACE | rb2::charsel::(anonymous namespace)::BeginSession
+140375510	48762	rb2::charsel::(anonymous namespace)::DrawScene | rb2::charsel::(anonymous namespace)::ReadPlayers | rb2::charsel::(anonymous namespace)::RestorePickTab | rb2::charsel::(anonymous namespace)::SaveLastCostume | rb2::charsel::(anonymous namespace)::UpdatePowerBattle | rb2::charsel::(anonymous namespace)::UpdateUnavailable
+140387b20	650	rb2::charsel::(anonymous namespace)::LogOnce
+140389590	1067	rb2::charsel::(anonymous namespace)::InjectMenuDirection
+140389df0	3743	rb2::charsel::(anonymous namespace)::EndSession
+14038b040	179	rb2::charsel::PlanGridMove
+14038b630	2231	rb2::charsel::FilterPad
+14038d040	743	rb2::charsel::(anonymous namespace)::ApplyPose
+14038d3f0	156	rb2::charsel::FilterTabs
+14038d810	1373	rb2::charsel::(anonymous namespace)::CostumeList
+140391060	10778	rb2::charsel::(anonymous namespace)::CurrentSubmenu
+140397cb0	944	rb2::charsel::(anonymous namespace)::Loadout
+14039b540	3077	rb2::charsel::(anonymous namespace)::DirectoryOf
+1403a9f10	23285	rb2::charsel::grid::(anonymous namespace)::PumpLater | rb2::charsel::grid::(anonymous namespace)::ShowArt | rb2::charsel::grid::(anonymous namespace)::StartArt
+1403c69d0	6103	rb2::charsel::addons::(anonymous namespace)::Build
+1403ca790	2304	rb2::charsel::addons::(anonymous namespace)::ModelOf
+1403cd320	1964	rb2::charsel::addons::ChipFor
+1403d20e0	2691	rb2::charsel::pages::BeforeGridUpdate
+1403d3f40	472	rb2::charsel::pages::(anonymous namespace)::EnterSplit
+1403d4150	456	rb2::charsel::pages::(anonymous namespace)::LeaveSplit
+1403d4350	2366	rb2::charsel::pages::(anonymous namespace)::SplitUpdate
+1403d4d30	956	rb2::charsel::pages::(anonymous namespace)::PlayEntry
+1403d5d70	1134	rb2::charsel::pages::SessionEnd
+1403d6330	2974	RB2_TEST_EXTRA_PAGES | rb2::charsel::pages::(anonymous namespace)::BuildEntries
+1403d77c0	3894	rb2::charsel::pages::(anonymous namespace)::ChipTexture
+1403deb00	2920	RB2_TRACE_AFS | RB2_TRACE_AFS='{}' is unknown; AFS tracing is disabled | rb2::diagnostics::(anonymous namespace)::InitializeFromEnvironment | rb2::diagnostics::(anonymous namespace)::WriteLineLocked
+1403e08f0	626	RB2_TRACE_CHARACTER
+1403e13e0	492	rb2::diagnostics::(anonymous namespace)::WriteLineLocked
+1403e5880	1677	RB2_CHARACTER_MAP_TRACE
+1403e87e0	2141	RB2_CHARACTER_VISUAL_TRACE
+1403edf00	451	RB2_CHARACTER_SELECT_TRACE
+1403f0800	1677	RB2_CHARACTER_SELECT_CONTRACT_TRACE
+1403f3190	1677	RB2_CHARACTER_SELECT_PARITY_TRACE
+1403f72b0	1661	RB2_TRACE_NEW_SLOTS
+1403f8100	2375	RB2_TRACE_ENHANCED_MOD
+1403fb260	2326	RB2_MOD_CUSTOMIZATION_TRACE
+140402ee0	5805	RB2_CHARACTER_SELECT_FULL_DIAGNOSTIC | RB2_CHARACTER_SELECT_RUNTIME_CLOSURE_DIAGNOSTIC
+14040a910	201	RB2_CHARACTER_SELECT_DEEP_NODE_TRACE
+140419970	587	RB2_TRACE_CONTENT_RESOLUTION
+14041c550	444	RB2_TRACE_SAVE
+14041d550	445	RB2_TRACE_INPUT
+14041e000	864	RB2_TRACE_RENDERER
+140423dd0	861	rb2::reconstructed::maps::ReleasePcMapPrivateBackings
+140425f10	10017	rb2::reconstructed::maps::LoadPcMapVertexBanks
+140428fb0	395	rb2::reconstructed::maps::ReleasePcMapVertexBanks
+140429b10	843	rb2::reconstructed::maps::PreparePcMapVertexBank
+14042a2f0	1254	rb2::reconstructed::maps::AuditPcMapVertexBank
+14042eb90	1432	rb2::platform::pc::ost::ExtraTrackIndex
+14042f2f0	1126	rb2::platform::pc::ost::GuestTitle
+1404319f0	4034	rb2::platform::pc::ost::(anonymous namespace)::Tracks()::(lambda)::operator()
+140434390	977	rb2::options::SetCharacterSelectStyle
+140434e70	8073	rb2::options::(anonymous namespace)::ShowRow
+140437760	4106	rb2::options::(anonymous namespace)::PcHelpText
+140439ff0	1748	rb2::options::(anonymous namespace)::ImagesInstalled()::(lambda)::operator()
+14043b340	8907	RB2_TEST_INPUT | rb2::test_driver::(anonymous namespace)::Load
+14043dc00	3878	rb2::test_driver::FilterPad
+14043ef00	11617	rb2::test_driver::(anonymous namespace)::Tick
+140443d50	872	rb2::test_driver::NoteMainMenu
+140444160	562	rb2::test_driver::NoteOptionsScreen
+140444400	465	rb2::test_driver::NoteCharacterSelectReady
+140444640	606	rb2::test_driver::NoteCharacterSelectStart
+1404459b0	272	rb2::test_driver::(anonymous namespace)::Tick(Runner &)::(lambda)::operator()
+140445f00	217	rb2::test_driver::(anonymous namespace)::Quit
+140446060	315	rb2::test_driver::(anonymous namespace)::Tick(Runner &)::(lambda)::operator()
+140446260	381	rb2::test_driver::(anonymous namespace)::Tick(Runner &)::(lambda)::operator()
+1421c57c0	421	rb2::photo_mode::SetTestCamera
+1421c73c0	1448	rb2::photo_mode::NoteRenderPass
+1421c94a0	21921	rb2::photo_mode::(anonymous namespace)::Enter | rb2::photo_mode::(anonymous namespace)::Tick | rb2::photo_mode::(anonymous namespace)::UpdateHideUi
+1421cfa70	6326	rb2::photo_mode::(anonymous namespace)::DrawUi
+1421d1960	2939	rb2::photo_mode::(anonymous namespace)::Exit
+1421dd050	2716	RB2_TT_MOVE_TRACE
+1421e0fa0	6012	RB2_ENGINE_LAUNCH | RB2_TAG_TEAM | RB2_TT_CROWD
+1421e2a20	53	RB2_TAG_TEAM_CAMERA_BACK
+1421e7df0	4058	RB2_TAG_TEAM_HUD_LIFE
+1421ea480	8338	RB2_TAG_TEAM_ROTATION
+1421ec6f0	1674	RB2_TT_MOVE_TRACE
+1421ed190	409	RB2_TT_MOVE_TRACE
+1421ed390	216	RB2_TT_MOVE_TRACE
+1421ed4a0	1730	RB2_TT_MOVE_TRACE
+1421eeae0	7892	RB2_TAG_TEAM_NO_FX | RB2_TT_MOVE_TRACE
+1421f0ef0	6006	RB2_TT_MOVE_TRACE
+1421f4380	2257	RB2_TT_BLAST_TEST
+1421f4de0	4046	RB2_TT_MOVE_TRACE
+1421f5fe0	51	RB2_TT_HIDE_KIND
+1421fb140	57	RB2_TT_FX_EVERY
+1421ff3a0	1472	RB2_TT_KO
+1421ffee0	43033	RB2_TT_BLAST_TEST | RB2_TT_HEAPCHECK | RB2_TT_KI_TRACE | RB2_TT_LOADER_DUMP | RB2_TT_MOVE_TRACE | RB2_TT_WATCH_AT | RB2_TT_WATCH_AURA | RB2_TT_WATCH_HIT
+14220df60	49	RB2_TT_RESTART_AT
+142213bb0	729	rb2::tag_team::MenuConfirm
+1422159f0	3474	RB2_TT_DESTROY_MODELS
+142216d50	1928	RB2_TAG_TEAM_ACTION_CAMERAS
+142217520	605	RB2_TAG_TEAM_SKILL_CAMERAS
+142217fa0	2357	RB2_TT_BANK_TRACE
+142219910	4369	RB2_TT_CROWD_NOFX | RB2_TT_MOVE_TRACE
+14221faa0	1765	RB2_TT_ROYALE_RETAIL
+142220b40	213	RB2_TT_OFF
+142220d80	53	RB2_TAG_TEAM_OFFSET
+142224220	57	RB2_TT_PROXY_AT
+142225740	117	RB2_TT_PARTNER_CAM_PLACE
+1422260a0	51	RB2_TT_SKILL_ONLY
+142226dc0	3824	RB2_TT_TEAM_NODES
+1422294b0	64	RB2_TT_EXTRA_LOADS
+14222b900	68	RB2_TT_DRAWN
+14222b950	68	RB2_TT_LOD
+142240040	178	RB2_TRACE_FRAME_TIMING
+142240470	1055	RB2_FRAME_TIMING_TRACE_PATH
+142333fc0	43	RB2_GPU_TEST_PIPELINE_DELAY_MS
+142382460	2853	RB2_TEST_BACKGROUND
+142399b00	2289	RB2_CONTENT_ROOT | RB2_PC_Content
+1424ca5a0	14452	rb2::pc::character_select::PcTextureOverrideCatalog::Load
+14250ba60	1652	RB2_NATIVE_ADDON_IDENTITY_TRACE
+1425289f0	5831	RB2_Original_DLC
+142544cc0	2780	rb2::platform::pc::diagnostics::(anonymous namespace)::LogCallStack | rb2::platform::pc::diagnostics::(anonymous namespace)::LogUnhandledException
+142545ae0	1973	rb2::platform::pc::diagnostics::LogEnvironmentSummary
+1425463c0	3891	rb2::platform::pc::diagnostics::LogHardwareSummary
+142547620	638	rb2::platform::pc::diagnostics::EnableGpuCrashData
+142547900	1886	rb2::platform::pc::diagnostics::LogGpuLoss
+1425488c0	585	rb2::platform::pc::diagnostics::(anonymous namespace)::LogMemoryNow
+142548d50	2065	rb2::platform::pc::diagnostics::ShowStartupFailure
+142549df0	681	rb2::platform::pc::diagnostics::(anonymous namespace)::LogFatal
+1425521a0	1503	RB2_ENGINE_PARENT | RB2_TEST_BACKGROUND
+142681c20	32433	RB2_GPU_FETCH_TRACE | RB2_SHADOW_MAP_LIT
+1426af5c0	63	RB2_GPU_TEST_LOAD
+1426af600	353	RB2_GPU_TIMING
+142731df0	5541	RB2_PS3_CHARACTER_ADAPTER
+142788d80	8190	RB2_D3D12_GBV
+1427b6040	560	RB2_XMA_TRACE
+1427f89c0	1863	RB2_XV2_GLARE_NOCACHE
+1427fa480	16403	RB2_XV2_GLARE | RB2_XV2_MAIN_ONLY | RB2_XV2_NO_SCENE_COPY | RB2_XV2_PROBE | RB2_XV2_SCENE_FULL | RB2_XV2_SKIP_LOWREZ | RB2_XV2_TARGETLOG | RB2_XV2_TEXCHECK | RB2_XV2_VCOL
+142803350	5017	RB2_XV2_GLARE_MASK_ONLY | RB2_XV2_NO_GLARE
+142809e60	56	RB2_XV2_SWAP
+14282ebf0	1152	RB2_TEST_DRAW_CAPTURE_VB

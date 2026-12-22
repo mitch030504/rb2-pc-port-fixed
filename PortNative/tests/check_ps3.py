@@ -1,0 +1,138 @@
+"""Compares how PS3 character files are judged and converted with what the original game program does.
+
+  python3 tests/check_ps3.py ./scan_mods             compare with the recorded results
+  python3 tests/check_ps3.py --record GAME_FOLDER    record them again, from a copy of the game that writes a log
+"""
+import hashlib, json, pathlib, random, shutil, sys, tempfile
+
+import check_scan
+from check import clean, run_original, run_program
+from ps3_cases import character_files, pack, structure_and_pixels
+from ps3_effect_cases import attack_files, moveset_files
+
+RESULTS = pathlib.Path(__file__).with_name("original_ps3_results.json")
+CHARACTERS, ADDED, EFFECTS = 300, 120, 200
+
+
+def fill(root):
+    for number in range(CHARACTERS):
+        folder = root / f"Modloader/Characters/{number:03}"
+        (folder / "content").mkdir(parents=True)
+        (folder / "mod.toml").write_text(f'schema_version = 1\nid = "ps3.{number}"\nname = "x"\nkind = "override"\nplatform = "ps3"\n')
+        for name, data in character_files(random.Random(number), f"{number}_a").items(): (folder / "content" / name).write_bytes(data)
+    for number in range(300, 300 + ADDED): added_character(root / f"Modloader/Characters/{number}_goku_0", number, random.Random(number))
+    own = root / "content/characters/blasts"  # the base game's attacks
+    own.mkdir(parents=True)  # must not exist: clean_all() removes it
+    for number in range(500, 500 + EFFECTS): effects_character(root / f"Modloader/Characters/{number}_goku_0", number, random.Random(number), own)
+
+
+def effects_character(folder, number, rng, own):
+    numbers, moves = [number] + rng.choice([[], [], [number + 300]]), rng.random() < .5
+    forms, platform = [], rng.choice(["", 'platform = "ps3"\n'])
+    for n in numbers:
+        form = {"id": n, "name": "F", "model": "rb2:characters/003", "moveset" if moves else "attacks": f"local:f{n}"}
+        files = moveset_files(rng, n) if moves else {}
+        if not moves:
+            form["presets"] = [{"name": f"p{k}", "items": [None] * 10, "skills": [0, 1, 2, 3, 4]} for k in range(4)]
+            for attack in range(5):
+                made, base = attack_files(rng, n, attack)
+                files |= made
+                for name, data in base.items(): (own / name).write_bytes(data)
+        if rng.random() < .05: files.popitem()
+        if rng.random() < .1: files[rng.choice(list(files))] = b"nothing"
+        (folder / f"f{n}").mkdir(parents=True)
+        for name, data in files.items(): (folder / f"f{n}" / name).write_bytes(data)
+        forms.append(form)
+    (folder / "character.json").write_text(json.dumps({"schema_version": 4, "id": number, "name": "N", "extends": "rb2:characters/003", "forms": forms}))
+    (folder / "mod.toml").write_text(f'schema_version = 1\nid = "effects.{number}"\nname = "x"\nkind = "addon"\n{platform}[character]\nname = "c"\nrequested_id = {number}\n')
+
+
+def check_object(program):
+    """An attack with a rock: refused by the original, so there is nothing to compare with."""
+    with tempfile.TemporaryDirectory() as temp:
+        root, rng = pathlib.Path(temp), random.Random(3)
+        folder = root / "Modloader/Characters/500_goku_0"
+        (folder / "a").mkdir(parents=True)
+        skill, rock = structure_and_pixels(rng, damaged=False), structure_and_pixels(rng, damaged=False)
+        for attack in range(14):
+            name = f"blast_chara_500_{attack:02}"
+            effects = pack([("skill_m.pak", pack([("skill.spr", skill[0])])), ("rock.spr", rock[0])])
+            for file, parts in {f"operate_{name}": [(f"operate_{name}.pak", pack([("x.pak", b"")])), (f"effect_{name}_m.pak", effects)], f"effect_{name}_i": [(f"effect_{name}_i.pak", pack([]))],
+                                f"effect_{name}_v": [(f"effect_{name}_v.pak", pack([("rock.vram", rock[1]), ("skill.vram", skill[1])])), ("mark_ps3.dat", b"")]}.items():
+                (folder / "a" / f"{file}.pak").write_bytes(pack(parts))
+        (folder / "character.json").write_text(json.dumps({"schema_version": 3, "id": 500, "name": "N", "extends": "rb2:characters/003", "forms": [{"id": 500, "name": "F", "model": "rb2:characters/003", "attacks": "local:a"}]}))
+        log = run_program(program, root)
+        made = [p.read_bytes() for p in root.glob("Modloader/Cache/PS3BattleEffects/*/operate_*")]
+        assert log.count("native_ps3_blast_triplet") == 14 and all(b"SPRP" not in data and data.count(b"SPR3") == 2 for data in made), "an attack with an object is not converted"
+
+
+def clean_all(root):
+    clean(root)
+    shutil.rmtree(root / "content/characters", ignore_errors=True)
+
+
+
+def added_character(folder, number, rng):
+    costumes = rng.choice([[1], [1, 2]])
+    models = {name: data for costume in costumes for name, data in character_files(rng, f"{number}_goku_{costume}p").items()}
+    config = {"schema_version": 3, "id": number, "name": "N"}
+    manifest = f'schema_version = 1\nid = "added.{number}"\nname = "x"\nkind = "addon"\n' + rng.choice(["", 'platform = "ps3"\n']) + f'[character]\nname = "c"\nrequested_id = {number}\ncostumes = [{", ".join(f"{{id = {c}}}" for c in costumes)}]\n'
+    if rng.random() < .5:
+        config |= {"extends": "rb2:characters/001", "forms": [{"id": number, "name": "F", "model": "local:model", "costumes": costumes}]}
+        content = folder / "model"
+    else:  # everything in one folder
+        config |= {"schema_version": 1, "costumes": costumes}
+        manifest += 'content_mode = "independent"\n'
+        content = folder / "content"
+        others = ["operate_character_{}_m", "effect_chara_{}_v", "character_face_{}_s", "character_face_{}_v", "operate_blast_chara_{}_00", "effect_blast_chara_{}_00_i", "effect_blast_chara_{}_00_v"]
+        models |= {other.format(number) + ".pak": b"x" for other in others}
+    content.mkdir(parents=True)
+    (folder / "character.json").write_text(json.dumps(config))
+    if "extends" not in config or rng.random() < .7: (folder / "mod.toml").write_text(manifest)
+    for name, data in models.items(): (content / name).write_bytes(data)
+
+
+def result(root, log):
+    made = root / "Modloader/Cache"
+    files = {str(p.relative_to(made).as_posix()): hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(made.glob("PS3*/**/*")) if p.is_file() and p.name != "model_kinds.tsv"}
+    return {"lines": check_scan.lines(log), "files": files}
+
+
+def split(found, direct):
+    """The original leaves files that are surely from the PS3 to its graphics code; here they are converted like the others. Gives (the rest, the lines of those)."""
+    own = [line for line in found["lines"] if set(line.split()) & direct]
+    files = {name: value for name, value in found["files"].items() if name.split("/")[1].split("-form")[0].replace("_", ".") not in direct}
+    return {"lines": [line for line in found["lines"] if line not in own and not line.startswith("active_overrides")], "files": files}, own
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "--record":
+        root = pathlib.Path(sys.argv[2]).resolve()
+        clean(root); fill(root); run_original(root)  # fill() refuses a folder with extracted attacks
+        found = result(root, (root / "Modloader/Cache/Logs/modloader.log").read_text(encoding="utf-8", errors="replace"))
+        clean_all(root); RESULTS.write_text(json.dumps(found, indent=0))
+        print(len(found["lines"]), "lines,", len(found["files"]), "files")
+    elif len(sys.argv) == 2:
+        wanted = json.loads(RESULTS.read_text())
+        with tempfile.TemporaryDirectory() as temp:
+            root = pathlib.Path(temp); (root / "content").mkdir(); fill(root)
+            program = str(pathlib.Path(sys.argv[1]).resolve())
+            got = result(root, run_program(program, root))
+            assert result(root, run_program(program, root)) == got, "the second run, which uses the converted files again, gives another result"
+        check_object(program)
+        direct = {line.split()[1] for line in wanted["lines"] if line.startswith("native_ps3_direct")}
+        (wanted, _), (got, own) = split(wanted, direct), split(got, direct)
+        silent = {f.split("/")[1] for f in got["files"]} - {f.split("/")[1] for f in wanted["files"]}  # the same kind, in a place where the original logs nothing
+        got["files"] = {f: value for f, value in got["files"].items() if f.split("/")[1] not in silent}
+        assert len(silent) == 1, silent
+        bad = {line.split()[1] for line in own if "_rejected" in line}
+        done = {line.split()[1] for line in own if line.startswith("native_ps3_direct") and "Cache/" in line} - bad
+        print(f"{len(done | silent)} mods converted that the original left alone, {len(bad)} damaged ones refused")
+        assert bad | done == direct and len(done) > len(bad), sorted(direct - bad - done)
+        for line in sorted(set(wanted["lines"]) ^ set(got["lines"]))[:10]: print("  only original:" if line in wanted["lines"] else "  only rebuilt: ", line)
+        wrong = [f for f in wanted["files"].keys() | got["files"].keys() if wanted["files"].get(f) != got["files"].get(f)]
+        for file in sorted(wrong)[:10]: print("  different file:", file)
+        print(f"{len(wanted['files']) - len(wrong)} of {len(wanted['files'])} converted files the same; {'the same' if wanted['lines'] == got['lines'] else 'DIFFERENT'} {len(wanted['lines'])} lines")
+        sys.exit(bool(wrong) or wanted["lines"] != got["lines"])
+    else:
+        sys.exit(__doc__)

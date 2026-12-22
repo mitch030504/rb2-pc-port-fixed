@@ -2,80 +2,44 @@
   "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
   "format": 1,
   "name": "Raging Blast 2 PC Port",
-  "repo": "Castlesea/rb2-pc-port",
-  "game": {
-    "kind": "iso_or_folder",
-    "label": "Your Dragon Ball: Raging Blast 2 (USA) (Rev 1) Xbox 360 disc image (.iso), or its folder with default.xex.",
-    "check": { "file": "default.xex", "xdvdfs": "default.xex", "ids": ["4E4D0826"] },
-    "dumps": [{ "name": "USA (Rev 1)", "size": 7838695424, "crc32": "a929eb9d" }]
-  },
+  "repo": "mitch030504/rb2-pc-port-fixed",
   "inputs": [
     {
       "id": "game",
       "role": "game",
-      "label": "Your Dragon Ball: Raging Blast 2 (USA) (Rev 1) Xbox 360 disc image (.iso), or its folder with default.xex. Other regions and the first USA release don't work.",
+      "label": "Your Dragon Ball: Raging Blast 2 (USA) Xbox 360 disc image (.iso), or its folder with default.xex. It must be the first release (media ID 04AE7616): Rev 1 and other regions don't work.",
       "formats": [{ "type": "file", "extensions": ["iso"] }, { "type": "folder" }],
-      "check": { "file": "default.xex", "xdvdfs": "default.xex", "ids": ["4E4D0826"] },
-      "dumps": [{ "name": "USA (Rev 1)", "size": 7838695424, "crc32": "a929eb9d" }]
+      "check": { "file": "default.xex", "xdvdfs": "default.xex", "ids": ["4E4D0826"] }
     }
   ],
-  "start": { "program": ["Raging Blast 2.exe"] },
-  "prepare": {
-    "program": ["Raging Blast 2 Launcher.exe"],
-    "args": ["--prepare", "--game={input:game}"],
-    "label": "The game's files from your disc, then the port's content (about 1.1 GB to download)",
-    "done": ["{install}/assets/default.xex", "{install}/assets/prepared.json"],
-    "keeps_copy": true
-  },
-  "saves": ["{install}/assets/DB_SAVE", "{install}/SaveData"],
+  "start": { "program": ["rb2", "rb2.exe"], "args": ["--app.root={install}"] },
+  "saves": ["{install}/user/B13EBABEBABEBABE"],
   "folders": {
-    "game": [{ "path": "{install}/assets" }],
-    "saves": [{ "path": "{install}/SaveData" }],
-    "logs": [{ "path": "{install}/Logs" }]
+    "mods": [{ "path": "{install}/Modloader/Characters" }],
+    "saves": [{ "path": "{install}/user" }],
+    "logs": [{ "path": "{install}/logs" }]
   },
+  "mods": { "loader": "folder" },
+  "actions": [{ "id": "mods", "label": "Open Mods Folder", "open": "mods" }],
   "config": [
-    { "id": "main", "format": "ini", "file": [{ "path": "{install}/Config/Graphics.ini" }] },
-    { "id": "diagnostics", "format": "ini", "file": [{ "path": "{install}/Config/Diagnostics.ini" }] },
-    { "id": "save", "format": "ini", "file": [{ "path": "{install}/Config/Save.ini" }] }
+    {
+      "id": "main",
+      "format": "toml",
+      "file": [{ "path": "{install}/rb2.toml" }],
+      "game_path": "title/game_root",
+      "new": { "hid/mnk_mode": "true" }
+    }
   ],
   "settings": [
     {
-      "id": "new_save",
-      "label": "New Save",
-      "group": "Game",
-      "in": "save",
-      "help": "How the game starts when there is no save yet. To start over, close the game and move assets/DB_SAVE out of the game folder. Your current save is never replaced.",
-      "choices": [
-        { "label": "Everything Unlocked", "set": { "save/new_save": "completed" } },
-        { "label": "New Game", "set": { "save/new_save": "new" } }
-      ],
-      "defaults": { "save/new_save": "completed" }
-    },
-    {
-      "id": "display_mode",
+      "id": "fullscreen",
       "label": "Display Mode",
       "group": "Display",
-      "help": "Borderless fills the screen and switches windows quickly.",
       "choices": [
-        { "label": "Windowed", "set": { "graphics/display_mode": "Windowed" } },
-        { "label": "Borderless", "set": { "graphics/display_mode": "Borderless" } },
-        { "label": "Fullscreen", "set": { "graphics/display_mode": "Fullscreen" } }
+        { "label": "Fullscreen", "set": { "ui/fullscreen": "true" } },
+        { "label": "Windowed", "set": { "ui/fullscreen": "false" } }
       ],
-      "defaults": { "graphics/display_mode": "Windowed" }
-    },
-    {
-      "id": "window_size",
-      "label": "Window Size",
-      "group": "Display",
-      "help": "The window's size when the game runs in a window.",
-      "when": { "graphics/display_mode": "Windowed" },
-      "choices": [
-        { "label": "1280 x 720", "set": { "graphics/window_width": "1280", "graphics/window_height": "720" } },
-        { "label": "1600 x 900", "set": { "graphics/window_width": "1600", "graphics/window_height": "900" } },
-        { "label": "1920 x 1080", "set": { "graphics/window_width": "1920", "graphics/window_height": "1080" } },
-        { "label": "2560 x 1440", "set": { "graphics/window_width": "2560", "graphics/window_height": "1440" } }
-      ],
-      "defaults": { "graphics/window_width": "1280", "graphics/window_height": "720" }
+      "defaults": { "ui/fullscreen": "true" }
     },
     {
       "id": "render_resolution",
@@ -83,25 +47,11 @@
       "group": "Graphics",
       "help": "What the game draws at. 720p is the console's own; higher looks sharper and needs a faster graphics card.",
       "choices": [
-        { "label": "720p", "set": { "graphics/internal_width": "1280", "graphics/internal_height": "720" } },
-        { "label": "1080p", "set": { "graphics/internal_width": "1920", "graphics/internal_height": "1080" } },
-        { "label": "1440p", "set": { "graphics/internal_width": "2560", "graphics/internal_height": "1440" } },
-        { "label": "4K", "set": { "graphics/internal_width": "3840", "graphics/internal_height": "2160" } }
+        { "label": "720p", "set": { "gpu/resolution_scale_x": "1", "gpu/resolution_scale_y": "1" } },
+        { "label": "1440p", "set": { "gpu/resolution_scale_x": "2", "gpu/resolution_scale_y": "2" } },
+        { "label": "4K", "set": { "gpu/resolution_scale_x": "3", "gpu/resolution_scale_y": "3" } }
       ],
-      "defaults": { "graphics/internal_width": "1280", "graphics/internal_height": "720" }
-    },
-    {
-      "id": "msaa",
-      "label": "Anti-Aliasing",
-      "group": "Graphics",
-      "help": "Smooths jagged edges. Higher costs more graphics card time.",
-      "choices": [
-        { "label": "Off", "set": { "graphics/msaa": "0" } },
-        { "label": "2x MSAA", "set": { "graphics/msaa": "2" } },
-        { "label": "4x MSAA", "set": { "graphics/msaa": "4" } },
-        { "label": "8x MSAA", "set": { "graphics/msaa": "8" } }
-      ],
-      "defaults": { "graphics/msaa": "0" }
+      "defaults": { "gpu/resolution_scale_x": "1", "gpu/resolution_scale_y": "1" }
     },
     {
       "id": "vsync",
@@ -109,26 +59,24 @@
       "group": "Graphics",
       "help": "Keeps the picture from tearing.",
       "choices": [
-        { "label": "On", "set": { "graphics/vsync": "true" } },
-        { "label": "Off", "set": { "graphics/vsync": "false" } }
+        { "label": "On", "set": { "gpu/vsync": "true" } },
+        { "label": "Off", "set": { "gpu/vsync": "false" } }
       ],
-      "defaults": { "graphics/vsync": "true" }
+      "defaults": { "gpu/vsync": "true" }
     },
     {
-      "id": "diagnostic_log",
-      "label": "Diagnostic Log",
-      "group": "Troubleshooting",
-      "advanced": true,
-      "in": "diagnostics",
-      "help": "Writes Logs/Raging Blast 2.log, without your personal paths or names. It goes with the report you send when something goes wrong, so keep it on.",
+      "id": "keyboard",
+      "label": "Keyboard",
+      "group": "Controls",
+      "help": "Lets the keyboard act as the first player's controller.",
       "choices": [
-        { "label": "Off", "set": { "diagnostics/logging": "false" } },
-        { "label": "On", "set": { "diagnostics/logging": "true" } }
+        { "label": "On", "set": { "hid/mnk_mode": "true" } },
+        { "label": "Off", "set": { "hid/mnk_mode": "false" } }
       ],
-      "defaults": { "diagnostics/logging": "true" }
+      "defaults": { "hid/mnk_mode": "false" }
     }
   ],
   "system": {
-    "windows": { "version": "10" }
+    "linux": { "glibc": "2.38" }
   }
 }

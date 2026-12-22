@@ -1,55 +1,74 @@
-# Dragon Ball: Raging Blast 2 - PC Port
+# Dragon Ball: Raging Blast 2 - PC Port (open source)
 
-A native Windows port of Dragon Ball: Raging Blast 2 (no emulator), with its own launcher, updates and mod support.
+Dragon Ball: Raging Blast 2 as a native Linux program, built from your own Xbox 360 disc. No emulator, no Wine.
+With the source code of the PC port's launcher, mod manager and other parts, recovered from its programs.
 
-[![Join the community on Discord](https://img.shields.io/badge/Discord-Join%20the%20community-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/vtRWZEJ7fV)
+> **There is no download yet.** You can [build it yourself](#build) with one command.
 
-## ⬇️ [Download the game (version 1.0)](https://github.com/Castlesea/rb2-pc-port/releases/latest)
+## What works
 
-Open the link above and download **RB2_PC_Port_1.0.zip**, then follow **Installing** below.
+| Part | State |
+|---|---|
+| Game (`Game`) | Builds and runs natively on Linux: videos, menus, making and loading a save, and fights start. Sound effects play, but the **music is missing**. More was not played. No Windows build yet |
+| Mods that replace game files | Work: Xbox 360 files (`.zpak` or `.pak`) and character models from the PS3 game, which are converted by themselves |
+| Mods that add characters, transformations or costumes | The game skips them for now |
+| Launcher | Starts the game and sets the picture and keys. Swapping a controller's buttons is not possible yet |
+| Mod manager | Builds and runs natively on Linux |
+| Additions of the original port | Most are not here yet, such as its extra characters, menus and effects. `native-map/` lists them |
 
-Or get it on RecompLauncher, which sets it up and keeps it updated for you:
+The launcher and mod manager also build for Windows, but those builds are not tested.
 
-[![Get it on RecompLauncher](https://recomplauncher.com/assets/press/launcher/badge-dark.svg)](https://recomplauncher.com/game/rb2-pc-port)
+## Better than the original port
 
-## What you need
+- The game, launcher and mod manager are native Linux programs. The launcher's menus work with a controller.
+- The game reads your disc image directly. Nothing is unpacked, which saves about 5.5 GB.
+- It works with the first release of the disc. The original port needs Rev 1.
+- Four attacks of the PS3 game that the original refuses are converted. Such converted attacks do not reach the game yet.
+- Mods cannot point to files outside their own folder.
+- `scan_mods GAME_FOLDER` says which mods are fine and what is wrong with the others.
 
-- Windows 10 or 11 (64-bit). Linux / Steam Deck through Proton should work too.
-- A CPU with AVX2 (Intel 4th gen or newer, any AMD Ryzen) and a DirectX 12 GPU.
-- **Your own copy of the game:** the Xbox 360 disc image (.iso) of **Dragon Ball: Raging Blast 2 (USA) (Rev 1 / v1.1)**.
-  The port does not include the original game's files; the launcher copies them from your disc image.
-- About 12 GB of free disk space.
+## Your own copy of the game
 
-## Installing
+No game files are included. You need your own copy of **Dragon Ball: Raging Blast 2 (USA)** for Xbox 360, as a disc image (`.iso`)
+or a folder with `default.xex` in it. It must be the first release (media ID 04AE7616). Rev 1 does not work here yet.
 
-1. Download **RB2_PC_Port_1.0.zip** from the latest release and extract it to any folder you like.
-2. Open **Raging Blast 2 Launcher.exe**.
-3. Press **Select ISO** and choose your Raging Blast 2 (USA) (Rev 1 / v1.1) disc image. The launcher checks it and copies the
-   game's files (about a minute).
-4. The launcher then downloads the game content by itself (music and interface art).
-5. Press **PLAY**.
+## Build
 
-### With RecompLauncher
+On Linux with Podman or Docker. It takes a few minutes and about 2 GB of space:
 
-Find **Dragon Ball Raging Blast 2 PC Port** in [RecompLauncher](https://recomplauncher.com/game/rb2-pc-port), install it and
-point it at your disc image when it asks. It downloads the port and its content and updates it by itself.
+    Game/build.sh YOUR_GAME.iso
+    Game/out/rb2
 
-## Updates
+That is the whole game. For the launcher and mod manager you also need the [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0):
 
-Open the launcher: when there is an update it shows an **Update** button. One press updates the launcher, the game
-and its content, downloading only what changed. Your saves, settings and mods are never touched.
+    dotnet publish Launcher -c Release -r linux-x64 --self-contained -o Game/out
+    dotnet publish ModManager -c Release -r linux-x64 --self-contained -o Game/out
+    "Game/out/Raging Blast 2 Launcher"
 
-Versions 0.9.x are no longer updated: install 1.0 in a new folder.
+`Game/out` can be moved or renamed. The disc image must stay where it is, or be chosen again in the launcher.
+The build makes C++ code out of your `default.xex`. That code, and the program made from it, is the game itself, so do not share them.
 
-## Community
+For Windows, the other parts and the tests, see [docs/SOURCE.md](docs/SOURCE.md).
 
-Join the community on [Discord](https://discord.gg/vtRWZEJ7fV) for news, help and mods.
+## Mods
 
-## Support
+Put each mod in a folder of its own in `Modloader/Characters`, next to the game program. The log in `logs` says what was used.
 
-If you'd like to support the project: [Patreon](https://www.patreon.com/KeepTryin)
+If a mod's file is for a game file whose name occurs more than once, put its number in front to choose one: `000005__aura_3_m.zpak`.
+The numbers are the line numbers in `Game/names`, counted from 0.
 
-## Notes
+## Launchers
 
-Fan project, not affiliated with or endorsed by Bandai Namco Entertainment or Spike. Dragon Ball is owned by its
-respective rights holders. You need a legally obtained copy of the game.
+`recomplauncher.json` describes the game for [RecompLauncher](https://recomplauncher.com).
+[Quiver Launcher](https://quiverlauncher.com) installs from GitHub releases. Both need a first release, so the port is in neither yet.
+
+## Credits
+
+- The original PC port, launcher and mod manager: [Castlesea](https://github.com/Castlesea/rb2-pc-port)
+- The recompiler and Xbox 360 runtime: [ReXGlue](https://github.com/rexglue/rexglue-sdk), based on [Xenia](https://xenia.jp)
+- The first open recompilation of this game: [WistfulHopes/RB2](https://github.com/WistfulHopes/RB2)
+- JSON for Modern C++ and toml++, included in `PortNative/third_party`
+
+The C# of the launcher and mod manager was decompiled, so it is not the author's original text. `PortNative` and `RB2Effects` were rewritten.
+
+Fan project, not affiliated with or endorsed by Bandai Namco Entertainment or Spike. Dragon Ball belongs to its rights holders.

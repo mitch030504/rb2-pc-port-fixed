@@ -1,0 +1,15 @@
+bin/
+obj/
+__pycache__/
+/PortNative/rb2mod_install
+/PortNative/check_mod_file
+/PortNative/scan_mods
+/PortNative/check_archive
+*.exe
+*.iso
+*.xex
+*.afs
+/Game/assets/
+/Game/generated/
+/Game/sdk/
+/Game/out/

@@ -1,0 +1,76 @@
+class	bases	vtable	functions
+rb2::platform::pc::graphics::Rb2Win32Window	rex::ui::Win32Window, rex::ui::Window	142979c58	140169aa0 142382450 142383620 142382460 142383600 142383630 142383c40 142383d30 142383e70 142383f10 142383f30 142383fb0 142384040 142384140 142384150 1423841b0 142384840
+.?AV?$_Ref_count_obj2@$$CBVPcTextureOverrideCatalog@character_select@pc@rb2@@@std@@	std::_Ref_count_base	142979f48	14016bd50 140103680 1401289b0 140103690
+.?AV?$_Ref_count_obj2@$$CBVPcUltimateCustomizeCatalog@ultimate_customize@character_select@pc@platform@rb2@@@std@@	std::_Ref_count_base	142979fd8	14016d160 140103680 14016f3c0 140103690
+.?AV?$_Ref_count_obj2@VCharacterModCatalog@modloader@rb2@@@std@@	std::_Ref_count_base	14297a068	14016f570 140103680 14016f5b0 140103690
+rb2::modloader::CharacterModCatalog	rb2::content::ContentOverrideProvider	14297a0f8	14016f580 1423f5050
+.?AV?$_Ref_count_obj2@$$CBVEnhancedModCatalog@character_select@pc@platform@rb2@@@std@@	std::_Ref_count_base	14297a248	14017b6f0 140103680 140123e90 140103690
+.?AV?$_Ref_count_obj2@$$CBVNativeTransformerRegistry@character_select@pc@platform@rb2@@@std@@	std::_Ref_count_base	14297a2d8	14017b7a0 140103680 14017ba50 140103690
+.?AV?$_Ref_count_obj2@$$CBVNativeResidentGlobalRegistry@character_select@pc@platform@rb2@@@std@@	std::_Ref_count_base	14297a368	14017ba80 140103680 14017c320 140103690
+.?AV?$_Ref_count_obj2@$$CBVNativeItemCatalogRegistry@character_select@pc@platform@rb2@@@std@@	std::_Ref_count_base	14297a3f8	14017c350 140103680 14017c580 140103690
+.?AV?$_Ref_count_obj2@$$CBVNativeItemStatusRegistry@character_select@pc@platform@rb2@@@std@@	std::_Ref_count_base	14297a488	14017c350 140103680 14017c580 140103690
+.?AV?$_Ref_count_obj2@$$CBVNativeSkillCatalogRegistry@character_select@pc@platform@rb2@@@std@@	std::_Ref_count_base	14297a518	14017c5b0 140103680 14017c580 140103690
+.?AV?$_Ref_count_obj2@$$CBVNativeResidentSkillRegistry@character_select@pc@platform@rb2@@@std@@	std::_Ref_count_base	14297a5a8	14017c350 140103680 14017c580 140103690
+.?AV?$_Ref_count_obj2@$$CBVNativeAttackPursuitRegistry@character_select@pc@platform@rb2@@@std@@	std::_Ref_count_base	14297a638	14017c8a0 140103680 14017c960 140103690
+.?AV?$_Ref_count_obj2@$$CBVNativeCharacterInfoRegistry@character_select@pc@platform@rb2@@@std@@	std::_Ref_count_base	14297a6c8	14017c350 140103680 14017c580 140103690
+.?AV?$_Ref_count_obj2@$$CBVNativeCharacterLoadoutRegistry@character_select@pc@platform@rb2@@@std@@	std::_Ref_count_base	14297a758	14017c990 140103680 14017c580 140103690
+.?AV?$_Ref_count_obj2@$$CBVNativePauseMoveListRegistry@character_select@pc@platform@rb2@@@std@@	std::_Ref_count_base	14297a7e8	14017c350 140103680 14017c580 140103690
+.?AV?$_Ref_count_obj2@$$CBVNativeCharacterFamilyRegistry@character_select@pc@platform@rb2@@@std@@	std::_Ref_count_base	14297a878	14017cbc0 140103680 14017c960 140103690
+.?AV?$_Ref_count_obj2@$$CBVNativeDamageCostumeRegistry@character_select@pc@platform@rb2@@@std@@	std::_Ref_count_base	14297a908	14017cf60 140103680 14017c580 140103690
+.?AV?$_Ref_count_obj2@$$CBVNativePowerBattleAuthority@character_select@pc@platform@rb2@@@std@@	std::_Ref_count_base	14297a998	140122f90 140103680 140124460 140103690
+.?AV?$_Ref_count_obj2@$$CBVNativeCharacterSelectionRules@character_select@pc@platform@rb2@@@std@@	std::_Ref_count_base	14297aa28	14017d050 140103680 14017ba50 140103690
+.?AV?$_Ref_count_obj2@UFile@xv2fx@rb2@@@std@@	std::_Ref_count_base	14297d008	1401ca100 140103680 1401ca840 140103690
+.?AV?$_Ref_count_obj2@UFile@szfx@rb2@@@std@@	std::_Ref_count_base	14297d188	1401d8ce0 140103680 1401da4b0 140103690
+.?AV?$_Deferred_async_state@V?$shared_ptr@$$CBUFile@szfx@rb2@@@std@@@std@@	.?AV?$_Packaged_state@$$A6A?AV?$shared_ptr@$$CBUFile@szfx@rb2@@@std@@XZ@std@@, .?AV?$_Associated_state@V?$shared_ptr@$$CBUFile@szfx@rb2@@@std@@@std@@	14297d458	1401db4d0 1401daf80 1401db070 1401db1f0 1401db200 1401db290
+.?AV?$_Packaged_state@$$A6A?AV?$shared_ptr@$$CBUFile@szfx@rb2@@@std@@XZ@std@@	.?AV?$_Associated_state@V?$shared_ptr@$$CBUFile@szfx@rb2@@@std@@@std@@	14297d578	1401db4d0 1401daf80 1401db070 140103690 140148e00 1401db290
+.?AV?$_Associated_state@V?$shared_ptr@$$CBUFile@szfx@rb2@@@std@@@std@@		14297d5d8	1401db2e0 1401daf80 1401db070 140103690 140148e00 1401db290
+.?AV?$_Func_impl_no_alloc@V?$_Fake_no_copy_callable_adapter@A6A?AV?$shared_ptr@$$CBUFile@szfx@rb2@@@std@@AEBVpath@filesystem@2@@ZAEAV342@@std@@V?$shared_ptr@$$CBUFile@szfx@rb2@@@2@$$V@std@@	.?AV?$_Func_base@V?$shared_ptr@$$CBUFile@szfx@rb2@@@std@@$$V@std@@	14297d638	1401db360 1401db380 1401db3d0 1401db3f0 1401db400 140169b50
+.?AV?$_Task_async_state@V?$shared_ptr@$$CBUFile@szfx@rb2@@@std@@@std@@	.?AV?$_Packaged_state@$$A6A?AV?$shared_ptr@$$CBUFile@szfx@rb2@@@std@@XZ@std@@, .?AV?$_Associated_state@V?$shared_ptr@$$CBUFile@szfx@rb2@@@std@@@std@@	14297d8c8	1401dec60 1401dbcf0 1401dbd10 140103690 140148e00 1401db290
+.?AV?$_Packaged_state@$$A6A?AUStageFiles@?A0xCABBEA3@stage@charsel@rb2@@XZ@std@@	.?AV?$_Associated_state@UStageFiles@?A0xCABBEA3@stage@charsel@rb2@@@std@@	142984118	14034df90 14034dbb0 14034dca0 14034de80 14034de90 14034de30
+.?AV?$_Associated_state@UStageFiles@?A0xCABBEA3@stage@charsel@rb2@@@std@@		142984178	14034dea0 14034dbb0 14034dca0 14034de80 14034de90 14034de30
+.?AV?$_Func_impl_no_alloc@V?$_Fake_no_copy_callable_adapter@A6A?AUStageFiles@?A0xCABBEA3@stage@charsel@rb2@@H@ZAEAH@std@@UStageFiles@?A0xCABBEA3@stage@charsel@rb2@@$$V@std@@	.?AV?$_Func_base@UStageFiles@?A0xCABBEA3@stage@charsel@rb2@@$$V@std@@	1429841d8	14034df10 14034df30 14034df50 14034df60 14034df70 14034df80
+.?AV?$_Task_async_state@UStageFiles@?A0xCABBEA3@stage@charsel@rb2@@@std@@	.?AV?$_Packaged_state@$$A6A?AUStageFiles@?A0xCABBEA3@stage@charsel@rb2@@XZ@std@@, .?AV?$_Associated_state@UStageFiles@?A0xCABBEA3@stage@charsel@rb2@@@std@@	1429842b8	14034f020 14034e270 14034e290 14034de80 14034de90 14034de30
+.?AV?$_Func_impl_no_alloc@V?$_Fake_no_copy_callable_adapter@V<lambda_1>@?0??StartJob@?A0x90646F95@model@charsel@rb2@@YAXAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@_NV?$function@$$A6A?AV?$optional@UPaths@model@charsel@rb2@@@std@@XZ@7@@Z@@std@@X$$V@std@@	.?AV?$_Func_base@X$$V@std@@	1429846f8	140368050 140368070 140368090 1403680b0 1403680c0 1403680d0
+.?AV?$_Packaged_state@$$A6A?AV?$shared_ptr@$$CBUPrepared@?A0x90646F95@model@charsel@rb2@@@std@@XZ@std@@	.?AV?$_Associated_state@V?$shared_ptr@$$CBUPrepared@?A0x90646F95@model@charsel@rb2@@@std@@@std@@	1429849f8	14036bac0 140368bb0 140368ca0 140368ee0 140368ef0 140368e20
+.?AV?$_Associated_state@V?$shared_ptr@$$CBUPrepared@?A0x90646F95@model@charsel@rb2@@@std@@@std@@		142984a58	140368f00 140368bb0 140368ca0 140368ee0 140368ef0 140368e20
+.?AV?$_Ref_count_obj2@UPrepared@?A0x90646F95@model@charsel@rb2@@@std@@	std::_Ref_count_base	142984b98	14036aeb0 14036b040 14036b050 140103690
+.?AV?$_Task_async_state@V?$shared_ptr@$$CBUPrepared@?A0x90646F95@model@charsel@rb2@@@std@@@std@@	.?AV?$_Packaged_state@$$A6A?AV?$shared_ptr@$$CBUPrepared@?A0x90646F95@model@charsel@rb2@@@std@@XZ@std@@, .?AV?$_Associated_state@V?$shared_ptr@$$CBUPrepared@?A0x90646F95@model@charsel@rb2@@@std@@@std@@	142984c88	14036c900 14036bdc0 14036bde0 140368ee0 140368ef0 140368e20
+.?AV?$_Func_impl_no_alloc@V<lambda_4>@?0??RetailResolver@?A0x90646F95@model@charsel@rb2@@YA?AV?$function@$$A6A?AV?$optional@UPaths@model@charsel@rb2@@@std@@XZ@std@@AEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@7@0@Z@V?$optional@UPaths@model@charsel@rb2@@@7@$$V@std@@	.?AV?$_Func_base@V?$optional@UPaths@model@charsel@rb2@@@std@@$$V@std@@	142984ec8	14036cbb0 14036cf60 14036cf70 14036e230 14036e240 14036e280
+.?AV?$_Func_impl_no_alloc@V<lambda_5>@?0??LoadAddon@model@charsel@rb2@@YA?AW4Status@345@AEAUPPCContext@@PEAEHAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@AEBUPaths@345@@Z@V?$optional@UPaths@model@charsel@rb2@@@9@$$V@std@@	.?AV?$_Func_base@V?$optional@UPaths@model@charsel@rb2@@@std@@$$V@std@@	142984fa8	14036f280 14036f3e0 14036f3f0 14036f410 14036f420 14036f460
+.?AV?$_Func_impl_no_alloc@V<lambda_6>@?0??PrefetchAddon@model@charsel@rb2@@YAXAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@AEBUPaths@345@@Z@V?$optional@UPaths@model@charsel@rb2@@@7@$$V@std@@	.?AV?$_Func_base@V?$optional@UPaths@model@charsel@rb2@@@std@@$$V@std@@	142985048	14036f470 14036f5d0 14036f5e0 14036f600 14036f610 14036f650
+.?AV?$_Func_impl_no_alloc@V<lambda_2>@?0??RegisterTestConditions@?A0x339C9563@charsel@rb2@@YAXXZ@_NH@std@@	.?AV?$_Func_base@_NH@std@@	142985398	140390890 1403908a0 1403908b0 1403908c0 1403908d0 1403908e0
+.?AV?$_Func_impl_no_alloc@V<lambda_3>@?0??RegisterTestConditions@?A0x339C9563@charsel@rb2@@YAXXZ@_NH@std@@	.?AV?$_Func_base@_NH@std@@	142985458	1403908f0 140390910 140390930 1403909e0 1403909f0 140390a00
+.?AV?$_Func_impl_no_alloc@V<lambda_4>@?0??RegisterTestConditions@?A0x339C9563@charsel@rb2@@YAXXZ@_NH@std@@	.?AV?$_Func_base@_NH@std@@	1429854f8	140390a10 140390a30 140390a50 140390c20 140390c30 140390c40
+.?AV?$_Func_impl_no_alloc@V<lambda_5>@?0??RegisterTestConditions@?A0x339C9563@charsel@rb2@@YAXXZ@_NH@std@@	.?AV?$_Func_base@_NH@std@@	142985598	140390c50 140390c70 140390c90 140390e10 140390e20 140390e30
+.?AV?$_Func_impl_no_alloc@V<lambda_6>@?0??RegisterTestConditions@?A0x339C9563@charsel@rb2@@YAXXZ@_NH@std@@	.?AV?$_Func_base@_NH@std@@	142985638	140390e40 140390e60 140390e80 140391030 140391040 140391050
+.?AV?$_Func_impl_no_alloc@V<lambda_12>@?0??DrawScene@?A0x339C9563@charsel@rb2@@YAXAEAUPPCContext@@PEAE@Z@X$$V@std@@	.?AV?$_Func_base@X$$V@std@@	142986348	14039df40 14039df70 14039dfa0 14039e6c0 14039e6d0 14039e6e0
+.?AV?$_Packaged_state@$$A6A?AUArtJob@State@?A0xD310E76C@grid@charsel@rb2@@XZ@std@@	.?AV?$_Associated_state@UArtJob@State@?A0xD310E76C@grid@charsel@rb2@@@std@@	1429869d8	1403c2170 1403c0e60 1403c0f50 1403c1220 1403c1230 1403c10d0
+.?AV?$_Associated_state@UArtJob@State@?A0xD310E76C@grid@charsel@rb2@@@std@@		142986a38	1403c1240 1403c0e60 1403c0f50 1403c1220 1403c1230 1403c10d0
+.?AV?$_Func_impl_no_alloc@V?$_Fake_no_copy_callable_adapter@V<lambda_1>@?0??StartArt@?A0xD310E76C@grid@charsel@rb2@@YAXPEAEAEAUState@?A0xD310E76C@345@@Z@@std@@UArtJob@State@?A0xD310E76C@grid@charsel@rb2@@$$V@std@@	.?AV?$_Func_base@UArtJob@State@?A0xD310E76C@grid@charsel@rb2@@$$V@std@@	142986a98	1403c1270 1403c1280 1403c1290 1403c1b60 1403c1b70 1403c1bb0
+.?AV?$_Task_async_state@UArtJob@State@?A0xD310E76C@grid@charsel@rb2@@@std@@	.?AV?$_Packaged_state@$$A6A?AUArtJob@State@?A0xD310E76C@grid@charsel@rb2@@XZ@std@@, .?AV?$_Associated_state@UArtJob@State@?A0xD310E76C@grid@charsel@rb2@@@std@@	142986b78	1403c30f0 1403c23d0 1403c23f0 1403c1220 1403c1230 1403c10d0
+.?AV?$_Func_impl_no_alloc@V?$_Fake_no_copy_callable_adapter@V<lambda_2>@?0??LaterChip@?A0xD310E76C@grid@charsel@rb2@@YAIPEAEAEAUState@?A0xD310E76C@345@HIAEBVpath@filesystem@std@@@Z@@std@@V?$shared_ptr@$$CBUExternalTextureImage@graphics@rex@@@2@$$V@std@@	.?AV?$_Func_base@V?$shared_ptr@$$CBUExternalTextureImage@graphics@rex@@@std@@$$V@std@@	142986dd8	1403c3e60 1403c3e70 1403c3e80 1403c3eb0 1403c3ec0 1403c3f70
+.?AVRecompiledUiGuestOperations@?A0x7F481703@characters@rb2@@	rb2::characters::NativeAddonChipGuestOperations	142987da8	140419150 140418510 1404190d0 140419110 140418c00 140418a90
+.?AV?$_Func_impl_no_alloc@V<lambda_1>@?0??Load@?A0x9E27F18D@test_driver@rb2@@YAXAEAURunner@?A0x9E27F18D@34@@Z@_NH@std@@	.?AV?$_Func_base@_NH@std@@	142988068	140445610 140445620 140445630 1404456f0 140445700 140445710
+.?AV?$_Func_impl_no_alloc@V<lambda_2>@?0??Load@?A0x9E27F18D@test_driver@rb2@@YAXAEAURunner@?A0x9E27F18D@34@@Z@_NH@std@@	.?AV?$_Func_base@_NH@std@@	142988128	140445720 140445730 140445740 1404458c0 1404458d0 1404458e0
+.?AV?$_Func_impl_no_alloc@V<lambda_3>@?0??Load@?A0x9E27F18D@test_driver@rb2@@YAXAEAURunner@?A0x9E27F18D@34@@Z@_NH@std@@	.?AV?$_Func_base@_NH@std@@	1429881c8	1404458f0 140445900 140445910 140445980 140445990 1404459a0
+.?AV?$_Ref_count_obj2@VNativeContentManager@content@rb2@@@std@@	std::_Ref_count_base	142988608	14045cad0 140103680 14045cb20 140103690
+.?AV?$_Func_impl_no_alloc@P6AXAEBUContentAsset@content@rb2@@@ZXAEBU123@@std@@	.?AV?$_Func_base@XAEBUContentAsset@content@rb2@@@std@@	142988698	14045cae0 14045cae0 14045cb00 14045cb10 140169b40 140169b50
+.?AV?$_Ref_count_obj2@VNativeAssetFile@content@rb2@@@std@@	std::_Ref_count_base	142988778	14045d400 140103680 14045d5c0 140103690
+.?AV?$_Ref_count_obj2@UCachedReader@?A0xC6BED2@content@rb2@@@std@@	std::_Ref_count_base	142a2aa58	1423a49a0 1423a4a90 1423a4aa0 140103690
+.?AV?$_Ref_count_obj2@UReadCache@ContentCatalog@content@rb2@@@std@@	std::_Ref_count_base	142a2ab48	1423a7860 140103680 14017c960 140103690
+.?AV?$_Ref_count_obj2@$$CBVContentCatalog@content@rb2@@@std@@	std::_Ref_count_base	142a2abe8	1423aef30 140103680 140178060 140103690
+.?AV?$_Ref_count_obj2@VCharacterRegistry@modloader@rb2@@@std@@	std::_Ref_count_base	142a2ad38	1423d37e0 140103680 140228d50 140103690
+.?AV?$_Ref_count_obj2@VPcRosterCatalog@modloader@rb2@@@std@@	std::_Ref_count_base	142a2adc8	1423d37f0 140103680 140124460 140103690
+.?AV?$_Ref_count_obj2@VPcModCharactersMenu@modloader@rb2@@@std@@	std::_Ref_count_base	142a2ae58	1423d3890 140103680 140123e90 140103690
+.?AV?$_Ref_count_obj2@VModloaderContentProvider@modloader@rb2@@@std@@	std::_Ref_count_base	142a2aee8	1423d3930 140103680 1401954e0 140103690
+rb2::modloader::ModloaderContentProvider	rb2::content::ContentOverrideProvider	142a2b238	14242c4f0 14242c060
+.?AV?$_Ref_count_obj2@VModCharactersSubmenuController@character_select@pc@platform@rb2@@@std@@	std::_Ref_count_base	142a2b918	14246b350 140103680 14246b640 140103690
+.?AV?$_Ref_count_obj2@UPcTextureCatalogCache@character_select@pc@rb2@@@std@@	std::_Ref_count_base	142a2dfb8	1424d4f40 140103680 1424d4fc0 140103690
+.?AV?$_Ref_count_obj2@VPcTextureOverrideCatalog@character_select@pc@rb2@@@std@@	std::_Ref_count_base	142a2e048	14016bd50 140103680 1401289b0 140103690
+.?AV?$_Ref_count_obj2@UPcTextureImage@character_select@pc@rb2@@@std@@	std::_Ref_count_base	142a2e0d8	1424d5250 140103680 1401289b0 140103690
+rb2::platform::pc::input::PcInputManager	rex::ui::WindowListener, rex::ui::WindowInputListener	142a301b8	14252dc10 140148e00 140148e00 140148e00 140148e00 140148e00 14252d620 140148e00
+rb2::platform::pc::input::PcInputManager+8	rex::ui::WindowListener, rex::ui::WindowInputListener	142a30208	14252dc00 14252d3f0 14252d560 140148e00 140148e00 140148e00 140148e00 140148e00 140148e00
+.?AV?$_Ref_count_obj2@VRedactingFileSink@?A0x14B6C915@diagnostics@pc@platform@rb2@@@std@@	std::_Ref_count_base	142a31378	14254bef0 14254c020 14254c370 140103690
+.?AVRedactingFileSink@?A0x14B6C915@diagnostics@pc@platform@rb2@@	.?AV?$base_sink@Vmutex@std@@@sinks@spdlog@@, spdlog::sinks::sink	142a31428	14254c230 142560f90 142561040 1425610e0 142561190 14254c030 14254c220 1425612a0 142561500
+.?AV?$_Ref_count_obj2@VStartupErrorSink@?A0x14B6C915@diagnostics@pc@platform@rb2@@@std@@	std::_Ref_count_base	142a314f8	14254c3a0 14254c3d0 14254c7e0 140103690
+.?AVStartupErrorSink@?A0x14B6C915@diagnostics@pc@platform@rb2@@	.?AV?$base_sink@Vmutex@std@@@sinks@spdlog@@, spdlog::sinks::sink	142a31588	14254c790 142560f90 142561040 1425610e0 142561190 14254c3e0 14254c780 1425612a0 142561500

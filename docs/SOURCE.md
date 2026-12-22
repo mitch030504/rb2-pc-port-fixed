@@ -1,0 +1,120 @@
+# Raging Blast 2 PC Port: recovered mod source, with Linux support
+
+Recovered from the shipped binaries. This is not the author's original text: comments,
+some local names and the original file layout were not in the binaries.
+
+| Folder | From | State |
+|---|---|---|
+| `RB2ModCore/` | `Mod Manager/RB2ModCore.dll` | C#, builds |
+| `ModManager/` | `Mod Manager/Raging Blast 2 Mod Manager.dll` | C#, builds; `--cli list` and `--cli map` match the shipped build |
+| `Launcher/` | .NET bundle inside `Raging Blast 2 Launcher.exe` | C#, builds; passes its own `--self-test` |
+| `ModManagerStub/` | `Raging Blast 2 Mod Manager.exe` | C++ rewritten from the disassembly; matches the shipped one in 3 launch tests under Wine (error boxes not tested) |
+| `RB2Effects/` | `RB2Effects.dll` | C#, rewritten from the disassembly; all 14 exports, every file type, playback and draw calls. Builds as a native Linux library; output matches the original on 393 generated files. The Windows build is not tested |
+| `PortNative/` | `Raging Blast 2.exe` | C++, the mod loader up to the point where it adds characters: see below. Everything else in the exe is only mapped |
+| `native-map/` | `Raging Blast 2.exe` | Maps only, no source: see below |
+
+Not recovered as source:
+
+- The author's text of `RB2Effects.dll`: C# compiled with NativeAOT, so there is no IL to decompile. `RB2Effects/` is an
+  independent rewrite with the same behaviour. `native-map/DumpC.java` regenerates Ghidra's pseudo-C of the original.
+- Most of the port's C++ in `Raging Blast 2.exe` (all but `PortNative/`): optimized, no PDB. `native-map/port_functions.tsv`
+  lists the functions that reference a first-party string. It is a lower bound.
+- Protected `.rb2mod` files: the original opens them with a built-in key, which is not included. `PortNative/` refuses them.
+- The recompiled retail game in the same exe: left out on purpose. It is the game, not the mod.
+
+## Linux
+
+The game (`Game/`), launcher and mod manager run natively. `Game/` is a new program and not in the original: `src/mods.cpp` joins it to
+`PortNative/`, and `RB2ModCore/RB2ModCore/NativeGame.cs` is how the launcher and mod manager start it and write its settings (`rb2.toml`).
+Without `rb2` in their folder, the two work with the original port instead and start its `Raging Blast 2.exe` through `RB2_RUNNER` if set,
+otherwise `umu-run`, otherwise `wine`. The tests of the C# parts: `dotnet run --project tests`.
+
+Changes from the original, mostly in `RB2ModCore/RB2ModCore/HostShell.cs`:
+
+- Finds a game running under Wine, so mods and updates are not changed while it is open.
+- The launcher never replaces a native build with the published Windows launcher. Rebuild it instead.
+- Folders open with `xdg-open`; `rb2mm:` links are registered with a desktop entry.
+- Controllers in the launcher's menus are read from evdev (`Launcher/RB2Launcher/LinuxPads.cs`).
+
+## PortNative
+
+Parts of the exe rewritten as standalone C++20. `Game/` uses them; each also has a small program to test it.
+
+| Files | Does | Compared with the original exe |
+|---|---|---|
+| `zip`, `rb2mod_install` | Unpacks `.rb2mod` files and settles conflicts | 218 cases: log, output and unpacked files. Known differences: 2 protected files; on Linux also 3 about Windows file names |
+| `character_config`, `mod_manifest` | Read `character.json` (schema 1 to 4) and the older `mod.toml` | 36,000 good and broken files: accepted, or the same error text. The values they read are not compared |
+| `character_folders` | Goes through all mod folders: names, IDs, duplicates, settings | 60 random `Modloader` folders, packed mods included: the same 12,060 log lines in the same order, for these five rows together |
+| `character_sources` | Where each part of a character comes from: `rb2:` and `local:` references, for the character and its forms | as above |
+| `asset_name`, `character_archives` | What archive names mean; whether a character's own model, move, attack, sound and aura folders are complete; whether its forms fit together; whether a character that takes nothing from the base game has everything | as above |
+| `container` | Which `.pak` and `.zpak` files the game can use and for which console they are; which mod wins when several replace the same file | as above; also the same verdict on 600 real files from the game |
+| `packed_file`, `ps3_files`, `ps3_convert`, `ps3_effects` | Mods made from PS3 files: unpacks them and rewrites textures, materials, movesets and attacks for the game | 620 random characters, many damaged: the same 2,393 log lines, and 1,750 converted files identical byte for byte. Files that are surely from the PS3 are converted too, which the original leaves to its graphics code. Also the same for files from the real PS3 game (all 100 movesets and 306 character models, 1,352 of 1,400 attacks) |
+| `patched_archive` | Shows the game its archives with the files of mods in them, without writing anything | `check_archive.py`, and costumes from both consoles seen in a fight |
+| `character_registry` | Which mod gets which character ID, form number and costume when several want the same one | as above, with the number of characters, transformations and costumes accepted |
+
+    cd PortNative
+    g++ -std=c++20 -O2 install_main.cpp rb2mod_install.cpp zip.cpp -o rb2mod_install
+    g++ -std=c++20 -O2 check_mod_file.cpp character_config.cpp mod_manifest.cpp -o check_mod_file
+    g++ -std=c++20 -O2 scan_main.cpp character_folders.cpp character_registry.cpp character_sources.cpp character_archives.cpp asset_name.cpp \
+        container.cpp packed_file.cpp ps3_files.cpp ps3_convert.cpp ps3_effects.cpp character_config.cpp mod_manifest.cpp rb2mod_install.cpp zip.cpp -o scan_mods
+    g++ -std=c++20 -O2 check_archive.cpp patched_archive.cpp character_folders.cpp character_registry.cpp character_sources.cpp character_archives.cpp asset_name.cpp \
+        container.cpp packed_file.cpp ps3_files.cpp ps3_convert.cpp ps3_effects.cpp character_config.cpp mod_manifest.cpp rb2mod_install.cpp zip.cpp -o check_archive
+    python3 tests/check.py ./rb2mod_install
+    python3 tests/check_mod_files.py ./check_mod_file
+    python3 tests/check_scan.py ./scan_mods ./rb2mod_install
+    python3 tests/check_ps3.py ./scan_mods
+    python3 tests/check_archive.py ./check_archive
+
+For Windows use `x86_64-w64-mingw32-g++ -static`. `scan_mods GAME_FOLDER` is useful by itself: it says which mod folders
+are fine and what is wrong with the others. Like the game, it puts converted PS3 files in `Modloader/Cache`.
+
+For mods made from PS3 files, the game's own rules apply here too: `mod.toml` should say `platform = "ps3"`, because movesets and attacks
+of the PS3 game carry no mark that shows where they are from. PS3 attacks also need the Xbox 360 version's attacks, unpacked in
+`content/characters/blasts`: the attack's program is taken from there, only its effects come from the PS3 file.
+
+The test compares messages only. Which base game character a part falls back to is taken from the exe's code and not checked.
+Files of the Xbox 360 version are judged by name and markers only, as the original does at this point; their content is not checked.
+
+Not rewritten yet in the mod loader: PS3 maps (they have their own converter),
+working out the final source of every part of a character, and handing added characters, forms and costumes to the game.
+
+More than the original: four attacks of the PS3 game (015_01, 047_00, 051_01, 077_06) also have an object, such as a rock.
+The original refuses those, and with them the whole character; here they are converted.
+
+Stricter than the original: `local:C:/x` in `character.json` and paths like `/x` in `mod.toml` are refused, because on Windows
+they leave the mod's folder. On Linux, file names in a mod must match in upper and lower case.
+`third_party` holds the JSON and TOML libraries (MIT), versions close to those in the exe.
+
+## Native map
+
+- `source_map.tsv`: functions tied to the original source file, with nearby line numbers and names.
+  File attribution comes from path strings in the code; lines and names are nearest-match guesses.
+- `non_game_functions.tsv`: every function outside the recompiler's game table, libraries included.
+- `port_functions.tsv`: functions that reference an `rb2::` or `RB2_` string.
+- `classes.tsv`: the port's C++ classes, their base classes and virtual functions, from the exe's type information.
+- The `.py` files regenerate these from the exe.
+
+The runtime is a modified rexglue. Its file layout best matches the public v0.1.0-v0.1.2 releases
+(87 of 93 paths named in the exe): https://github.com/rexglue/rexglue-sdk
+Files named in the exe but not in v0.1.2 include `external_character_renderer.cpp`,
+`external_vfx_renderer.cpp`, `placed_texture_heaps.cpp` and `frame_skip.cpp`.
+
+## Build
+
+    dotnet build ModManager -p:EnableWindowsTargeting=true
+    dotnet build Launcher -p:EnableWindowsTargeting=true
+    x86_64-w64-mingw32-g++ -std=c++20 -O2 -municode -mwindows -static ModManagerStub/main.cpp -o "Raging Blast 2 Mod Manager.exe"
+
+The effects library must be built on the system it is for, so the first line needs Windows with the C++ build tools:
+
+    dotnet publish RB2Effects/Library -c Release -r win-x64
+    dotnet publish RB2Effects/Library -c Release -r linux-x64
+
+`RB2Effects/compare.sh` compares its code with the original DLL, `RB2Effects/check_library.sh` checks the built library.
+
+## Hand edits to the decompiled C#
+
+- `ModLibrary.cs`: object initializer rejoined.
+- `GamepadInput.cs`: `LibraryImport` methods restored to `partial` declarations.
+- `MainWindow.cs` (Launcher): explicit base constructor call removed.
+- Project files: NuGet versions taken from the shipped `deps.json`; image assets unpacked.
