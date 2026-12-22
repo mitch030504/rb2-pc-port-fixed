@@ -602,6 +602,7 @@ public sealed class MainWindow : Window
 			CheckUpdatesClicked();
 		});
 		checkUpdatesButton.Height = 44.0;
+		checkUpdatesButton.IsVisible = !UpdateService.UpdatedByRecompLauncher;
 		unlockButton.IsVisible = !LauncherEnvironment.IsNative;  // the new program keeps its saves in another place
 		// Questions about this version are not for the original port's community. The About page names and links its author.
 		discordButton.IsVisible = youtubeButton.IsVisible = patreonButton.IsVisible = !LauncherEnvironment.IsNative;

@@ -40,7 +40,7 @@ public static class Prepare
 			}
 			if (GameInstaller.IsInstalled(installRoot))
 			{
-				Progress(0.6, "The game's files are already installed");
+				Progress(LauncherEnvironment.IsNative ? 1.0 : 0.6, "The game's files are already installed");
 			}
 			else
 			{

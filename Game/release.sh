@@ -18,7 +18,7 @@ for system in linux windows; do
     for project in Launcher ModManager; do dotnet publish ../$project -c Release -r $rid --self-contained -p:DebugType=none -v quiet -nologo -clp:ErrorsOnly -o "$folder"; done
     find "$folder" -name "*.pdb" -delete
     ./pack.sh $system "$llvm" "$folder"
-    cp ../README.md "$folder/"
+    cp ../README.md ../recomplauncher.json "$folder/"
     cp -r $sdk/licenses/. "$folder/licenses/"
     curl -fsSLo "$folder/licenses/LLVM.txt" https://raw.githubusercontent.com/llvm/llvm-project/llvmorg-20.1.8/llvm/LICENSE.TXT
     curl -fsSLo "$folder/licenses/dotnet.txt" https://raw.githubusercontent.com/dotnet/runtime/v9.0.0/THIRD-PARTY-NOTICES.TXT
