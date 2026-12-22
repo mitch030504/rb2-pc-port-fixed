@@ -21,7 +21,7 @@ On Windows you need Microsoft's [Visual C++ runtime](https://aka.ms/vs/17/releas
 
 | Part | State |
 |---|---|
-| Game (`Game`) | Runs natively on Linux and Windows: videos, menus, making and loading a save, and fights start. Sound effects and music play. More was not played |
+| Game (`Game`) | Runs natively on Linux and Windows: videos, menus, saves, sound, and Galaxy Mode with whole fights, results and unlocks. Other modes were not played yet |
 | Mods that replace game files | Work: Xbox 360 files (`.zpak` or `.pak`) and character models from the PS3 game, which are converted by themselves |
 | Mods that add characters, transformations or costumes | The game skips them for now |
 | Launcher | Builds the game from your disc, starts it, sets the picture and keys, and says when there is a new version. Swapping a controller's buttons is not possible yet |
