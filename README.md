@@ -9,7 +9,7 @@ With the source code of the PC port's launcher, mod manager and other parts, rec
 
 | Part | State |
 |---|---|
-| Game (`Game`) | Builds and runs natively on Linux: videos, menus, making and loading a save, and fights start. Sound effects play, but the **music is missing**. More was not played. No Windows build yet |
+| Game (`Game`) | Builds and runs natively on Linux: videos, menus, making and loading a save, and fights start. Sound effects and music play. More was not played. No Windows build yet |
 | Mods that replace game files | Work: Xbox 360 files (`.zpak` or `.pak`) and character models from the PS3 game, which are converted by themselves |
 | Mods that add characters, transformations or costumes | The game skips them for now |
 | Launcher | Starts the game and sets the picture and keys. Swapping a controller's buttons is not possible yet |
