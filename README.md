@@ -3,11 +3,10 @@
 Dragon Ball: Raging Blast 2 as a native Linux program, built from your own Xbox 360 disc. No emulator, no Wine.
 With the source code of the PC port's launcher, mod manager and other parts, recovered from its programs.
 
-> **There is no download yet.** You can [build it yourself](#build) with one command.
+> **[Download the preview](https://github.com/mitch030504/rb2-pc-port-fixed/releases)** for Linux or Windows. It is a preview because most
+> additions of the original port are still missing, and it was not tried on Windows itself yet. You can also [build it yourself](#build).
 
 ## Install
-
-This is how it works once there is a download:
 
 1. Unpack it into a folder where you may write, such as `Games` in your own folder.
 2. Start `Raging Blast 2 Launcher`, press **Select ISO** and choose your disc image.
@@ -73,7 +72,7 @@ The numbers are the line numbers in `Game/names`, counted from 0.
 ## Launchers
 
 `recomplauncher.json` describes the game for [RecompLauncher](https://recomplauncher.com).
-[Quiver Launcher](https://quiverlauncher.com) installs from GitHub releases. Both need a first release, so the port is in neither yet. RecompLauncher builds the game from your disc through this port's launcher.
+[Quiver Launcher](https://quiverlauncher.com) installs from GitHub releases. The port is in neither yet: that waits for the first full release. RecompLauncher builds the game from your disc through this port's launcher.
 
 ## Credits
 
