@@ -8,8 +8,7 @@ else sdk=sdk/linux-amd64; library=$out/librb2_game.so; target=(-fPIC -fasynchron
 if [ -e "$library" ] && [ -z "$(find gamecode src/game_code.h generated/default -newer "$library" -type f ! -name 'codegen.*' -print -quit)" ]; then exit; fi
 
 rm -rf "$objects"; mkdir -p "$objects"
-flags=("${target[@]}" -std=c++23 -O3 -msse4.1 -g0 -w -DNDEBUG -DREX_PHYSICAL_OFFSET_IN_CODE=0 -fno-exceptions -fno-math-errno -fno-threadsafe-statics
-       -nostdinc++ -nostdlibinc -Igamecode/include -isystem "$sdk/include" -Igenerated/default)
+flags=("${target[@]}" $(cat gamecode/flags.txt) -Igamecode/include -isystem "$sdk/include" -Igenerated/default)
 printf '%s\0' gamecode/game_code.cpp generated/default/rb2_init.cpp generated/default/rb2_recomp.*.cpp |
     xargs -0 -P "${JOBS:-$(nproc)}" -I{} bash -c 'clang++-20 "${@:3}" -c "$1" -o "$2/$(basename "$1").o"' _ {} "$objects" "${flags[@]}"
 if [ "$1" = windows ]; then

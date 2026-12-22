@@ -32,7 +32,7 @@ otherwise `umu-run`, otherwise `wine`. The tests of the C# parts: `dotnet run --
 Changes from the original, mostly in `RB2ModCore/RB2ModCore/HostShell.cs`:
 
 - Finds a game running under Wine, so mods and updates are not changed while it is open.
-- The launcher never replaces a native build with the published Windows launcher. Rebuild it instead.
+- The launcher looks for updates in this repository's releases, and never replaces itself with the original port's launcher.
 - Folders open with `xdg-open`; `rb2mm:` links are registered with a desktop entry.
 - Controllers in the launcher's menus are read from evdev (`Launcher/RB2Launcher/LinuxPads.cs`).
 
@@ -45,7 +45,11 @@ Changes from the original, mostly in `RB2ModCore/RB2ModCore/HostShell.cs`:
 - `Game/gamecode/include` has the few standard functions that the translated code uses. With these it needs no headers of the system.
 - `Game/gamecode/build.sh` compiles it with clang and lld only.
 
-So a release can have everything except that library, and each player builds it from their own disc.
+So a release has everything except that library, and each player builds it from their own disc: `Launcher/RB2Launcher/GameCodeBuilder.cs` does
+the same as `build.sh`, with the compiler in the folder `compiler`. From the command line: `"Raging Blast 2 Launcher" --prepare --game GAME.iso`.
+
+`Game/release.sh` makes the downloads. It needs no game. It takes clang and lld from LLVM's official releases of version 20.1.8:
+`LLVM-20.1.8-Linux-X64.tar.xz` and `clang+llvm-20.1.8-x86_64-pc-windows-msvc.tar.xz`, both unpacked. `Game/pack.sh` picks the few files that are needed.
 
 ## Windows
 

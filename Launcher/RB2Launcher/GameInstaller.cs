@@ -110,7 +110,7 @@ public static class GameInstaller
 	public static bool IsInstalled(string? root = null)
 	{
 		root ??= LauncherEnvironment.InstallRoot;
-		return RB2ModCore.NativeGame.Program(root) != null ? RB2ModCore.NativeGame.Source(root) != null : File.Exists(Path.Combine(root, "assets", "default.xex"));
+		return RB2ModCore.NativeGame.Program(root) != null ? RB2ModCore.NativeGame.Source(root) != null && RB2ModCore.NativeGame.HasCode(root) : File.Exists(Path.Combine(root, "assets", "default.xex"));
 	}
 
 	private static Source OpenSource(string path)
@@ -316,6 +316,15 @@ public static class GameInstaller
 				if (Sha256Prefix(xex) != FirstRelease)
 				{
 					throw new InvalidDataException("This is another version of the game (another region or revision). The program needs " + RequiredGame + ", the version it is made from.");
+				}
+				if (!RB2ModCore.NativeGame.HasCode(root))
+				{
+					byte[] code = new byte[xex.Size];
+					if (RandomAccess.Read(xex.Handle, code, xex.Offset) != code.Length)
+					{
+						throw new EndOfStreamException("The disc image ends early.");
+					}
+					GameCodeBuilder.Build(root, code, (stage, share) => progress?.Report(new Progress(stage, share)), cancel);
 				}
 				string game = Directory.Exists(sourcePath) && !File.Exists(Path.Combine(sourcePath, "default.xex")) ? Path.Combine(sourcePath, "assets") : sourcePath;
 				RB2ModCore.NativeGame.Save(root, [new("title.game_root", Path.GetFullPath(game))]);

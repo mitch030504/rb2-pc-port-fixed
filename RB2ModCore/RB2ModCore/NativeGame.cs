@@ -23,6 +23,17 @@ public static class NativeGame
 		return File.Exists(path) || Directory.Exists(path) ? path : null;
 	}
 
+	/// <summary>The library with the game's translated code, built on the player's computer.</summary>
+	public static string Code(string root) => Path.Combine(root, OperatingSystem.IsWindows() ? "rb2_game.dll" : "librb2_game.so");
+
+	internal static string CodeVersion(string root) => Path.Combine(root, "rb2_game.version");
+
+	internal static string CompilerVersion(string root) => Path.Combine(root, "compiler", "version");
+
+	/// <summary>Whether that library is there and fits this version of the port. Without the folder compiler, as after Game/build.sh, it only has to be there.</summary>
+	public static bool HasCode(string root) => File.Exists(Code(root)) && (!File.Exists(CompilerVersion(root))
+		|| (File.Exists(CodeVersion(root)) && File.ReadAllText(CodeVersion(root)) == File.ReadAllText(CompilerVersion(root))));
+
 	public static ProcessStartInfo Start(string root) => new(Program(root)!, ["--app.root=" + root]) { WorkingDirectory = root, UseShellExecute = false };
 
 	/// <summary>Writes these settings to rb2.toml. What else is in there stays: the game's own settings screen saves there too.</summary>

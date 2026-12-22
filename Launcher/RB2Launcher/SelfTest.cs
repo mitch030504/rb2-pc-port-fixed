@@ -71,6 +71,9 @@ public static class SelfTest
 			Check((object)game3 != null && !game3.NeedsFullDownload && game3.ZipSha256 == "B" && game3.DownloadUrl == "https://x/B.zip" && game3.KnownZips.SequenceEqual(new _003C_003Ez__ReadOnlyArray<string>(new string[2] { "A", "B" })), "the new base gets the small one");
 			GameUpdate game4 = UpdateService.Parse(json, "0.8").Game;
 			Check((object)game4 != null && game4.NeedsFullDownload && game4.DownloadUrl == "https://full", "a base with no package needs the full game");
+			UpdateService.NativeRelease? Release(string tag) => UpdateService.ParseNativeRelease(Encoding.UTF8.GetBytes($"{{\"tag_name\":\"{tag}\",\"html_url\":\"https://elsewhere\"}}"), new Version(1, 1, 0, 0));
+			Check(Release("v1.1.1")?.Page == "https://github.com/" + UpdateService.NativeRepository + "/releases/tag/v1.1.1" && Release("v1.2") != null, "a newer release is offered");
+			Check(Release("v1.1.0") == null && Release("v1.1") == null && Release("v1.0.18") == null && Release("nightly") == null, "the same, an older or a nameless release is not offered");
 			byte[] json2 = List("{\"version\":\"0.9.6\",\"exe_sha256\":\"E\",\"zip\":\"L.zip\",\"zip_sha256\":\"L\",\"url\":\"https://x/L.zip\",\"delete\":[],\"config\":[]}");
 			game4 = UpdateService.Parse(json2, "0.9").Game;
 			Check((object)game4 != null && !game4.NeedsFullDownload && game4.ZipSha256 == "L", "a list from before the bases serves the first base");

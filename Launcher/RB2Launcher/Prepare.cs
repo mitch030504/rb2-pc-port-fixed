@@ -34,7 +34,10 @@ public static class Prepare
 		string installRoot = LauncherEnvironment.InstallRoot;
 		try
 		{
-			File.Delete(MarkerPath(installRoot));
+			if (File.Exists(MarkerPath(installRoot)))
+			{
+				File.Delete(MarkerPath(installRoot));
+			}
 			if (GameInstaller.IsInstalled(installRoot))
 			{
 				Progress(0.6, "The game's files are already installed");
@@ -49,9 +52,15 @@ public static class Prepare
 				Progress(0.0, "Checking your copy of the game");
 				string result = GameInstaller.InstallAsync(text, installRoot, new SyncProgress<GameInstaller.Progress>((GameInstaller.Progress p) =>
 				{
-					Progress(p.Share * 0.6, Plain(p.Stage));
+					Progress(p.Share * (LauncherEnvironment.IsNative ? 1.0 : 0.6), Plain(p.Stage));
 				})).GetAwaiter().GetResult();
 				Say("Game files " + result);
+			}
+			if (LauncherEnvironment.IsNative)
+			{
+				WriteMarker(installRoot, null);
+				Progress(1.0, "Ready to play");
+				return 0;
 			}
 			Progress(0.6, "Checking the game's content");
 			UpdateManifest result2 = UpdateService.FetchAsync().GetAwaiter().GetResult();
@@ -86,7 +95,7 @@ public static class Prepare
 		{
 			if (ex is InvalidDataException)
 			{
-				Say(ex.Message);
+				Say((LauncherEnvironment.IsNative ? "wrong-input game " : "") + ex.Message.ReplaceLineEndings(" "));  // RecompLauncher then asks for the disc again
 				return 2;
 			}
 			Say(ex.GetType().Name + ": " + ex.Message);
@@ -133,6 +142,10 @@ public static class Prepare
 				}
 			}
 			return error.Message;
+		}
+		if (!OperatingSystem.IsWindows())
+		{
+			return "The setup may not write into the game's folder: " + error.Message;
 		}
 		return "Windows did not let the setup write into the game's folder (a protected folder, or an antivirus). Move the game to a library folder such as C:\\Games, then press Set Up again.";
 	}

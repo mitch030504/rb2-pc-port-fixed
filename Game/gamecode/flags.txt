@@ -1,0 +1,2 @@
+-std=c++23 -O3 -msse4.1 -g0 -w -DNDEBUG -DREX_PHYSICAL_OFFSET_IN_CODE=0
+-fno-exceptions -fno-math-errno -fno-threadsafe-statics -nostdinc++ -nostdlibinc

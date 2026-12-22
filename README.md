@@ -5,6 +5,18 @@ With the source code of the PC port's launcher, mod manager and other parts, rec
 
 > **There is no download yet.** You can [build it yourself](#build) with one command.
 
+## Install
+
+This is how it works once there is a download:
+
+1. Unpack it into a folder where you may write, such as `Games` in your own folder.
+2. Start `Raging Blast 2 Launcher`, press **Select ISO** and choose your disc image.
+3. The launcher makes the game's program from your disc. It does this once, and again after an update. It takes a few minutes and about 250 MB of memory for each processor thread it uses.
+4. Press **PLAY**.
+
+To update, unpack the new version over the old folder. Your saves, settings and mods stay.
+On Windows you need Microsoft's [Visual C++ runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe), which most PCs with games already have.
+
 ## What works
 
 | Part | State |
@@ -12,11 +24,11 @@ With the source code of the PC port's launcher, mod manager and other parts, rec
 | Game (`Game`) | Runs natively on Linux and Windows: videos, menus, making and loading a save, and fights start. Sound effects and music play. More was not played |
 | Mods that replace game files | Work: Xbox 360 files (`.zpak` or `.pak`) and character models from the PS3 game, which are converted by themselves |
 | Mods that add characters, transformations or costumes | The game skips them for now |
-| Launcher | Starts the game and sets the picture and keys. Swapping a controller's buttons is not possible yet |
-| Mod manager | Builds and runs natively on Linux |
+| Launcher | Builds the game from your disc, starts it, sets the picture and keys, and says when there is a new version. Swapping a controller's buttons is not possible yet |
+| Mod manager | Runs natively on Linux and Windows |
 | Additions of the original port | Most are not here yet, such as its extra characters, menus and effects. `native-map/` lists them |
 
-The Windows versions were tried in GE-Proton only, not on Windows itself, and without sound.
+The Windows version was tried in GE-Proton only, not on Windows itself.
 
 ## Better than the original port
 
@@ -61,7 +73,7 @@ The numbers are the line numbers in `Game/names`, counted from 0.
 ## Launchers
 
 `recomplauncher.json` describes the game for [RecompLauncher](https://recomplauncher.com).
-[Quiver Launcher](https://quiverlauncher.com) installs from GitHub releases. Both need a first release, so the port is in neither yet.
+[Quiver Launcher](https://quiverlauncher.com) installs from GitHub releases. Both need a first release, so the port is in neither yet. RecompLauncher builds the game from your disc through this port's launcher.
 
 ## Credits
 

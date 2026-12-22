@@ -12,6 +12,12 @@
       "check": { "file": "default.xex", "xdvdfs": "default.xex", "ids": ["4E4D0826"] }
     }
   ],
+  "prepare": {
+    "program": ["Raging Blast 2 Launcher", "Raging Blast 2 Launcher.exe"],
+    "args": ["--prepare", "--game={input:game}"],
+    "label": "Building the game from your disc (a few minutes)",
+    "done": ["{install}/assets/prepared.json"]
+  },
   "start": { "program": ["rb2", "rb2.exe"], "args": ["--app.root={install}"] },
   "saves": ["{install}/user/B13EBABEBABEBABE"],
   "folders": {

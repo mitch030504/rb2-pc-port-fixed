@@ -136,6 +136,41 @@ public static class UpdateService
 		return result;
 	}
 
+	/// <summary>The releases of this port. The addresses of Castlesea above are for a folder with the original port's program only.</summary>
+	public const string NativeRepository = "mitch030504/rb2-pc-port-fixed";
+
+	public sealed record NativeRelease(Version Version, string Page);
+
+	/// <summary>The newest release if it is newer than this one. Else null, with LastCheckError set when the check failed.</summary>
+	public static async Task<NativeRelease?> FindNativeUpdateAsync()
+	{
+		LastCheckError = null;
+		try
+		{
+			using HttpClient client = NewClient(TimeSpan.FromSeconds(12));
+			return ParseNativeRelease(await ReadLimited(client, "https://api.github.com/repos/" + NativeRepository + "/releases/latest", MaxManifestBytes), CurrentVersion);
+		}
+		catch (HttpRequestException error) when (error.StatusCode == HttpStatusCode.NotFound)
+		{
+			return null;  // no release yet
+		}
+		catch (Exception error)
+		{
+			LastCheckError = Describe(error);
+			return null;
+		}
+	}
+
+	internal static NativeRelease? ParseNativeRelease(byte[] json, Version current)
+	{
+		string tag = JsonNode.Parse(json)?["tag_name"]?.GetValue<string>() ?? "";
+		if (!Version.TryParse(tag.TrimStart('v'), out Version? found) || found <= new Version(current.ToString(Math.Max(2, tag.Split('.').Length))))
+		{
+			return null;
+		}
+		return new NativeRelease(found, "https://github.com/" + NativeRepository + "/releases/tag/" + Uri.EscapeDataString(tag));
+	}
+
 	public static async Task<UpdateManifest?> FetchAsync()
 	{
 		LastCheckError = null;
@@ -286,16 +321,7 @@ public static class UpdateService
 
 	public static bool LauncherIsOld(UpdateManifest manifest)
 	{
-		// The published launcher is a Windows program; it must never replace a native build.
-		if (!OperatingSystem.IsWindows())
-		{
-			return false;
-		}
-		if (!UpdatedByRecompLauncher)
-		{
-			return manifest.Launcher.Version > CurrentVersion;
-		}
-		return false;
+		return false;  // that list has the original port's launcher, which must never replace this one
 	}
 
 	private static string Sha256Hex(byte[] data)
@@ -399,6 +425,10 @@ public static class UpdateService
 	public static string ExplainUpdateError(Exception error, string step)
 	{
 		string value = Environment.NewLine + Environment.NewLine;
+		if (error is UnauthorizedAccessException && !OperatingSystem.IsWindows())
+		{
+			return $"The launcher may not write into its own folder. Move it to a folder of your own.{value}({error.Message})";
+		}
 		if (!(error is UnauthorizedAccessException))
 		{
 			if (!(error is IOException { HResult: var hResult } ex))

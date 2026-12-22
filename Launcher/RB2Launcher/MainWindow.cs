@@ -37,7 +37,8 @@ public sealed class MainWindow : Window
 		None,
 		Launcher,
 		Game,
-		Content
+		Content,
+		Page
 	}
 
 	private const double DesignWidth = 1160.0;
@@ -104,6 +105,8 @@ public sealed class MainWindow : Window
 	private readonly List<MsaaOption> msaaOptions;
 
 	private UpdateManifest? manifest;
+
+	private UpdateService.NativeRelease? nativeRelease;
 
 	private UpdateKind updateKind;
 
@@ -599,8 +602,9 @@ public sealed class MainWindow : Window
 			CheckUpdatesClicked();
 		});
 		checkUpdatesButton.Height = 44.0;
-		// The new program has no source of updates yet, and keeps its saves in another place.
-		checkUpdatesButton.IsVisible = unlockButton.IsVisible = !LauncherEnvironment.IsNative;
+		unlockButton.IsVisible = !LauncherEnvironment.IsNative;  // the new program keeps its saves in another place
+		// Questions about this version are not for the original port's community. The About page names and links its author.
+		discordButton.IsVisible = youtubeButton.IsVisible = patreonButton.IsVisible = !LauncherEnvironment.IsNative;
 		stackPanel2.Children.Add(discordButton);
 		stackPanel2.Children.Add(checkUpdatesButton);
 		modsButton = GhostButton("Mods", Icons.Puzzle, (object? _, RoutedEventArgs _) =>
@@ -646,7 +650,7 @@ public sealed class MainWindow : Window
 			Padding = new Thickness(16.0, 12.0, 16.0, 13.0),
 			Child = stackPanel
 		};
-		SetNews("RAGING BLAST 2 PC PORT  ·  " + VersionText, new _003C_003Ez__ReadOnlySingleElementList<string>("Created by Keep Tryin, for the community."));
+		SetNews("RAGING BLAST 2 PC PORT  ·  " + VersionText, new _003C_003Ez__ReadOnlySingleElementList<string>(LauncherEnvironment.IsNative ? "For Windows and Linux. Based on the port by Keep Tryin." : "Created by Keep Tryin, for the community."));
 		PrepareEntrance(border, 90, 15.0);
 		return border;
 	}
@@ -944,7 +948,15 @@ public sealed class MainWindow : Window
 	private async Task CheckForUpdates()
 	{
 		UpdateService.CleanUpOldLauncher();
-		if (LauncherEnvironment.IsSteamDeck || LauncherEnvironment.IsNative)
+		if (LauncherEnvironment.IsNative)
+		{
+			if (!UpdateService.UpdatedByRecompLauncher)
+			{
+				await CheckNativeUpdate();
+			}
+			return;
+		}
+		if (LauncherEnvironment.IsSteamDeck)
 		{
 			return;
 		}
@@ -992,6 +1004,20 @@ public sealed class MainWindow : Window
 		}
 	}
 
+	// ponytail: it only opens the release's page. Unpacking the new version over this one can come when players ask for it.
+	private async Task CheckNativeUpdate()
+	{
+		nativeRelease = await UpdateService.FindNativeUpdateAsync();
+		updateKind = nativeRelease != null ? UpdateKind.Page : UpdateKind.None;
+		updateRow.IsVisible = nativeRelease != null;
+		chooseFileButton.IsVisible = false;
+		if (nativeRelease != null)
+		{
+			updateText.Text = $"Version {nativeRelease.Version} is available";
+			updateButton.Content = ButtonContent(Icons.Download, "Download", 16.0, 0.8);
+		}
+	}
+
 	private async Task CheckUpdatesClicked()
 	{
 		if (updating)
@@ -1002,6 +1028,13 @@ public sealed class MainWindow : Window
 		SetStatus("Checking for updates…", Brushes.White);
 		try
 		{
+			if (LauncherEnvironment.IsNative)
+			{
+				await CheckNativeUpdate();
+				SetStatus(UpdateService.LastCheckError is string failed ? "Could not check for updates (" + failed + "). Try again in a moment." : nativeRelease != null ? "An update is available" : "You are up to date",
+					UpdateService.LastCheckError != null ? WarningBrush : SuccessBrush);
+				return;
+			}
 			UpdateManifest updateManifest = await UpdateService.FetchAsync();
 			if ((object)updateManifest == null)
 			{
@@ -1285,6 +1318,12 @@ public sealed class MainWindow : Window
 
 	private async Task UpdateClicked()
 	{
+		if (updateKind == UpdateKind.Page && nativeRelease != null)
+		{
+			OpenLink(nativeRelease.Page);
+			SetStatus("Unpack the new version over this folder. Your saves, settings and mods stay.", Brushes.White);
+			return;
+		}
 		if ((object)manifest == null || updating)
 		{
 			return;
@@ -1686,6 +1725,14 @@ public sealed class MainWindow : Window
 				return;
 			}
 		}
+		if (LauncherEnvironment.IsNative && !GameInstaller.IsInstalled() && NativeGame.Source(LauncherEnvironment.InstallRoot) is string known)
+		{
+			await Install(known);  // the port was updated: the game's code is built again
+			if (!GameInstaller.IsInstalled())
+			{
+				return;
+			}
+		}
 		if (!GameInstaller.IsInstalled())
 		{
 			installRow.IsVisible = true;
@@ -1774,7 +1821,7 @@ public sealed class MainWindow : Window
 		});
 		stackPanel.Children.Add(new TextBlock
 		{
-			Text = "Raging Blast 2 PC Port created by Keep Tryin, for the community.",
+			Text = LauncherEnvironment.IsNative ? "Keep Tryin made the original Raging Blast 2 PC Port. This version is based on it, and is not made or supported by Keep Tryin: github.com/" + UpdateService.NativeRepository : "Raging Blast 2 PC Port created by Keep Tryin, for the community.",
 			FontSize = 14.0,
 			Opacity = 0.66,
 			TextAlignment = TextAlignment.Center,
