@@ -16,11 +16,11 @@ With the source code of the PC port's launcher, mod manager and other parts, rec
 | Mod manager | Builds and runs natively on Linux |
 | Additions of the original port | Most are not here yet, such as its extra characters, menus and effects. `native-map/` lists them |
 
-The launcher and mod manager also build for Windows, but those builds are not tested.
+The launcher and mod manager also build for Windows. They were tried in GE-Proton only, not on Windows itself.
 
 ## Better than the original port
 
-- The game, launcher and mod manager are native Linux programs. The launcher's menus work with a controller.
+- The game, launcher and mod manager are native Linux programs and use Wayland directly, or X11 where there is no Wayland. The launcher's menus work with a controller.
 - The game reads your disc image directly. Nothing is unpacked, which saves about 5.5 GB.
 - It works with the first release of the disc. The original port needs Rev 1.
 - Four attacks of the PS3 game that the original refuses are converted. Such converted attacks do not reach the game yet.
@@ -30,7 +30,7 @@ The launcher and mod manager also build for Windows, but those builds are not te
 ## Your own copy of the game
 
 No game files are included. You need your own copy of **Dragon Ball: Raging Blast 2 (USA)** for Xbox 360, as a disc image (`.iso`)
-or a folder with `default.xex` in it. It must be the first release (media ID 04AE7616). Rev 1 does not work here yet.
+or a folder with `default.xex` in it. It must be the first release (media ID 04AE7616). Other versions, such as Rev 1, are not supported.
 
 ## Build
 

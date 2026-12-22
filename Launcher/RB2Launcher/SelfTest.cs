@@ -47,13 +47,14 @@ public static class SelfTest
 			Check(UpdateService.AddMissingKey("[x]\na=1\n", "y", "a", "2") == "[x]\na=1\n\n[y]\na=2\n", "section added");
 			Check(UpdateService.AddMissingKey("; a=5\n", "", "a", "1") == "; a=5\na=1\n", "a comment is not a setting");
 			File.WriteAllText(Path.Combine(text, "rb2.toml"), "[gpu]\nother = 1\nvsync = true\n\n[ui.bind]\nconsole = \"F9\"\n");
-			File.WriteAllText(Path.Combine(text, "ga\"me.iso"), "");
+			string iso = Path.Combine(text, OperatingSystem.IsWindows() ? "game.iso" : "ga\"me.iso");  // Windows allows no quotes, but its paths have backslashes
+			File.WriteAllText(iso, "");
 			NativeSettings.Save(text, launcherSettings2, new InputSettings(text));
-			RB2ModCore.NativeGame.Save(text, [new("title.game_root", Path.Combine(text, "ga\"me.iso"))]);
+			RB2ModCore.NativeGame.Save(text, [new("title.game_root", iso)]);
 			string toml = File.ReadAllText(Path.Combine(text, "rb2.toml"));
 			Check(toml.Contains("[gpu]\n") && toml.Contains("\nvsync = false\n") && !toml.Contains("vsync = true") && toml.Contains("other = 1") && toml.Contains("console = \"F9\""), "the new program's settings: changed and others kept");
 			Check(toml.Split("[hid]").Length == 2 && toml.Contains("keybind_start = \"Return\"") && toml.Contains("window_width = 1600"), "the new program's settings: keys and window");
-			Check(RB2ModCore.NativeGame.Source(text) == Path.Combine(text, "ga\"me.iso"), "the new program's settings: the game's place");
+			Check(RB2ModCore.NativeGame.Source(text) == iso, "the new program's settings: the game's place");
 			string fullName = Directory.CreateDirectory(Path.Combine(text, "downloads")).FullName;
 			byte[] array = new byte[4] { 1, 2, 3, 4 };
 			string zipSha = Convert.ToHexString(SHA256.HashData(array));

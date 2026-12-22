@@ -105,7 +105,7 @@ public static class Program
 
 	public static AppBuilder BuildAvaloniaApp()
 	{
-		AppBuilder appBuilder = AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont();
+		AppBuilder appBuilder = AppBuilder.Configure<App>().UsePlatformDetect().UseWaylandWithFallback().WithInterFont();
 		Win32PlatformOptions win32PlatformOptions = new Win32PlatformOptions
 		{
 			OverlayPopups = true

@@ -79,7 +79,7 @@ public static class Program
 			win32PlatformOptions.RenderingMode = new _003C_003Ez__ReadOnlySingleElementList<Win32RenderingMode>(Win32RenderingMode.Software);
 			win32PlatformOptions.CompositionMode = new _003C_003Ez__ReadOnlySingleElementList<Win32CompositionMode>(Win32CompositionMode.RedirectionSurface);
 		}
-		return AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont()
+		return AppBuilder.Configure<App>().UsePlatformDetect().UseWaylandWithFallback().WithInterFont()
 			.With(win32PlatformOptions);
 	}
 

@@ -10,6 +10,14 @@ public:
     Rb2App() : TitleApp("rb2", GetRecompiledModule()) {}
 
 protected:
+#ifdef __linux__
+    // On its own SDL prefers XWayland on some desktops. The player's settings still go before this.
+    rex::Result<void> OnConfigure(rex::SettingsRegistry& settings) override {
+        if (auto set = TitleApp::OnConfigure(settings); !set) return set;
+        return settings.SetText(rex::SettingLayer::kTitle, "ui.sdl.video_driver", "wayland,x11");
+    }
+#endif
+
     // Mods are in the folder Modloader next to the program, as in the original port.
     rex::Result<std::shared_ptr<rex::filesystem::IFileSystemProvider>> CreateGameSource() override {
         auto& title = GetTitleRuntime();

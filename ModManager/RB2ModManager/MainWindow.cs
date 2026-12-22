@@ -1577,7 +1577,7 @@ public sealed class MainWindow : Window
 
 	private static List<string> DroppedMods(DragEventArgs e)
 	{
-		return (from p in (e.Data.GetFiles() ?? Array.Empty<IStorageItem>()).Select((IStorageItem f) => f.TryGetLocalPath()).OfType<string>()
+		return (from p in (e.DataTransfer.TryGetFiles() ?? Array.Empty<IStorageItem>()).Select((IStorageItem f) => f.TryGetLocalPath()).OfType<string>()
 			where Directory.Exists(p) || p.EndsWith(".rb2mod", StringComparison.OrdinalIgnoreCase) || Enumerable.Contains(GameBananaClient.Archives, System.IO.Path.GetExtension(p).ToLowerInvariant())
 			select p).ToList();
 	}

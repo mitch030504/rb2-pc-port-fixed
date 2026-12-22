@@ -14,6 +14,7 @@ using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Animation.Easings;
 using Avalonia.Controls;
+using Avalonia.Controls.Chrome;
 using Avalonia.Controls.Documents;
 using Avalonia.Controls.Shapes;
 using Avalonia.Input;
@@ -331,8 +332,8 @@ public sealed class MainWindow : Window
 		if (flag)
 		{
 			ExtendClientAreaToDecorationsHint = true;
-			ExtendClientAreaChromeHints = ExtendClientAreaChromeHints.Default;
 			ExtendClientAreaTitleBarHeightHint = 32.0;
+			WindowDrawnDecorations.SetTitleBarDecorations(this, TitleBarDecorations.MinimizeButton | TitleBarDecorations.CloseButton);
 		}
 		Width = 1160.0;
 		Height = 708.0 + ((flag | preview) ? 32.0 : 0.0);
@@ -342,7 +343,7 @@ public sealed class MainWindow : Window
 		}
 		if (LauncherEnvironment.IsSteamDeck && !preview)
 		{
-			SystemDecorations = SystemDecorations.None;
+			WindowDecorations = WindowDecorations.None;
 			WindowState = WindowState.FullScreen;
 		}
 		LoadDisplays();
@@ -2336,14 +2337,14 @@ public sealed class MainWindow : Window
 		{
 			element.RenderTransform = rest;
 		};
-		element.GotFocus += (object? _, GotFocusEventArgs args) =>
+		element.GotFocus += (object? _, FocusChangedEventArgs args) =>
 		{
 			if (args.NavigationMethod != NavigationMethod.Pointer)
 			{
 				element.RenderTransform = grow;
 			}
 		};
-		element.LostFocus += (object? _, RoutedEventArgs _) =>
+		element.LostFocus += (object? _, FocusChangedEventArgs _) =>
 		{
 			element.RenderTransform = rest;
 		};
