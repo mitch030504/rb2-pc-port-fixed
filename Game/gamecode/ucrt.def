@@ -1,0 +1,6 @@
+LIBRARY ucrtbase.dll
+EXPORTS
+fma
+memcpy
+memmove
+memset

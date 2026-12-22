@@ -36,6 +36,17 @@ Changes from the original, mostly in `RB2ModCore/RB2ModCore/HostShell.cs`:
 - Folders open with `xdg-open`; `rb2mm:` links are registered with a desktop entry.
 - Controllers in the launcher's menus are read from evdev (`Launcher/RB2Launcher/LinuxPads.cs`).
 
+## The game's code
+
+`rexglue` translates the code in `default.xex` to C++. The program (`Game/src`) does not contain any of it. It is built into a library of its own,
+`librb2_game.so` or `rb2_game.dll`, which the program loads at the start:
+
+- `Game/src/game_code.h` is the border between the two. Only plain types cross it.
+- `Game/gamecode/include` has the few standard functions that the translated code uses. With these it needs no headers of the system.
+- `Game/gamecode/build.sh` compiles it with clang and lld only.
+
+So a release can have everything except that library, and each player builds it from their own disc.
+
 ## Windows
 
 The Windows programs are built on Linux too. The game needs Microsoft's Windows SDK and C++ libraries. [xwin](https://github.com/Jake-Shadle/xwin)

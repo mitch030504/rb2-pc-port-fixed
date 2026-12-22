@@ -46,7 +46,8 @@ That is the whole game. For the launcher and mod manager you also need the [.NET
     "Game/out/Raging Blast 2 Launcher"
 
 `Game/out` can be moved or renamed. The disc image must stay where it is, or be chosen again in the launcher.
-The build makes C++ code out of your `default.xex`. That code, and the program made from it, is the game itself, so do not share them.
+The build makes C++ code out of your `default.xex` and puts it in `librb2_game.so` (`rb2_game.dll` on Windows). That is the game itself, so do not share it.
+The other files have nothing of the game in them.
 
 For Windows, the other parts and the tests, see [docs/SOURCE.md](docs/SOURCE.md).
 

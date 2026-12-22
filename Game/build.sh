@@ -19,17 +19,18 @@ sdk() {
 sdk linux-amd64 d017bc343f212b590623a155c4aceec1e26a05d34e4f8667ae23f47c40425fc9
 if [ -n "$msvc" ]; then
     sdk win-amd64 4e0677a3057a93f0f83dfd71ca0a084daa671329bef5b97e3e9d013215d277c0
-    out=out-windows; mount=(-v "$msvc:/msvc:ro")
-    options="-DCMAKE_TOOLCHAIN_FILE=windows.cmake -DMSVC_ROOT=/msvc -DCMAKE_PREFIX_PATH=/rb2/Game/sdk/win-amd64 -DRB2_CODEGEN=/rb2/Game/sdk/linux-amd64/bin/rexglue"
+    system=windows; out=out-windows; mount=(-v "$msvc:/msvc:ro")
+    options="-DCMAKE_TOOLCHAIN_FILE=windows.cmake -DMSVC_ROOT=/msvc -DCMAKE_PREFIX_PATH=/rb2/Game/sdk/win-amd64"
 else
-    out=out; mount=()
+    system=linux; out=out; mount=()
     options="-DCMAKE_C_COMPILER=clang-20 -DCMAKE_CXX_COMPILER=clang++-20 -DCMAKE_PREFIX_PATH=/rb2/Game/sdk/linux-amd64"
 fi
 "$engine" build -t rb2-build - < Containerfile
 "$engine" run --rm --security-opt label=disable -v "$PWD/..:/rb2" "${mount[@]}" -w /rb2/Game rb2-build bash -c "
     sdk/linux-amd64/bin/rexglue codegen &&
     cmake -S . -B $out -G Ninja -DCMAKE_BUILD_TYPE=Release $options &&
-    ninja -C $out -j${JOBS:-$(nproc)}"
+    ninja -C $out -j${JOBS:-$(nproc)} &&
+    JOBS=${JOBS:-$(nproc)} gamecode/build.sh $system $out"
 if [ $out = out-windows ]; then echo "Done: $PWD/$out/rb2.exe. Choose the disc image in the launcher, or write it into rb2.toml."; exit; fi
 [ -e out/rb2.toml ] || printf '[title]\ngame_root = "%s"\n\n[hid]\nmnk_mode = true\n' "$(sed 's/[\\"]/\\&/g' <<< "$game")" > out/rb2.toml
 echo "Done. Start it with: $PWD/out/rb2"
