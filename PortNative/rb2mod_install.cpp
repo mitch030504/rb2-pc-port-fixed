@@ -108,7 +108,7 @@ std::optional<std::string> marker_text(const fs::path& mod) {
     if (error) return std::nullopt;
     // In the unit of Windows: 100 ns since 1601.
     using Ticks = std::chrono::duration<int64_t, std::ratio<1, 10'000'000>>;
-    auto since_1970 = std::chrono::duration_cast<Ticks>(std::chrono::file_clock::to_sys(changed).time_since_epoch());
+    auto since_1970 = std::chrono::duration_cast<Ticks>(std::chrono::clock_cast<std::chrono::system_clock>(changed).time_since_epoch());
     return "rb2mod-cache 1\nsize " + std::to_string(size) + "\ntime " + std::to_string(since_1970.count() + 116444736000000000) +
            "\nsource " + utf8(mod) + "\n";
 }

@@ -9,14 +9,14 @@ With the source code of the PC port's launcher, mod manager and other parts, rec
 
 | Part | State |
 |---|---|
-| Game (`Game`) | Builds and runs natively on Linux: videos, menus, making and loading a save, and fights start. Sound effects and music play. More was not played. No Windows build yet |
+| Game (`Game`) | Runs natively on Linux and Windows: videos, menus, making and loading a save, and fights start. Sound effects and music play. More was not played |
 | Mods that replace game files | Work: Xbox 360 files (`.zpak` or `.pak`) and character models from the PS3 game, which are converted by themselves |
 | Mods that add characters, transformations or costumes | The game skips them for now |
 | Launcher | Starts the game and sets the picture and keys. Swapping a controller's buttons is not possible yet |
 | Mod manager | Builds and runs natively on Linux |
 | Additions of the original port | Most are not here yet, such as its extra characters, menus and effects. `native-map/` lists them |
 
-The launcher and mod manager also build for Windows. They were tried in GE-Proton only, not on Windows itself.
+The Windows versions were tried in GE-Proton only, not on Windows itself, and without sound.
 
 ## Better than the original port
 

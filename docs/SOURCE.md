@@ -36,6 +36,16 @@ Changes from the original, mostly in `RB2ModCore/RB2ModCore/HostShell.cs`:
 - Folders open with `xdg-open`; `rb2mm:` links are registered with a desktop entry.
 - Controllers in the launcher's menus are read from evdev (`Launcher/RB2Launcher/LinuxPads.cs`).
 
+## Windows
+
+The Windows programs are built on Linux too. The game needs Microsoft's Windows SDK and C++ libraries. [xwin](https://github.com/Jake-Shadle/xwin)
+downloads them and asks you to accept Microsoft's licence:
+
+    xwin --arch x86_64 splat --output msvc --use-winsysroot-style --preserve-ms-arch-notation
+    MSVC_ROOT=msvc Game/build.sh YOUR_GAME.iso
+    dotnet publish Launcher -c Release -r win-x64 --self-contained -o Game/out-windows
+    dotnet publish ModManager -c Release -r win-x64 --self-contained -o Game/out-windows
+
 ## PortNative
 
 Parts of the exe rewritten as standalone C++20. `Game/` uses them; each also has a small program to test it.

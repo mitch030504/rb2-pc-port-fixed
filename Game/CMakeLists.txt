@@ -13,6 +13,9 @@ if (REXSDK_DIR)
 else ()
   find_package(rexglue 0.15.0 REQUIRED CONFIG)
 endif ()
+if (RB2_CODEGEN)  # when building for Windows on Linux: the rexglue program of Linux
+  set_target_properties(rex::rexglue PROPERTIES IMPORTED_LOCATION_RELEASE "${RB2_CODEGEN}")
+endif ()
 rexglue_project(rb2 OUTPUT_DIR generated/default)
 
 # The mod loader.
