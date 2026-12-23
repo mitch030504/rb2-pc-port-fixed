@@ -23,7 +23,7 @@ On Windows you need Microsoft's [Visual C++ runtime](https://aka.ms/vs/17/releas
 |---|---|
 | Game (`Game`) | Runs natively on Linux and Windows: videos, menus, saves, sound, and Galaxy Mode with whole fights, results and unlocks. Other modes were not played yet |
 | Mods that replace game files | Work: Xbox 360 files (`.zpak` or `.pak`) and character models from the PS3 game, which are converted by themselves |
-| Mods that add characters | Work in 1P battles. On the select screen open the list of forms of the character the mod is based on and press up or down to switch to the added one. Characters without such a list cannot show them yet |
+| Mods that add characters | Work in 1P battles. On the select screen choose the character the mod is based on; its list of forms opens, and up or down switches to the added one. In 1.2.0 this works only for characters that have other forms |
 | Mods that only add a transformation or costume to another character | Skipped, as in the original port. Transformations between the forms of an added character do work |
 | PC Settings menu | Press F1, or Back and Start on a controller, at any moment: texture filtering, internal resolution, VSync without tearing, the buttons of Budokai Tenkaichi 3 in fights, instant triggers, Super Rise by pressing Ascend and Descend together, a sharper picture without the outline around fighters, softer bloom, and PlayStation button pictures (after a restart). |
 | Song list | On Map Select, Y (or Triangle) opens a list of all unlocked songs. Stay on one to hear it. |

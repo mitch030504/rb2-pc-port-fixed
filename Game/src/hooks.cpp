@@ -77,7 +77,7 @@ Hook make_room{0x823BD978, MakeRoom};
 
 // The strip of forms on the select screen.
 struct Strip {
-    static constexpr uint32_t kSelection = 48, kInput = 52, kPlayer = 56, kState = 60, kScreen = 20, kOpen = 92, kCursor = 96;
+    static constexpr uint32_t kSelection = 48, kInput = 52, kPlayer = 56, kState = 60, kScreen = 20, kOpen = 92, kCursor = 96, kForms = 132;
 };
 Hook form_under_cursor{0x822B43B0, nullptr}, show_name{0x82377DE8, nullptr}, move_sound{0x822AC328, nullptr};
 std::array<uint32_t, 2> chosen{};  // by both players: the number of an added form, or 0
@@ -126,6 +126,31 @@ void LoadPicture(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook load_picture{0x82381180, LoadPicture};
 
+// The forms of a character on the select screen, for the grid and the strip: a record with their number at 8 and the forms from 16 on.
+// With only one the strip does not open, so a character that has an added form gets an empty second one.
+extern Hook find_forms;
+void FindForms(PPCContext& __restrict ctx, uint8_t* base) {
+    const Memory memory{base};
+    const uint32_t character = ctx.r4.u32;
+    find_forms.game(ctx, base);
+    const uint32_t record = ctx.r3.u32;
+    const auto* added = GetAddedCharacters();
+    if (!added || !record || memory.get(record + 8) != 1 || std::ranges::find(added->forms(), character, &rb2::modloader::AddedForm::donor) == added->forms().end()) return;
+    memory.set(record + 20, uint32_t(-1));
+    memory.set(record + 8, 2);
+}
+Hook find_forms{0x822AB008, FindForms};
+
+// The strip opens and takes that record. The empty form is not for it.
+extern Hook strip_open;
+void StripOpen(PPCContext& __restrict ctx, uint8_t* base) {
+    const Memory memory{base};
+    const uint32_t strip = ctx.r3.u32;
+    strip_open.game(ctx, base);
+    if (memory.get(strip + Strip::kForms) == 2 && memory.get(strip + Strip::kForms + 8) == uint32_t(-1)) memory.set(strip + Strip::kForms, 1);
+}
+Hook strip_open{0x822B3B30, StripOpen};
+
 extern Hook strip_update;
 void StripUpdate(PPCContext& __restrict ctx, uint8_t* base) {
     const Memory memory{base};
@@ -135,6 +160,7 @@ void StripUpdate(PPCContext& __restrict ctx, uint8_t* base) {
         const uint32_t input = memory.get(strip + Strip::kInput), buttons = memory.get(input + 16);
         const bool up = buttons & 0x1001, down = buttons & 0x2002, other = memory.get(input + 20) || memory.get(input + 24);
         const int32_t character = int32_t(call(form_under_cursor, ctx, base, {strip}));
+        if (memory.get(input + 24) && chosen[player] && character >= 0) chosen[player] = 0, show(ctx, base, strip, uint32_t(character));  // back to the grid
         if (up != down && !other && character >= 0) {
             std::vector<uint32_t> choices{uint32_t(character)};
             for (const auto& form : added->forms())
@@ -489,7 +515,7 @@ void TexturesReady(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook textures_ready{0x823BF058, TexturesReady};
 
-Hook* const all[] = {&textures_ready, &save_checksum, &read_pad, &map_select, &song_title, &play_song, &play_sound, &draw_bloom, &shrink_scene, &lay_over_scene, &set_pixel_centre, &draw, &find_commands, &change_state, &state_message, &move_fighters, &find_file, &place_of_file, &make_room, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &strip_update, &strip_move, &strip_confirm, &enter_fight, &next_form, &form_record, &loaded_record, &same_record, &find_display, &is_forbidden, &form_menu, &attack_names, &remember_fighters};
+Hook* const all[] = {&textures_ready, &save_checksum, &read_pad, &map_select, &song_title, &play_song, &play_sound, &draw_bloom, &shrink_scene, &lay_over_scene, &set_pixel_centre, &draw, &find_commands, &change_state, &state_message, &move_fighters, &find_file, &place_of_file, &make_room, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &find_forms, &strip_open, &strip_update, &strip_move, &strip_confirm, &enter_fight, &next_form, &form_record, &loaded_record, &same_record, &find_display, &is_forbidden, &form_menu, &attack_names, &remember_fighters};
 
 }  // namespace
 
