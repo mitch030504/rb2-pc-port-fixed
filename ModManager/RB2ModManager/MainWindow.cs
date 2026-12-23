@@ -2914,16 +2914,17 @@ public sealed class MainWindow : Window
 		foreach (string file in files)
 		{
 			ModInfo info;
+			List<InstallStep> steps;
 			try
 			{
 				info = Rb2ModFile.Read(file);
+				steps = ModActions.Plan(library, info, replacing);
 			}
 			catch (Exception ex) when ((ex is InvalidDataException || ex is IOException || ex is UnauthorizedAccessException || ex is JsonException) ? true : false)
 			{
 				await ShowMessage("Not installed", System.IO.Path.GetFileName(file) + " is not a mod the game can use.\n\n" + ex.Message);
 				continue;
 			}
-			List<InstallStep> steps = ModActions.Plan(library, info, replacing);
 			StackPanel stackPanel = new StackPanel
 			{
 				Spacing = 10.0

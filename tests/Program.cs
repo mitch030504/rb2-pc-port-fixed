@@ -1,6 +1,7 @@
 extern alias core;
 using System.Diagnostics;
 using RB2Launcher;
+using core::RB2ModCore;
 using Shell = core::RB2ModCore.HostShell;
 
 // Linux checks for the parts added to the recovered source. Run with: dotnet run --project tests
@@ -31,6 +32,17 @@ try
     Check(Shell.QuoteExec("/a b/$x%") == "\"/a b/\\\\$x%%\"", "desktop entry quoting");
     var newer = new LauncherUpdate(new Version(99, 0, 0), "x.exe", "00");
     Check(!UpdateService.LauncherIsOld(new UpdateManifest(newer, null, null)), "a native build is never replaced");
+
+    // A protected mod: magic, version, then two blobs (length, bytes); only its header is readable.
+    var json = "{\"format\":\"rb2mod\",\"name\":\"X\",\"packages\":[{\"folder\":\"150_X\"}]}"u8.ToArray();
+    var mod = Path.Combine(temp, "x.rb2mod");
+    File.WriteAllBytes(mod, [.. "RB2MSEAL"u8, 1, .. BitConverter.GetBytes(json.Length), .. json, 0, 0, 0, 0]);
+    var game = Directory.CreateDirectory(Path.Combine(temp, "game")).FullName;
+    var info = Rb2ModFile.Read(mod);
+    ModActions.Plan(ModLibrary.Scan(new GameInstall(game)), info);
+    File.WriteAllText(Path.Combine(game, OperatingSystem.IsWindows() ? "rb2.exe" : "rb2"), "");
+    try { ModActions.Plan(ModLibrary.Scan(new GameInstall(game)), info); Check(false, "protected mod refused"); }
+    catch (InvalidDataException) { Check(true, "a protected mod is refused by the native game only"); }
 
     var xbox = new LinuxPads.Pad(sony: false); var ds = new LinuxPads.Pad(sony: true);
     xbox.SetRange(1, -32768, 32767); ds.SetRange(1, 0, 255);

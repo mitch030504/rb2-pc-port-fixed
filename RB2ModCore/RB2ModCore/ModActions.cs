@@ -25,6 +25,10 @@ public static class ModActions
 
 	public static List<InstallStep> Plan(ModLibrary library, ModInfo info, IReadOnlyCollection<InstalledMod>? replacing = null)
 	{
+		if (NativeGame.Program(library.Game.Root) != null && Rb2ModFile.IsSealed(info.Path))
+		{
+			throw new InvalidDataException("This mod is protected by its author. Only the original port can open it.");
+		}
 		List<InstalledMod> list = library.Mods.Where((InstalledMod m) => m.Source == ModSource.Package && m.Path.EndsWith(Path.DirectorySeparatorChar + info.FileName, StringComparison.OrdinalIgnoreCase)).Concat(replacing ?? Array.Empty<InstalledMod>()).Distinct()
 			.ToList();
 		HashSet<int> hashSet = CharacterIds.Used(library, list);
