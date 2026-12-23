@@ -29,18 +29,18 @@ inline void instant_triggers(uint8_t* state) {
     for (int i = 6; i < 8; ++i) state[i] = state[i] > 8 ? 255 : 0;
 }
 
-// Budokai Tenkaichi 3: B guards, RB goes up and RT down. What this game has more goes on the left: LB transforms or switches, LT is
-// for signature skills. X, Y and A are the same in both games.
+// Budokai Tenkaichi 3: B guards, RB goes up and RT down. What this game has more goes on the left: LB is for signature skills, LT
+// transforms or switches. X, Y and A are the same in both games.
 inline void tenkaichi3(uint8_t* state) {
     const uint32_t was = buttons(state);
     const uint8_t left = state[6], right = state[7];
     uint32_t now = was & ~uint32_t(kB | kLB | kRB);
     if (was & kRB) now |= kLB;
-    if (was & kLB) now |= was & kB;  // with the transform menu open the four buttons choose
+    if (left > kPressed) now |= was & kB;  // with the transform menu open the four buttons choose
     else if (was & kB) now |= kRB;
-    if (left > kPressed) now |= kB;
+    if (was & kLB) now |= kB;
     set_buttons(state, now);
-    state[6] = right, state[7] = was & kLB ? 255 : 0;
+    state[6] = right, state[7] = left;
 }
 
 }  // namespace pad

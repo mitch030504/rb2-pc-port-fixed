@@ -2587,7 +2587,7 @@ public sealed class MainWindow : Window
 				}
 			};
 			extrasBody.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-			AddSettingRow(extrasBody, extrasRows.Count, extra.Setting.StartsWith("gpu.") ? Icons.Grid : Icons.Gamepad, extra.Title, extra.Hint, combo, separator: extra != NativeSettings.Extras[^1]);
+			AddSettingRow(extrasBody, extrasRows.Count, extra.Setting is "rb2.soft_bloom" or "rb2.sharper_image" or "gpu.anisotropic_override" ? Icons.Grid : Icons.Gamepad, extra.Title, extra.Hint, combo, separator: extra != NativeSettings.Extras[^1]);
 			extrasRows.Add([combo]);
 		}
 	}

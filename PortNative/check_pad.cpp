@@ -21,9 +21,9 @@ int main() {
     check(State(kB, 0, 0).style().is(kRB, 0, 0), "B guards");
     check(State(kRB, 0, 0).style().is(kLB, 0, 0), "RB goes up");
     check(State(0, 0, 200).style().is(0, 200, 0), "RT goes down");
-    check(State(0, 200, 0).style().is(kB, 0, 0), "LT is for signature skills");
-    check(State(kLB, 0, 0).style().is(0, 0, 255), "LB transforms");
-    check(State(kLB | kB, 0, 0).style().is(kB, 0, 255), "B chooses in the transform menu");
+    check(State(kLB, 0, 0).style().is(kB, 0, 0), "LB is for signature skills");
+    check(State(0, 200, 0).style().is(0, 0, 200), "LT transforms");
+    check(State(kB, 200, 0).style().is(kB, 0, 200), "B chooses in the transform menu");
 
     State touched(0, 20, 5);
     instant_triggers(touched.bytes);

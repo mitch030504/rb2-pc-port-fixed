@@ -21,7 +21,10 @@ public:
     PcSettings() : SettingOwner("rb2") {}
     REX_SETTING(std::string, control_style, "rb2", "Buttons in a fight: of this game, or laid out as in Budokai Tenkaichi 3", rex::Allowed("rb2", "bt3"));
     REX_SETTING(bool, instant_triggers, false, "A trigger counts as fully pressed as soon as it moves");
+    REX_SETTING(bool, super_rise_assist, false, "Ascend and Descend together start a Super Rise");
     REX_SETTING(std::string, button_icons, "xbox", "Pictures of controller buttons, from the next start", rex::Allowed("xbox", "playstation"));
+    REX_SETTING(bool, sharper_image, false, "Without the slight blur of the picture and the outline around fighters");
+    REX_SETTING(bool, soft_bloom, false, "Bright light glows less");
     REX_SETTING(bool, unlock_all, false, "Unlocks everything in the save file, the next time the game saves. Turns itself off then");
 };
 
@@ -116,6 +119,8 @@ private:
         const int scale = choice("Resolution (restart)", std::array{"720p", "1440p", "2160p", "2880p"}, std::clamp(picture.resolution_scale_x.GetPending(), 1, 4) - 1) + 1;
         apply(picture.resolution_scale_x, scale);
         apply(picture.resolution_scale_y, scale);
+        apply(pc.sharper_image, on_off("Sharper image", pc.sharper_image.Get()));
+        apply(pc.soft_bloom, choice("Bloom", std::array{"Original", "Soft"}, pc.soft_bloom.Get()) == 1);
         const bool sync = on_off("VSync", picture.vsync.Get());
         if (sync != picture.vsync.Get()) set_tearing(!sync);
         apply(picture.vsync, sync);
@@ -123,6 +128,7 @@ private:
         ImGui::SeparatorText("Controls");
         apply(pc.control_style, std::string(choice("Buttons in a fight", std::array{"Raging Blast 2", "Budokai Tenkaichi 3"}, pc.control_style.Get() == "bt3") ? "bt3" : "rb2"));
         apply(pc.instant_triggers, on_off("Instant triggers", pc.instant_triggers.Get()));
+        apply(pc.super_rise_assist, on_off("Super Rise Assist", pc.super_rise_assist.Get()));
         apply(pc.button_icons, std::string(choice("Button pictures (restart)", std::array{"Xbox", "PlayStation"}, PlayStationIcons()) ? "playstation" : "xbox"));
         rows_ = drawing_;
 
@@ -164,6 +170,9 @@ void EditPad(uint32_t user, uint8_t* state, bool fight) {
 }
 
 bool PlayStationIcons() { return pc.button_icons.Get() == "playstation"; }
+bool SuperRiseAssist() { return pc.super_rise_assist.Get(); }
+bool SoftBloom() { return pc.soft_bloom.Get(); }
+bool SharperImage() { return pc.sharper_image.Get(); }
 bool UnlockAll() { return pc.unlock_all.Get(); }
 void UnlockedAll() {
     program->GetUI().PostTask([] {

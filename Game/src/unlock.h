@@ -17,7 +17,7 @@ constexpr uint32_t kUnlockedCharacters[100] = {
     0x01807E07, 0x01803E07, 0x0180FE07, 0x01807E07, 0x01803E07, 0x01803E07, 0x0180FE07, 0x01803E07, 0x01803E07, 0x0180FE07,
 };
 
-// Place in the save file, bits: items, stages (23272), music (23280), the museum (from 23288), and more of the same kind.
+// Place in the save file, bits: items, music (23272), stages (23280), the museum (from 23288), and more of the same kind.
 constexpr std::pair<uint32_t, uint32_t> kUnlockedRest[] = {
     {23232, 0xE7FFFFFF}, {23236, 0xFFFFFBFD}, {23240, 0x33BFFE5E}, {23244, 0x9F9FFDF8}, {23248, 0x94D3FBFF}, {23252, 0x7FFFFFFF},
     {23256, 0x0C002E00}, {23260, 0xFC001800}, {23264, 0x003E01FF}, {23276, 0xFFFFFFDF}, {23280, 0x00003FFF}, {23288, 0xFFFFFFFF},

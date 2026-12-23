@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cstring>
 #include <vector>
 
@@ -306,6 +307,119 @@ void MoveFighters(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook move_fighters{0x82251AD8, MoveFighters};
 
+// Super Rise Assist: Ascend and Descend, pressed at about the same time in any order, start a Super Rise. The game itself wants Descend
+// just before Ascend, and only from standing. Not online, and not for the computer or a replay.
+struct Input {  // what one side presses
+    static constexpr uint32_t kSide = 716, kSource = 724, kHeld = 756, kPressed = 764, kAscendFrames = 792, kDescendFrames = 796, kCommands = 1500, kSeen = 2140;
+    static constexpr uint32_t kBoth = 0x60, kSuperRise = 0x10;
+};
+struct { uint64_t frame; bool done; } rise[2];
+
+bool can_rise(const Memory& memory, uint32_t input) {
+    const uint32_t mode = memory.get(memory.get(0x8264C384) + 16);
+    return SuperRiseAssist() && mode != 7 && mode != 8 && memory.get(input + Input::kSource) == 1 && memory.get(input + Input::kSide) < 2;
+}
+uint32_t of_side(const Memory& memory, uint32_t first, uint32_t side) { return memory.get(memory.get(memory.get(0x8264C31C) + 60) + first + side * 4); }
+
+// Turns the buttons of a side into commands: (input).
+extern Hook find_commands;
+void FindCommands(PPCContext& __restrict ctx, uint8_t* base) {
+    const Memory memory{base};
+    const uint32_t input = ctx.r3.u32;
+    find_commands.game(ctx, base);
+    if (!can_rise(memory, input)) return;
+    const uint32_t side = memory.get(input + Input::kSide);
+    auto& now = rise[side];
+    const uint64_t frame = uint64_t(memory.get(0x8264C358)) << 32 | memory.get(0x8264C35C);
+    if (frame < now.frame) now.done = false;  // a new round
+    now.frame = frame;
+    if ((memory.get(input + Input::kHeld) & Input::kBoth) != Input::kBoth) return void(now.done = false);
+    constexpr uint32_t kVanish = 48;
+    if (memory.get(of_side(memory, 18524, side) + 2960) == kVanish) now.done = true;
+    if (now.done) return;
+    const uint32_t up = memory.get(input + Input::kAscendFrames), down = memory.get(input + Input::kDescendFrames);
+    const bool close = up - 1 < 14 && down - 1 < 14 && std::max(up, down) - std::min(up, down) < 13;
+    if (close || (memory.get(input + Input::kPressed) & Input::kBoth) == Input::kBoth) memory.set(input + Input::kCommands, memory.get(input + Input::kCommands) | Input::kSuperRise);
+    else now.done = true;  // too far apart: let go first
+}
+Hook find_commands{0x821AC170, FindCommands};
+
+// Sends a message to a fighter's state: (fighter, state, message). Standing knows the command itself, these states do not.
+Hook change_state{0x821B0790, nullptr};
+extern Hook state_message;
+void StateMessage(PPCContext& __restrict ctx, uint8_t* base) {
+    const uint32_t fighter = ctx.r3.u32, state = ctx.r4.u32;
+    constexpr uint32_t kLook = 6, kRun = 2, kBrake = 4, kUpDown = 9, kJump = 16, kSuperRise = 27;
+    if (ctx.r5.u32 == kLook && (state == kRun || state == kBrake || state == kUpDown || state == kJump) && SuperRiseAssist()) {
+        const Memory memory{base};
+        const uint32_t side = memory.get(fighter + 24), input = side < 2 ? of_side(memory, 18588, side) : 0;
+        if (input && can_rise(memory, input) && (memory.get(input + Input::kCommands) & Input::kSuperRise) && (memory.get(input + Input::kHeld) & Input::kBoth) == Input::kBoth &&
+            !(state == kUpDown && memory.get(fighter + 2492) == 2)) {
+            memory.set(input + Input::kSeen, memory.get(input + Input::kSeen) | Input::kSuperRise);
+            memory.set(input + Input::kCommands, memory.get(input + Input::kCommands) & ~Input::kSuperRise);
+            rise[side].done = true;
+            call(change_state, ctx, base, {fighter, kSuperRise, 0});
+            return;
+        }
+    }
+    state_message.game(ctx, base);
+}
+Hook state_message{0x821B07E8, StateMessage};
+
+// Runs a function of the game with other values in some places of its memory.
+void with_values(const Hook& hook, PPCContext& ctx, uint8_t* base, std::initializer_list<std::pair<uint32_t, uint32_t>> values) {
+    const Memory memory{base};
+    std::vector<std::pair<uint32_t, uint32_t>> before;
+    for (const auto& [at, value] : values) before.emplace_back(at, memory.get(at)), memory.set(at, value);
+    hook.game(ctx, base);
+    for (const auto& [at, value] : before) memory.set(at, value);
+}
+
+// Draws the glow of bright light: (bloom, ...). Its strength counts in two passes, so 0.4 leaves about a sixth of it.
+extern Hook draw_bloom;
+void DrawBloom(PPCContext& __restrict ctx, uint8_t* base) {
+    if (!SoftBloom()) return draw_bloom.game(ctx, base);
+    const uint32_t strength = ctx.r3.u32 + 64;
+    with_values(draw_bloom, ctx, base, {{strength, std::bit_cast<uint32_t>(std::bit_cast<float>(Memory{base}.get(strength)) * .4f)}});
+}
+Hook draw_bloom{0x823DD498, DrawBloom};
+
+// Effects are drawn on a picture of half the size and laid over the scene: (passes, ...). Both ways the game blurs and shifts it, which
+// shows as an outline around the fighters. +64 is the size of the blur, +68 the shift.
+extern Hook shrink_scene, lay_over_scene;
+void ShrinkScene(PPCContext& __restrict ctx, uint8_t* base) {
+    SharperImage() ? with_values(shrink_scene, ctx, base, {{ctx.r3.u32 + 64, 0}, {ctx.r3.u32 + 68, 0}}) : shrink_scene.game(ctx, base);
+}
+void LayOverScene(PPCContext& __restrict ctx, uint8_t* base) {
+    SharperImage() ? with_values(lay_over_scene, ctx, base, {{ctx.r3.u32 + 64, 0}, {ctx.r3.u32 + 68, 0}}) : lay_over_scene.game(ctx, base);
+}
+Hook shrink_scene{0x8224D6B8, ShrinkScene}, lay_over_scene{0x8224DAB8, LayOverScene};
+
+// Draws something: (what). The console puts the centre of a pixel half a pixel off, so a copy of the whole picture mixes neighbours.
+Hook set_pixel_centre{0x8249F1A8, nullptr};
+bool is_exact_copy(const Memory& memory, uint32_t draw, uint32_t device) {
+    if (memory.get(draw + 4) != 0 || memory.get(draw + 8) >= 7) return false;  // not a single rectangle
+    const uint32_t state = memory.get(0x8264C99C), shaders = state ? memory.get(state + 8) : 0, shader = shaders ? memory.get(shaders + 4) : 0, code = shader ? memory.get(shader + 48) : 0;
+    if (!code) return false;
+    const uint32_t file = memory.get(code + 4);
+    constexpr uint32_t kHalfSizeEffects[] = {0x820BA820, 0x820BAA40, 0x820BAC98};
+    constexpr uint32_t kCopies[] = {0x82074D10, 0x82077198, 0x820792F0, 0x8207EE10, 0x820750C0, 0x8207EB28, 0x820BB420, 0x820BCE48};
+    if (std::ranges::contains(kHalfSizeEffects, file)) return true;
+    const float width = std::bit_cast<float>(memory.get(device + 10504)) * 2, height = std::bit_cast<float>(memory.get(device + 10512)) * -2;
+    constexpr uint32_t kWholePicture = 719 << 13 | 1279;
+    return std::ranges::contains(kCopies, file) && width > 1278 && width < 1282 && height > 718 && height < 722 && (memory.get(device + 1160) & 0x3FFFFFF) == kWholePicture;
+}
+extern Hook draw;
+void Draw(PPCContext& __restrict ctx, uint8_t* base) {
+    const Memory memory{base};
+    const uint32_t device = SharperImage() ? memory.get(0x8264C9F4) : 0;
+    const bool exact = device && is_exact_copy(memory, ctx.r3.u32, device);
+    if (exact) call(set_pixel_centre, ctx, base, {device, 1});
+    draw.game(ctx, base);
+    if (exact) call(set_pixel_centre, ctx, base, {device, 0});
+}
+Hook draw{0x823C2CF0, Draw};
+
 // The save file's checksum: (pointer to the save file's pointer, 1 to write it before saving or 0 to check it after loading).
 extern Hook save_checksum;
 void SaveChecksum(PPCContext& __restrict ctx, uint8_t* base) {
@@ -332,7 +446,7 @@ void TexturesReady(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook textures_ready{0x823BF058, TexturesReady};
 
-Hook* const all[] = {&textures_ready, &save_checksum, &read_pad, &move_fighters, &find_file, &place_of_file, &make_room, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &strip_update, &strip_move, &strip_confirm, &enter_fight, &next_form, &form_record, &loaded_record, &same_record, &find_display, &is_forbidden, &form_menu, &attack_names, &remember_fighters};
+Hook* const all[] = {&textures_ready, &save_checksum, &read_pad, &draw_bloom, &shrink_scene, &lay_over_scene, &set_pixel_centre, &draw, &find_commands, &change_state, &state_message, &move_fighters, &find_file, &place_of_file, &make_room, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &strip_update, &strip_move, &strip_confirm, &enter_fight, &next_form, &form_record, &loaded_record, &same_record, &find_display, &is_forbidden, &form_menu, &attack_names, &remember_fighters};
 
 }  // namespace
 

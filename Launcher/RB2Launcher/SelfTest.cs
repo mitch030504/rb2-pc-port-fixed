@@ -62,7 +62,7 @@ public static class SelfTest
 			LauncherSettings fromGame = new LauncherSettings();
 			NativeSettings.Load(text, fromGame, new InputSettings(text));
 			Check(fromGame.InternalWidth == 3840 && fromGame.InternalHeight == 2160 && fromGame.VSync, "the new program's settings: changes from its own menu are kept");
-			Check(NativeSettings.Extras.Select(extra => NativeSettings.Chosen(text, extra)).SequenceEqual([3, 0, 1]), "the new program's settings: extras");
+			Check(NativeSettings.Extras.Select(extra => NativeSettings.Chosen(text, extra)).SequenceEqual([3, 0, 0, 0, 1, 0]), "the new program's settings: extras");
 			string save = Path.Combine(text, "user", "1", "2", "DB_SAVE");
 			Directory.CreateDirectory(Path.GetDirectoryName(save)!);
 			File.WriteAllText(save, "mine");
