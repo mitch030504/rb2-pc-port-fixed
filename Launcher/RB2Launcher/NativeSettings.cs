@@ -24,6 +24,34 @@ public static class NativeSettings
 	/// <summary>The program has no name for these keys.</summary>
 	public static bool Knows(string key) => key is not ("IntlBackslash" or "NumpadDecimal" or "VK_C1" or "VK_C2");
 
+	/// <summary>One line of the EXTRAS page: a setting of the game itself, with its values and their names. The first is the default.</summary>
+	public sealed record Extra(string Setting, string Title, string Hint, (object Value, string Name)[] Choices);
+
+	public static readonly Extra[] Extras =
+	[
+		new("gpu.anisotropic_override", "Texture filtering", "Keeps floors and walls sharp when seen at an angle.", [(-1, "Game default"), (2, "2×"), (3, "4×"), (4, "8×"), (5, "16×")]),
+		new("rb2.control_style", "Buttons in a fight", "Menus keep the game's own buttons.", [("rb2", "Raging Blast 2"), ("bt3", "Budokai Tenkaichi 3")]),
+		new("rb2.instant_triggers", "Instant triggers", "A trigger counts as fully pressed as soon as it moves. Not for worn triggers.", [(false, "Off"), (true, "On")])
+	];
+
+	/// <summary>Which of its choices is set now.</summary>
+	public static int Chosen(string root, Extra extra)
+	{
+		string? now = NativeGame.Load(root, extra.Setting);
+		return Math.Max(0, Array.FindIndex(extra.Choices, choice => string.Equals(FormattableString.Invariant($"{choice.Value}"), now, StringComparison.OrdinalIgnoreCase)));
+	}
+
+	/// <summary>Takes over what the player changed in the game's own settings menu.</summary>
+	public static void Load(string root, LauncherSettings settings, InputSettings input)
+	{
+		if (int.TryParse(NativeGame.Load(root, "gpu.resolution_scale_y"), out int scale) && scale is >= 1 and <= 4)
+			(settings.InternalWidth, settings.InternalHeight) = ((uint)scale * 1280, (uint)scale * 720);
+		if (bool.TryParse(NativeGame.Load(root, "gpu.vsync"), out bool vsync))
+			settings.VSync = vsync;
+		if (NativeGame.Load(root, "rb2.button_icons") is string icons)
+			input.Icons = icons == "playstation" ? ButtonIconStyle.PlayStation : ButtonIconStyle.Xbox;
+	}
+
 	public static void Save(string root, LauncherSettings settings, InputSettings input)
 	{
 		int scale = (int)Math.Clamp((settings.InternalHeight + 719) / 720, 1, 8);  // the program knows whole steps of 720p only
@@ -40,6 +68,7 @@ public static class NativeSettings
 			["gpu.vsync"] = settings.VSync,
 			["gpu.xenos.swap_post_effect"] = settings.Msaa switch { 1 => "none", 2 => "fxaa", _ => "fxaa_extreme" },
 			["log.file"] = settings.DiagnosticLog,
+			["rb2.button_icons"] = input.Icons == ButtonIconStyle.PlayStation ? "playstation" : "xbox",
 			["hid.mnk_mode"] = true
 		};
 		foreach ((string control, string key) in input.Keys)

@@ -178,7 +178,15 @@ public sealed class MainWindow : Window
 
 	private readonly InputSettings input;
 
-	private bool inputTab;
+	private int cardTab;
+
+	private bool inputTab => cardTab == 1;
+
+	private Grid extrasBody = new Grid();
+
+	private readonly List<Control[]> extrasRows = new List<Control[]>();
+
+	private Button extrasTabButton;
 
 	private bool controllerTab;
 
@@ -300,6 +308,7 @@ public sealed class MainWindow : Window
 		if (LauncherEnvironment.IsNative)
 		{
 			list.RemoveAt(1);  // whole steps of 720p only
+			list.Add(new ResolutionOption(5120u, 2880u, "5K  ·  4×  ·  5120 × 2880"));
 		}
 		num = 4;
 		List<MsaaOption> list2 = new List<MsaaOption>(num);
@@ -358,6 +367,10 @@ public sealed class MainWindow : Window
 		if (flag2)
 		{
 			settings = RecommendedSettings(settings.DiagnosticLog);
+		}
+		if (LauncherEnvironment.IsNative)
+		{
+			NativeSettings.Load(LauncherEnvironment.InstallRoot, settings, input);
 		}
 		Content = BuildShell(flag | preview);
 		PopulateControls();
@@ -556,7 +569,7 @@ public sealed class MainWindow : Window
 		span2[0] = new Control[2] { updateButton, chooseFileButton };
 		span2[1] = new Control[1] { playButton };
 		footerRows = list;
-		ShowTab(showInput: false);
+		ShowTab(0);
 		return grid;
 	}
 
@@ -896,6 +909,8 @@ public sealed class MainWindow : Window
 		Panel panel = new Panel();
 		panel.Children.Add(grid);
 		panel.Children.Add(item);
+		BuildExtrasBody();
+		panel.Children.Add(extrasBody);
 		StackPanel stackPanel2 = new StackPanel();
 		stackPanel2.Children.Add(grid2);
 		stackPanel2.Children.Add(panel);
@@ -1828,6 +1843,11 @@ public sealed class MainWindow : Window
 		}
 	}
 
+	public void ShowExtrasForPreview()
+	{
+		ShowTab(2);
+	}
+
 	public void ShowAboutForPreview()
 	{
 		ShowAbout();
@@ -2056,8 +2076,8 @@ public sealed class MainWindow : Window
 			return;
 		case GamepadCommand.TabLeft:
 		case GamepadCommand.TabRight:
-			ShowTab(command == GamepadCommand.TabRight);
-			Focus((command == GamepadCommand.TabRight) ? inputTabButton : graphicsTabButton);
+			ShowTab(Math.Clamp(cardTab + ((command == GamepadCommand.TabRight) ? 1 : (-1)), 0, CardTabs.Length - 1));
+			Focus(CardTabs[cardTab]);
 			return;
 		}
 		if (num < 0)
@@ -2430,12 +2450,17 @@ public sealed class MainWindow : Window
 	{
 		graphicsTabButton = TabButton("GRAPHICS", (object? _, RoutedEventArgs _) =>
 		{
-			ShowTab(showInput: false);
+			ShowTab(0);
 		});
 		inputTabButton = TabButton("INPUT", (object? _, RoutedEventArgs _) =>
 		{
-			ShowTab(showInput: true);
+			ShowTab(1);
 		});
+		extrasTabButton = TabButton("EXTRAS", (object? _, RoutedEventArgs _) =>
+		{
+			ShowTab(2);
+		});
+		extrasTabButton.IsVisible = LauncherEnvironment.IsNative;
 		return new StackPanel
 		{
 			Orientation = Orientation.Horizontal,
@@ -2443,7 +2468,8 @@ public sealed class MainWindow : Window
 			Children = 
 			{
 				(Control)graphicsTabButton,
-				(Control)inputTabButton
+				(Control)inputTabButton,
+				(Control)extrasTabButton
 			}
 		};
 	}
@@ -2496,18 +2522,25 @@ public sealed class MainWindow : Window
 		border.Background = background;
 	}
 
-	private void ShowTab(bool showInput)
+	private Button[] CardTabs => LauncherEnvironment.IsNative ? [graphicsTabButton, inputTabButton, extrasTabButton] : [graphicsTabButton, inputTabButton];
+
+	/// <summary>0 graphics, 1 input, 2 extras.</summary>
+	private void ShowTab(int tab)
 	{
 		CancelCapture();
-		inputTab = showInput;
-		graphicsBody.IsVisible = !showInput;
-		inputBody.IsVisible = showInput;
-		graphicsActions.IsVisible = !showInput;
-		inputActions.IsVisible = showInput;
-		cardSubtitle.IsVisible = !showInput;
-		inputTopBar.IsVisible = showInput;
-		MarkTab(graphicsTabButton, !showInput);
-		MarkTab(inputTabButton, showInput);
+		cardTab = tab;
+		graphicsBody.IsVisible = tab == 0;
+		inputBody.IsVisible = tab == 1;
+		extrasBody.IsVisible = tab == 2;
+		graphicsActions.IsVisible = tab == 0;
+		inputActions.IsVisible = tab == 1;
+		cardSubtitle.IsVisible = tab != 1;
+		cardSubtitle.Text = tab == 2 ? "Not in the original game. Also in the game itself, under PC Settings: F1, or Back and Start together." : "Display, rendering resolution, anti-aliasing and synchronization.";
+		inputTopBar.IsVisible = tab == 1;
+		for (int i = 0; i < CardTabs.Length; i++)
+		{
+			MarkTab(CardTabs[i], i == tab);
+		}
 		RebuildNavigation();
 	}
 
@@ -2530,6 +2563,33 @@ public sealed class MainWindow : Window
 		MarkSegment(playStationIconsButton, style == ButtonIconStyle.PlayStation);
 		RefreshInputGlyphs();
 		SaveInput(null);
+	}
+
+	private void BuildExtrasBody()
+	{
+		foreach (NativeSettings.Extra extra in NativeSettings.Extras)
+		{
+			ComboBox combo = new ComboBox
+			{
+				ItemsSource = extra.Choices.Select(choice => choice.Name).ToArray(),
+				SelectedIndex = NativeSettings.Chosen(LauncherEnvironment.InstallRoot, extra)
+			};
+			combo.SelectionChanged += (object? _, SelectionChangedEventArgs _) =>
+			{
+				try
+				{
+					NativeGame.Save(LauncherEnvironment.InstallRoot, [new(extra.Setting, extra.Choices[combo.SelectedIndex].Value)]);
+					SetStatus("Saved · applies the next time the game starts", SuccessBrush);
+				}
+				catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+				{
+					SetStatus("Could not save: " + ex.Message, WarningBrush);
+				}
+			};
+			extrasBody.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+			AddSettingRow(extrasBody, extrasRows.Count, extra.Setting.StartsWith("gpu.") ? Icons.Grid : Icons.Gamepad, extra.Title, extra.Hint, combo, separator: extra != NativeSettings.Extras[^1]);
+			extrasRows.Add([combo]);
+		}
 	}
 
 	private Control BuildInputBody()
@@ -3111,12 +3171,16 @@ public sealed class MainWindow : Window
 	{
 		List<Control[]> list = new List<Control[]>();
 		list.Add(topRow);
-		list.Add(new Control[2] { graphicsTabButton, inputTabButton });
+		list.Add(CardTabs);
 		List<Control[]> list2 = list;
 		if (inputTab)
 		{
 			list2.Add(new Control[5] { keyboardTabButton, controllerTabButton, xboxIconsButton, playStationIconsButton, inputResetButton });
 			list2.AddRange(controllerTab ? controllerRows : keyboardRows);
+		}
+		else if (cardTab == 2)
+		{
+			list2.AddRange(extrasRows);
 		}
 		else
 		{
@@ -3360,7 +3424,7 @@ public sealed class MainWindow : Window
 
 	public void ShowInputForPreview(bool controller, bool playStation)
 	{
-		ShowTab(showInput: true);
+		ShowTab(1);
 		if (playStation)
 		{
 			SetIconStyleForPreview(ButtonIconStyle.PlayStation);

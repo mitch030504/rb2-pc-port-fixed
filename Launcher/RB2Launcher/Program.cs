@@ -21,6 +21,8 @@ public static class Program
 
 	public static bool PreviewInput { get; private set; }
 
+	public static bool PreviewExtras { get; private set; }
+
 	public static bool PreviewController { get; private set; }
 
 	public static bool PreviewPlayStation { get; private set; }
@@ -89,6 +91,7 @@ public static class Program
 			PreviewNewSave = args.Contains("--new-save", StringComparer.OrdinalIgnoreCase);
 			PreviewUnlock = args.Contains("--unlock", StringComparer.OrdinalIgnoreCase);
 			PreviewInput = args.Contains("--input", StringComparer.OrdinalIgnoreCase);
+			PreviewExtras = args.Contains("--extras", StringComparer.OrdinalIgnoreCase);
 			PreviewController = args.Contains("--controller", StringComparer.OrdinalIgnoreCase);
 			PreviewPlayStation = args.Contains("--ps", StringComparer.OrdinalIgnoreCase);
 		}

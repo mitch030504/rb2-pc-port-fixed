@@ -116,6 +116,10 @@ public sealed class App : Application
 		{
 			window.ShowUnlockForPreview();
 		}
+		if (Program.PreviewExtras)
+		{
+			window.ShowExtrasForPreview();
+		}
 		if (Program.PreviewInput)
 		{
 			window.ShowInputForPreview(Program.PreviewController, Program.PreviewPlayStation);

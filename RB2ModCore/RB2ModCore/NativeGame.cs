@@ -52,6 +52,9 @@ public static class NativeGame
 		File.Move(file + ".tmp", file, overwrite: true);
 	}
 
+	/// <summary>A setting as it is in rb2.toml, or null.</summary>
+	public static string? Load(string root, string name) => File.Exists(ConfigFile(root)) ? Get(File.ReadAllText(ConfigFile(root)), name) : null;
+
 	/// <summary>The game's save files, one for each player profile.</summary>
 	public static string[] Saves(string root)
 	{
