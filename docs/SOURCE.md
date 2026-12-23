@@ -75,6 +75,7 @@ Parts of the exe rewritten as standalone C++20. `Game/` uses them; each also has
 | `container` | Which `.pak` and `.zpak` files the game can use and for which console they are; which mod wins when several replace the same file | as above; also the same verdict on 600 real files from the game |
 | `packed_file`, `ps3_files`, `ps3_convert`, `ps3_effects` | Mods made from PS3 files: unpacks them and rewrites textures, materials, movesets and attacks for the game | 620 random characters, many damaged: the same 2,393 log lines, and 1,750 converted files identical byte for byte. Files that are surely from the PS3 are converted too, which the original leaves to its graphics code. Also the same for files from the real PS3 game (all 100 movesets and 306 character models, 1,352 of 1,400 attacks) |
 | `patched_archive` | Shows the game its archives with the files of mods in them, without writing anything | `check_archive.py`, and costumes from both consoles seen in a fight |
+| `../Game/src/pc_menu`, `pad.h` | The PC Settings menu, and what its control settings change in what the game reads from a controller. It is new: the copy of the original that this source is from does not have such a menu yet | `check_pad.cpp`, and tried in the main menu and a fight with the keyboard, which the program turns into a controller. Not tried with a real controller |
 | `added_characters` | Gives added characters their place in the game's tables, and says for each file the game asks for whether it comes from the mod or from which base game character | `check_added.py`, and three added characters seen on the select screen and in a fight, with a transformation and the Skill List. Not compared with the original |
 | `character_registry` | Which mod gets which character ID, form number and costume when several want the same one | as above, with the number of characters, transformations and costumes accepted |
 
@@ -93,6 +94,7 @@ Parts of the exe rewritten as standalone C++20. `Game/` uses them; each also has
     python3 tests/check_ps3.py ./scan_mods
     python3 tests/check_archive.py ./check_archive
     python3 tests/check_added.py ./check_added
+    g++ -std=c++20 check_pad.cpp -o check_pad && ./check_pad
 
 For Windows use `x86_64-w64-mingw32-g++ -static`. `scan_mods GAME_FOLDER` is useful by itself: it says which mod folders
 are fine and what is wrong with the others. Like the game, it puts converted PS3 files in `Modloader/Cache`.

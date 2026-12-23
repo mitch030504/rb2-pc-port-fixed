@@ -1,0 +1,156 @@
+#include "pc_menu.h"
+
+#include <imgui.h>
+#include <rex/gpu/graphics_system.h>
+#include <rex/setting.h>
+#include <rex/settings_registry.h>
+#include <rex/ui/ui_system.h>
+
+#include <array>
+#include <atomic>
+#include <chrono>
+#include <memory>
+
+#include "pad.h"
+
+namespace {
+
+class PcSettings final : public rex::SettingOwner {
+public:
+    PcSettings() : SettingOwner("rb2") {}
+    REX_SETTING(std::string, control_style, "rb2", "Buttons in a fight: of this game, or laid out as in Budokai Tenkaichi 3", rex::Allowed("rb2", "bt3"));
+    REX_SETTING(bool, instant_triggers, false, "A trigger counts as fully pressed as soon as it moves");
+};
+
+PcSettings pc;
+rex::app::App* program;
+std::atomic<int64_t> last_drawn;  // in milliseconds. The hotkey hides the menu without a word, so this tells whether it is open
+std::array<std::atomic<uint32_t>, 4> pads;  // what is held on each controller, for the menu
+std::array<uint32_t, 4> kept_back{};        // held when the menu closed: the game gets these only after they were released
+
+int64_t now() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+bool menu_open() { return now() - last_drawn < 200; }
+
+uint32_t held_by_all() {
+    uint32_t held = 0;
+    for (const auto& pad : pads) held |= pad.load(std::memory_order_relaxed);
+    return held;
+}
+
+// With VSync the SDK would rather tear than wait when the driver has no mailbox mode.
+void set_tearing(bool allowed) { (void)REX_SETTINGS().SetText(rex::SettingLayer::kTitle, "gpu.vulkan.allow_present_mode_immediate", allowed ? "true" : "false"); }
+
+class PcMenu final : public rex::ui::DialogBase {
+public:
+    void OnShow() override { last_ = held_by_all(); }
+
+    bool Draw(ImGuiIO& io) override {
+        last_drawn = now();
+        // The keyboard is in this too: the program makes a controller of it.
+        const uint32_t held = held_by_all();
+        pressed_ = held & ~last_, last_ = held;
+        if (pressed(pad::kDown | pad::kStickDown)) ++row_;
+        if (pressed(pad::kUp | pad::kStickUp)) --row_;
+        row_ = (row_ + rows_) % rows_;
+
+        const float unit = io.DisplaySize.y / 720;
+        const std::pair<ImGuiCol, ImU32> colors[] = {
+            {ImGuiCol_WindowBg, IM_COL32(24, 4, 4, 235)}, {ImGuiCol_Border, IM_COL32(190, 90, 50, 255)}, {ImGuiCol_Text, IM_COL32(255, 240, 230, 255)}, {ImGuiCol_TextDisabled, IM_COL32(200, 160, 145, 255)},
+            {ImGuiCol_Separator, IM_COL32(190, 90, 50, 255)}, {ImGuiCol_Button, IM_COL32(80, 22, 14, 255)}, {ImGuiCol_ButtonHovered, IM_COL32(120, 38, 20, 255)}, {ImGuiCol_ButtonActive, IM_COL32(170, 60, 25, 255)}};
+        for (const auto& [part, color] : colors) ImGui::PushStyleColor(part, color);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {24 * unit, 18 * unit});
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {8 * unit, 8 * unit});
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {8 * unit, 5 * unit});
+        ImGui::PushFont(nullptr, 17 * unit / ImGui::GetStyle().FontScaleMain / ImGui::GetStyle().FontScaleDpi);
+        ImGui::SetNextWindowPos({io.DisplaySize.x / 2, io.DisplaySize.y / 2}, ImGuiCond_Always, {.5f, .5f});
+        ImGui::SetNextWindowSize({620 * unit, 0});
+        ImGui::Begin("PC Settings", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoSavedSettings);
+        rows();
+        ImGui::End();
+        ImGui::PopFont();
+        ImGui::PopStyleVar(3);
+        ImGui::PopStyleColor(int(std::size(colors)));
+        return !pressed(pad::kB) && !(pressed(pad::kMenu) && (held & pad::kMenu) == pad::kMenu);
+    }
+
+private:
+    uint32_t last_ = 0, pressed_ = 0;
+    int row_ = 0, rows_ = 1, drawing_ = 0;
+
+    bool pressed(uint32_t buttons) const { return pressed_ & buttons; }
+
+    // A row with a choice: left and right, or A and the mouse for the next one.
+    template <size_t N>
+    int choice(const char* name, const std::array<const char*, N>& names, int chosen) {
+        const bool here = drawing_++ == row_;
+        ImGui::AlignTextToFramePadding();
+        if (here) ImGui::TextUnformatted(name); else ImGui::TextDisabled("%s", name);
+        ImGui::SameLine(ImGui::GetContentRegionAvail().x * .5f);
+        ImGui::PushID(name);
+        if (here) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+        const bool clicked = ImGui::Button(names[size_t(chosen)], {-1, 0});
+        if (here) ImGui::PopStyleColor();
+        ImGui::PopID();
+        if (clicked || (here && pressed(pad::kA | pad::kRight | pad::kStickRight))) ++chosen;
+        if (here && pressed(pad::kLeft | pad::kStickLeft)) --chosen;
+        return (chosen + int(N)) % int(N);
+    }
+    bool on_off(const char* name, bool on) { return choice(name, std::array{"Off", "On"}, on); }
+
+    template <typename Setting, typename Value>
+    static void apply(Setting& setting, const Value& value) {
+        if (setting.Get() == value || !setting.Set(rex::SettingLayer::kRuntime, value)) return;
+        if (auto saved = rex::app::SaveSettings(); !saved) program->GetUI().ShowMessage(rex::MessageType::kWarning, "PC Settings", "The settings could not be saved: " + saved.error().message);
+    }
+
+    void rows() {
+        drawing_ = 0;
+        auto& picture = program->GetGraphics().GetSettings();
+        ImGui::SeparatorText("PC Settings: display");
+        const int filter = picture.anisotropic_override.Get();  // -1 the game's own, 1 to 5 for 1x to 16x
+        apply(picture.anisotropic_override, std::array{-1, 2, 3, 4, 5}[size_t(choice("Texture filtering", std::array{"Game default", "2x", "4x", "8x", "16x"}, filter < 2 ? 0 : filter - 1))]);
+        const bool sync = on_off("VSync", picture.vsync.Get());
+        if (sync != picture.vsync.Get()) set_tearing(!sync);
+        apply(picture.vsync, sync);
+
+        ImGui::SeparatorText("Controls");
+        apply(pc.control_style, std::string(choice("Buttons in a fight", std::array{"Raging Blast 2", "Budokai Tenkaichi 3"}, pc.control_style.Get() == "bt3") ? "bt3" : "rb2"));
+        apply(pc.instant_triggers, on_off("Instant triggers", pc.instant_triggers.Get()));
+        rows_ = drawing_;
+
+        ImGui::Spacing();
+        ImGui::PushTextWrapPos(0);
+        ImGui::TextDisabled("Changes count at once and are saved. The game goes on behind this menu. For a layout of your own, use Options, Controller in the game's main menu.");
+        ImGui::PopTextWrapPos();
+        ImGui::TextUnformatted("A  Change     B  Close");
+    }
+};
+
+std::unique_ptr<rex::ui::IDialog> make_menu(rex::ui::IUISystem&) { return std::make_unique<PcMenu>(); }
+
+}  // namespace
+
+rex::Result<void> RegisterPcSettings(rex::SettingsRegistry& settings) { return settings.Register(pc); }
+
+rex::Result<void> AddPcMenu(rex::app::App& app) {
+    program = &app;
+    set_tearing(!app.GetGraphics().GetSettings().vsync.Get());
+    static constexpr rex::ui::OverlayConfig kOverlays[] = {{"pc_settings", {rex::VirtualKey::kF1}, make_menu}};
+    return app.GetUI().AddOverlays(kOverlays);
+}
+
+void EditPad(uint32_t user, uint8_t* state, bool fight) {
+    if (user >= pads.size()) return;
+    if (!state) return pads[user].store(0, std::memory_order_relaxed);
+    const uint32_t held = pad::held(state), before = pads[user].exchange(held, std::memory_order_relaxed);
+    const bool open = !menu_open() && (held & pad::kMenu) == pad::kMenu && (before & pad::kMenu) != pad::kMenu;
+    if (open) program->GetUI().PostTask([] { program->GetUI().ShowOverlay("pc_settings", true); });
+    if (open || menu_open()) {
+        kept_back[user] = held;
+        return pad::clear(state);
+    }
+    kept_back[user] &= held;
+    if (kept_back[user]) return pad::clear(state);
+    if (pc.instant_triggers.Get()) pad::instant_triggers(state);
+    if (fight && pc.control_style.Get() == "bt3") pad::tenkaichi3(state);
+}

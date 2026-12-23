@@ -12,6 +12,7 @@
 #include "game_code.h"
 #include "hooks.h"
 #include "mods.h"
+#include "pc_menu.h"
 
 // The game's translated code, from the library that the launcher builds from the player's disc.
 static rex::kernel::RecompiledModule& LoadGameCode() {
@@ -42,13 +43,19 @@ public:
     Rb2App() : TitleApp("rb2", LoadGameCode()) {}
 
 protected:
-#ifdef __linux__
-    // On its own SDL prefers XWayland on some desktops. The player's settings still go before this.
     rex::Result<void> OnConfigure(rex::SettingsRegistry& settings) override {
         if (auto set = TitleApp::OnConfigure(settings); !set) return set;
-        return settings.SetText(rex::SettingLayer::kTitle, "ui.sdl.video_driver", "wayland,x11");
-    }
+#ifdef __linux__
+        // On its own SDL prefers XWayland on some desktops. The player's settings still go before this.
+        if (auto set = settings.SetText(rex::SettingLayer::kTitle, "ui.sdl.video_driver", "wayland,x11"); !set) return set;
 #endif
+        return RegisterPcSettings(settings);
+    }
+
+    rex::Result<void> OnInit() override {
+        if (auto done = TitleApp::OnInit(); !done) return done;
+        return AddPcMenu(*this);
+    }
 
     // Mods are in the folder Modloader next to the program, as in the original port.
     rex::Result<std::shared_ptr<rex::filesystem::IFileSystemProvider>> CreateGameSource() override {

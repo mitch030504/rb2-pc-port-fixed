@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "mods.h"
+#include "pc_menu.h"
 
 // Added characters: the menus and the save file know only the base game's 100, so there an added one stands behind the
 // character it starts from. In the strip of forms, up and down switch to it. Only the fight gets its own number.
@@ -285,7 +286,26 @@ void RememberFighters(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook remember_fighters{0x82234A28, RememberFighters};
 
-Hook* const all[] = {&find_file, &place_of_file, &make_room, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &strip_update, &strip_move, &strip_confirm, &enter_fight, &next_form, &form_record, &loaded_record, &same_record, &find_display, &is_forbidden, &form_menu, &attack_names, &remember_fighters};
+// Reads a controller, once for each of the four in every frame: (user, state) gives 0 if there is one.
+uint32_t frame = 0, last_fight_frame = 0;
+extern Hook read_pad;
+void ReadPad(PPCContext& __restrict ctx, uint8_t* base) {
+    const uint32_t user = ctx.r3.u32, state = ctx.r4.u32;
+    read_pad.game(ctx, base);
+    if (user == 0) ++frame;
+    EditPad(user, ctx.r3.u32 ? nullptr : base + state, last_fight_frame && frame - last_fight_frame <= 2);
+}
+Hook read_pad{0x8248EBD0, ReadPad};
+
+// Moves the fighters. Does not run in the pause menu.
+extern Hook move_fighters;
+void MoveFighters(PPCContext& __restrict ctx, uint8_t* base) {
+    last_fight_frame = frame;
+    move_fighters.game(ctx, base);
+}
+Hook move_fighters{0x82251AD8, MoveFighters};
+
+Hook* const all[] = {&read_pad, &move_fighters, &find_file, &place_of_file, &make_room, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &strip_update, &strip_move, &strip_confirm, &enter_fight, &next_form, &form_record, &loaded_record, &same_record, &find_display, &is_forbidden, &form_menu, &attack_names, &remember_fighters};
 
 }  // namespace
 

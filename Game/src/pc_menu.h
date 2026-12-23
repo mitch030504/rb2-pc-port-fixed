@@ -1,0 +1,8 @@
+#pragma once
+// The PC Settings menu over the game (F1, or Back + Start on a controller), and what its control settings do.
+#include <rex/app/app.h>
+
+rex::Result<void> RegisterPcSettings(rex::SettingsRegistry& settings);
+rex::Result<void> AddPcMenu(rex::app::App& app);
+// Changes what the game reads from a controller: an XINPUT_STATE in the game's memory, or null when there is no controller.
+void EditPad(uint32_t user, uint8_t* state, bool fight);
