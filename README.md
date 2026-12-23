@@ -23,7 +23,7 @@ On Windows you need Microsoft's [Visual C++ runtime](https://aka.ms/vs/17/releas
 | Game (`Game`) | Runs natively on Linux and Windows: videos, menus, saves, sound, and Galaxy Mode with whole fights, results and unlocks. Other modes were not played yet |
 | Mods that replace game files | Work: Xbox 360 files (`.zpak` or `.pak`) and character models from the PS3 game, which are converted by themselves |
 | Mods that add characters | Work in 1P battles, not in a release yet. On the select screen open the list of forms of the character the mod is based on and press up or down to switch to the added one. Characters without such a list cannot show them yet |
-| Mods that only add a transformation or costume to another character | Skipped, as in the original port. Transformations between the forms of an added character are in the game's tables, but not tried yet |
+| Mods that only add a transformation or costume to another character | Skipped, as in the original port. Transformations between the forms of an added character do work |
 | Launcher | Builds the game from your disc, starts it, sets the picture and keys, and says when there is a new version. Swapping a controller's buttons is not possible yet |
 | Mod manager | Runs natively on Linux and Windows |
 | Additions of the original port | Most are not here yet, such as its extra characters, menus and effects. `native-map/` lists them |

@@ -214,6 +214,48 @@ void EnterFight(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook enter_fight{0x822C3848, EnterFight};
 
+// The list of what a fighter can turn into. The game leaves out all numbers from 100 up, so they are filled in behind it.
+// Whether a form is unlocked is not asked: the save file does not know them.
+Hook next_form{0x82193C78, nullptr}, form_record{0x82193988, nullptr}, loaded_record{0x821937E0, nullptr}, same_record{0x821938A0, nullptr},
+    find_display{0x82193788, nullptr}, is_forbidden{0x821FD518, nullptr};
+struct FormMenu {
+    static constexpr uint32_t kSide = 0, kForms = 108, kLoaded = 224;
+};
+extern Hook form_menu;
+void FormMenuBuilt(PPCContext& __restrict ctx, uint8_t* base) {
+    const uint32_t menu = ctx.r3.u32;
+    form_menu.game(ctx, base);
+    if (!GetAddedCharacters()) return;
+    const Memory memory{base};
+    const uint32_t side = memory.get(menu + FormMenu::kSide), fight = memory.get(memory.get(0x8264C31C) + 60);
+    const uint32_t fighter = memory.get(fight + (side + 4639) * 4), character = memory.get(fighter + 36);
+    const uint32_t member = fight + 18724 + side * 47196 + memory.get(fighter + 28) * 9436;
+    const uint32_t row = memory.get(fight) + memory.get(memory.get(fight) + 544) + character * 33;
+    PPCContext own = ctx;
+    const uint32_t record = own.r1.u32 - 512;  // room for one on the game's stack
+    own.r1.u64 = record - 512;
+    const uint32_t display = call(find_display, own, base, {}), icons = display ? memory.get(display + (side + 17) * 4) : 0;
+    const bool shown = icons && !call(is_forbidden, own, base, {side, 374});
+    for (uint32_t slot = 0; slot < 4; ++slot) {
+        const uint32_t form = call(next_form, own, base, {member, slot});
+        const auto* const added = added_form(form);
+        if (!added) continue;
+        memory.set(menu + FormMenu::kForms + slot * 4, form);
+        if (shown) {  // what 82209A00 does for the others
+            memory.set(icons + 7472 + slot * 4, added->icon);
+            memory.set(icons + 7448, uint32_t(-1));
+            memory.set(icons + 7596, 0);
+            memory.set(display + 184 + side * 48 + 16 + slot * 4, added->icon);
+        }
+        if (base[row + 11 + slot] & 4) continue;
+        PPCContext with_flag = own;
+        with_flag.r7.u64 = 1;
+        call(form_record, with_flag, base, {side, record, member, form});
+        if (call(same_record, own, base, {call(loaded_record, own, base, {side}), record})) memory.set(menu + FormMenu::kLoaded, slot);
+    }
+}
+Hook form_menu{0x821AF5F0, FormMenuBuilt};
+
 // After a fight: marks in the save file who took part. That has room for the base game's characters only, and would write behind them.
 extern Hook remember_fighters;
 void RememberFighters(PPCContext& __restrict ctx, uint8_t* base) {
@@ -231,7 +273,7 @@ void RememberFighters(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook remember_fighters{0x82234A28, RememberFighters};
 
-Hook* const all[] = {&find_file, &place_of_file, &make_room, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &strip_update, &strip_move, &strip_confirm, &enter_fight, &remember_fighters};
+Hook* const all[] = {&find_file, &place_of_file, &make_room, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &strip_update, &strip_move, &strip_confirm, &enter_fight, &next_form, &form_record, &loaded_record, &same_record, &find_display, &is_forbidden, &form_menu, &remember_fighters};
 
 }  // namespace
 

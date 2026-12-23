@@ -14,6 +14,7 @@ namespace rb2::modloader {
 struct AddedForm {
     uint32_t id = 0;     // in the game: 101 and up, because 100 means "nobody"
     uint32_t donor = 0;  // the base game character that the menus and the save file use for it, and that has what the mod lacks
+    uint32_t icon = 0;   // the base game character whose small picture stands for it, for places that only have those
     std::string name, form_name;  // form_name is empty for a character with one form
     const RegisteredForm* form = nullptr;
 };

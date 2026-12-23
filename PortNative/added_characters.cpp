@@ -83,7 +83,7 @@ AddedCharacters::AddedCharacters(const CharacterRegistry& registry) {
         }
         const size_t first = forms_.size();
         for (const RegisteredForm* form : own) {
-            AddedForm added{uint32_t(kFirst + forms_.size()), 0, mod->config ? mod->config->name : mod->manifest.name, {}, form};
+            AddedForm added{uint32_t(kFirst + forms_.size()), 0, 0, mod->config ? mod->config->name : mod->manifest.name, {}, form};
             if (const Form* config = config_of(added); config && own.size() > 1) added.form_name = config->name;
             forms_.push_back(added);
         }
@@ -91,7 +91,11 @@ AddedCharacters::AddedCharacters(const CharacterRegistry& registry) {
         AddedForm& start = forms_[first];
         const auto from = mod->sources ? mod->sources->extends : mod->manifest.character.clone_from_id;
         const uint32_t donor = from.value_or(base_of(start, {&PartSources::parameters, &PartSources::moveset, &PartSources::model}));
-        for (size_t i = first; i < forms_.size(); ++i) forms_[i].donor = donor < kBaseCharacters ? donor : 0;
+        for (size_t i = first; i < forms_.size(); ++i) {
+            forms_[i].donor = donor < kBaseCharacters ? donor : 0;
+            const uint32_t icon = base_of(forms_[i], {&PartSources::hud, &PartSources::character_select, &PartSources::model});
+            forms_[i].icon = icon < kBaseCharacters ? icon : forms_[i].donor;
+        }
     }
 }
 
