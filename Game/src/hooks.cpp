@@ -256,6 +256,18 @@ void FormMenuBuilt(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook form_menu{0x821AF5F0, FormMenuBuilt};
 
+// Gives the attack bar and the Skill List the fighter (24 in r3) and its attacks. Their names are known by the base game's characters.
+extern Hook attack_names;
+void AttackNames(PPCContext& __restrict ctx, uint8_t* base) {
+    const Memory memory{base};
+    const uint32_t at = ctx.r3.u32 + 24;
+    const auto* const form = added_form(memory.get(at));
+    if (form) memory.set(at, form->attacks);
+    attack_names.game(ctx, base);
+    if (form) memory.set(at, form->id);
+}
+Hook attack_names{0x8226B928, AttackNames};
+
 // After a fight: marks in the save file who took part. That has room for the base game's characters only, and would write behind them.
 extern Hook remember_fighters;
 void RememberFighters(PPCContext& __restrict ctx, uint8_t* base) {
@@ -273,7 +285,7 @@ void RememberFighters(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook remember_fighters{0x82234A28, RememberFighters};
 
-Hook* const all[] = {&find_file, &place_of_file, &make_room, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &strip_update, &strip_move, &strip_confirm, &enter_fight, &next_form, &form_record, &loaded_record, &same_record, &find_display, &is_forbidden, &form_menu, &remember_fighters};
+Hook* const all[] = {&find_file, &place_of_file, &make_room, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &strip_update, &strip_move, &strip_confirm, &enter_fight, &next_form, &form_record, &loaded_record, &same_record, &find_display, &is_forbidden, &form_menu, &attack_names, &remember_fighters};
 
 }  // namespace
 
