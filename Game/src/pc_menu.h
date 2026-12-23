@@ -2,6 +2,9 @@
 // The PC Settings menu over the game (F1, or Back + Start on a controller), and what its control settings do.
 #include <rex/app/app.h>
 
+#include <string>
+#include <vector>
+
 rex::Result<void> RegisterPcSettings(rex::SettingsRegistry& settings);
 rex::Result<void> AddPcMenu(rex::app::App& app);
 // Whether the pictures of buttons have to be PlayStation's.
@@ -11,6 +14,13 @@ bool SuperRiseAssist();
 // Whether bright light glows less, and whether copies of the picture are made without blur.
 bool SoftBloom();
 bool SharperImage();
+// Draws the list of songs over Map Select, or without titles the hint that there is one. To be told every frame.
+struct SongList {
+    static constexpr int kPage = 11, kHintX = 560, kHintY = 143;
+    std::vector<std::string> titles;
+    int row = 0;
+};
+void ShowSongs(SongList list);
 // Whether everything has to be unlocked in the save file, and the note that a save with that is being written.
 bool UnlockAll();
 void UnlockedAll();

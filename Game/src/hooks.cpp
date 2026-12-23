@@ -420,6 +420,72 @@ void Draw(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook draw{0x823C2CF0, Draw};
 
+// Map Select, once per frame: (menu). Y opens a list of all songs that are unlocked.
+Hook song_title{0x822BC0A8, nullptr}, play_song{0x822BC950, nullptr}, play_sound{0x82273968, nullptr};
+struct {
+    bool open;
+    int row, rested;
+    uint32_t before, playing;  // songs, by their number in the game
+} song_list;
+
+std::string song_name(const Memory& memory, uint32_t at) {
+    std::string name;
+    for (at += 2; const uint32_t letter = memory.base[at] | memory.base[at + 1] << 8; at += 2) {  // little-endian, after FF FE
+        if (letter < 0x80) name += char(letter);
+        else if (letter < 0x800) name += {char(0xC0 | letter >> 6), char(0x80 | (letter & 63))};
+        else name += {char(0xE0 | letter >> 12), char(0x80 | (letter >> 6 & 63)), char(0x80 | (letter & 63))};
+    }
+    if (name.starts_with('[')) name.erase(0, name.find("] ") == std::string::npos ? 0 : name.find("] ") + 2);
+    return name;
+}
+
+extern Hook map_select;
+void MapSelect(PPCContext& __restrict ctx, uint8_t* base) {
+    const Memory memory{base};
+    const uint32_t menu = ctx.r3.u32, input = memory.get(menu + 88), mode = memory.get(memory.get(0x8264C39C) + 4);
+    auto& list = song_list;
+    if (memory.get(menu + 84) != 3 || !input || mode == 5 || mode == 6) {  // not choosing yet, or online
+        list = {};
+        return map_select.game(ctx, base);
+    }
+    constexpr uint32_t kSongs = 27, kOfStage = 56, kCursorSound = 9;
+    const auto song = [](uint32_t index) { return index == kSongs - 1 ? kOfStage : 6 + index; };
+    const uint32_t save = memory.get(memory.get(0x8264C2B8)) + 23272;
+    const uint64_t unlocked = uint64_t(memory.get(save)) << 32 | memory.get(save + 4);
+    std::vector<uint32_t> indices;
+    for (uint32_t i = 0; i < kSongs; ++i)
+        if (song(i) == kOfStage || unlocked >> song(i) & 1) indices.push_back(i);
+
+    const bool pressed = memory.get(input + 48) & 0x10;
+    const auto play = [&](uint32_t id) { if (id != list.playing) call(play_song, ctx, base, {menu, list.playing = id}); };
+    if (!list.open) {
+        if (!pressed) return ShowSongs({}), map_select.game(ctx, base);
+        list.open = true, list.rested = 0, list.before = list.playing = memory.get(menu + 196);
+        list.row = int(std::ranges::find(indices, list.before, song) - indices.begin()) % int(indices.size());
+        call(play_sound, ctx, base, {kCursorSound});
+    } else {
+        const uint32_t keys = memory.get(input + 60);
+        const int rows = int(indices.size()), was = list.row;
+        if (keys & 0x1001) list.row = (list.row + rows - 1) % rows;
+        if (keys & 0x2002) list.row = (list.row + 1) % rows;
+        if (keys & 0x4004) list.row = std::max(list.row - SongList::kPage, 0);
+        if (keys & 0x8008) list.row = std::min(list.row + SongList::kPage, rows - 1);
+        const uint32_t index = indices[size_t(list.row)];
+        const bool chosen = memory.get(input + 64), back = memory.get(input + 68) || pressed;
+        if (list.row != was) list.rested = 0;
+        else if (++list.rested == 24) play(song(index));
+        if (chosen) play(song(index)), memory.set(menu + 188, index), memory.set(menu + 196, song(index));
+        else if (back) play(list.before);
+        list.open = !chosen && !back;
+        if (list.row != was || !list.open) call(play_sound, ctx, base, {kCursorSound});
+    }
+    SongList shown{{}, list.row};
+    if (list.open) for (const uint32_t index : indices) shown.titles.push_back(song_name(memory, call(song_title, ctx, base, {menu, song(index)})));
+    ShowSongs(std::move(shown));
+    with_values(map_select, ctx, base, {{input + 60, 0}, {input + 64, 0}, {input + 68, 0}});  // the map does not hear these
+}
+Hook map_select{0x822BA830, MapSelect};
+
 // The save file's checksum: (pointer to the save file's pointer, 1 to write it before saving or 0 to check it after loading).
 extern Hook save_checksum;
 void SaveChecksum(PPCContext& __restrict ctx, uint8_t* base) {
@@ -446,7 +512,7 @@ void TexturesReady(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook textures_ready{0x823BF058, TexturesReady};
 
-Hook* const all[] = {&textures_ready, &save_checksum, &read_pad, &draw_bloom, &shrink_scene, &lay_over_scene, &set_pixel_centre, &draw, &find_commands, &change_state, &state_message, &move_fighters, &find_file, &place_of_file, &make_room, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &strip_update, &strip_move, &strip_confirm, &enter_fight, &next_form, &form_record, &loaded_record, &same_record, &find_display, &is_forbidden, &form_menu, &attack_names, &remember_fighters};
+Hook* const all[] = {&textures_ready, &save_checksum, &read_pad, &map_select, &song_title, &play_song, &play_sound, &draw_bloom, &shrink_scene, &lay_over_scene, &set_pixel_centre, &draw, &find_commands, &change_state, &state_message, &move_fighters, &find_file, &place_of_file, &make_room, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &strip_update, &strip_move, &strip_confirm, &enter_fight, &next_form, &form_record, &loaded_record, &same_record, &find_display, &is_forbidden, &form_menu, &attack_names, &remember_fighters};
 
 }  // namespace
 

@@ -10,7 +10,9 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <cfloat>
 #include <memory>
+#include <mutex>
 
 #include "pad.h"
 
@@ -46,6 +48,15 @@ uint32_t held_by_all() {
 // With VSync the SDK would rather tear than wait when the driver has no mailbox mode.
 void set_tearing(bool allowed) { (void)REX_SETTINGS().SetText(rex::SettingLayer::kTitle, "gpu.vulkan.allow_present_mode_immediate", allowed ? "true" : "false"); }
 
+void save() {
+    if (auto saved = rex::app::SaveSettings(); !saved) program->GetUI().ShowMessage(rex::MessageType::kWarning, "PC Settings", "The settings could not be saved: " + saved.error().message);
+}
+
+const char* button_name(char xbox) {
+    if (!PlayStationIcons()) return xbox == 'A' ? "A" : xbox == 'B' ? "B" : "Y";
+    return xbox == 'A' ? "Cross" : xbox == 'B' ? "Circle" : "Triangle";
+}
+
 class PcMenu final : public rex::ui::DialogBase {
 public:
     void OnShow() override { last_ = held_by_all(); }
@@ -55,6 +66,10 @@ public:
         // The keyboard is in this too: the program makes a controller of it.
         const uint32_t held = held_by_all();
         pressed_ = held & ~last_, last_ = held;
+        // A direction that is held goes on by itself.
+        constexpr uint32_t kDirections = pad::kUp | pad::kDown | pad::kLeft | pad::kRight | pad::kStickUp | pad::kStickDown | pad::kStickLeft | pad::kStickRight;
+        if (pressed_) repeat_ = last_drawn + 400;
+        else if (held & kDirections && last_drawn >= repeat_) pressed_ = held & kDirections, repeat_ = last_drawn + 110;
         if (pressed(pad::kDown | pad::kStickDown)) ++row_;
         if (pressed(pad::kUp | pad::kStickUp)) --row_;
         row_ = (row_ + rows_) % rows_;
@@ -82,13 +97,16 @@ public:
 private:
     uint32_t last_ = 0, pressed_ = 0;
     int row_ = 0, rows_ = 1, drawing_ = 0;
+    int64_t repeat_ = 0;
+    const char* help_ = "";
 
     bool pressed(uint32_t buttons) const { return pressed_ & buttons; }
 
     // A row with a choice: left and right, or A and the mouse for the next one.
     template <size_t N>
-    int choice(const char* name, const std::array<const char*, N>& names, int chosen) {
+    int choice(const char* name, const char* help, const std::array<const char*, N>& names, int chosen) {
         const bool here = drawing_++ == row_;
+        if (here) help_ = help;
         ImGui::AlignTextToFramePadding();
         if (here) ImGui::TextUnformatted(name); else ImGui::TextDisabled("%s", name);
         ImGui::SameLine(ImGui::GetContentRegionAvail().x * .5f);
@@ -101,46 +119,100 @@ private:
         if (here && pressed(pad::kLeft | pad::kStickLeft)) --chosen;
         return (chosen + int(N)) % int(N);
     }
-    bool on_off(const char* name, bool on) { return choice(name, std::array{"Off", "On"}, on); }
+    bool on_off(const char* name, const char* help, bool on) { return choice(name, help, std::array{"Off", "On"}, on); }
 
     template <typename Setting, typename Value>
     static void apply(Setting& setting, const Value& value) {
         if (setting.GetPending() == value || !setting.Set(rex::SettingLayer::kRuntime, value)) return;
-        if (auto saved = rex::app::SaveSettings(); !saved) program->GetUI().ShowMessage(rex::MessageType::kWarning, "PC Settings", "The settings could not be saved: " + saved.error().message);
+        save();
     }
 
     void rows() {
         drawing_ = 0;
         auto& picture = program->GetGraphics().GetSettings();
+        if (pressed(pad::kY)) {
+            for (rex::SettingBase* setting : std::initializer_list<rex::SettingBase*>{&picture.anisotropic_override, &picture.resolution_scale_x, &picture.resolution_scale_y, &picture.vsync, &pc.sharper_image, &pc.soft_bloom,
+                                                                                     &pc.control_style, &pc.instant_triggers, &pc.super_rise_assist, &pc.button_icons}) (void)setting->Reset();
+            set_tearing(!picture.vsync.Get());
+            save();
+        }
         ImGui::SeparatorText("PC Settings: display");
         const int filter = picture.anisotropic_override.Get();  // -1 the game's own, 1 to 5 for 1x to 16x
-        apply(picture.anisotropic_override, std::array{-1, 2, 3, 4, 5}[size_t(choice("Texture filtering", std::array{"Game default", "2x", "4x", "8x", "16x"}, filter < 2 ? 0 : filter - 1))]);
+        apply(picture.anisotropic_override, std::array{-1, 2, 3, 4, 5}[size_t(choice("Texture filtering", "Keeps floors and walls sharp when seen at an angle. Costs little on any graphics card.", std::array{"Game default", "2x", "4x", "8x", "16x"}, filter < 2 ? 0 : filter - 1))]);
         // Of the 1280 x 720 the game draws, in both directions. The launcher has it too.
-        const int scale = choice("Resolution (restart)", std::array{"720p", "1440p", "2160p", "2880p"}, std::clamp(picture.resolution_scale_x.GetPending(), 1, 4) - 1) + 1;
+        const int scale = choice("Resolution (restart)", "The size of the picture the game draws. The largest ones need a strong graphics card. Counts from the next start.", std::array{"720p", "1440p", "2160p", "2880p"}, std::clamp(picture.resolution_scale_x.GetPending(), 1, 4) - 1) + 1;
         apply(picture.resolution_scale_x, scale);
         apply(picture.resolution_scale_y, scale);
-        apply(pc.sharper_image, on_off("Sharper image", pc.sharper_image.Get()));
-        apply(pc.soft_bloom, choice("Bloom", std::array{"Original", "Soft"}, pc.soft_bloom.Get()) == 1);
-        const bool sync = on_off("VSync", picture.vsync.Get());
+        apply(pc.sharper_image, on_off("Sharper image", "Removes the slight blur of the whole picture, and the outline around fighters while effects are drawn.", pc.sharper_image.Get()));
+        apply(pc.soft_bloom, choice("Bloom", "How strongly very bright things glow.", std::array{"Original", "Soft"}, pc.soft_bloom.Get()) == 1);
+        const bool sync = on_off("VSync", "On: no torn pictures. Off: the shortest delay.", picture.vsync.Get());
         if (sync != picture.vsync.Get()) set_tearing(!sync);
         apply(picture.vsync, sync);
 
         ImGui::SeparatorText("Controls");
-        apply(pc.control_style, std::string(choice("Buttons in a fight", std::array{"Raging Blast 2", "Budokai Tenkaichi 3"}, pc.control_style.Get() == "bt3") ? "bt3" : "rb2"));
-        apply(pc.instant_triggers, on_off("Instant triggers", pc.instant_triggers.Get()));
-        apply(pc.super_rise_assist, on_off("Super Rise Assist", pc.super_rise_assist.Get()));
-        apply(pc.button_icons, std::string(choice("Button pictures (restart)", std::array{"Xbox", "PlayStation"}, PlayStationIcons()) ? "playstation" : "xbox"));
+        apply(pc.control_style, std::string(choice("Buttons in a fight", "Menus keep the game's buttons. For a layout of your own, use Options, Controller in the game's main menu.", std::array{"Raging Blast 2", "Budokai Tenkaichi 3"}, pc.control_style.Get() == "bt3") ? "bt3" : "rb2"));
+        apply(pc.instant_triggers, on_off("Instant triggers", "A trigger counts as fully pressed as soon as it moves. Leave it off if your triggers do not return all the way.", pc.instant_triggers.Get()));
+        apply(pc.super_rise_assist, on_off("Super Rise Assist", "Ascend and Descend together start a Super Rise, if you have the ki for it. Always off online.", pc.super_rise_assist.Get()));
+        apply(pc.button_icons, std::string(choice("Button pictures (restart)", "Which controller's buttons the game shows. Counts from the next start.", std::array{"Xbox", "PlayStation"}, PlayStationIcons()) ? "playstation" : "xbox"));
         rows_ = drawing_;
 
         ImGui::Spacing();
+        const float two_lines = ImGui::GetCursorPosY() + 2 * ImGui::GetTextLineHeightWithSpacing();
         ImGui::PushTextWrapPos(0);
-        ImGui::TextDisabled("Changes are saved and count at once, or after a restart where it says so. The game goes on behind this menu. For a layout of your own, use Options, Controller in the game's main menu.");
+        ImGui::TextDisabled("%s", help_);
         ImGui::PopTextWrapPos();
-        ImGui::TextUnformatted("A  Change     B  Close");
+        ImGui::SetCursorPosY(two_lines);
+        ImGui::Text("%s  Change     %s  Defaults     %s  Close", button_name('A'), button_name('Y'), button_name('B'));
+    }
+};
+
+// What Map Select tells the list of songs, and when. The game's thread writes, the window's thread draws.
+std::mutex songs_lock;
+SongList songs;
+int64_t songs_time;
+std::atomic<bool> songs_shown;
+
+class SongWindow final : public rex::ui::DialogBase {
+public:
+    void OnClose() override { songs_shown = false; }
+
+    bool Draw(ImGuiIO& io) override {
+        SongList list;
+        {
+            const std::lock_guard lock(songs_lock);
+            if (now() - songs_time > 200) return false;
+            list = songs;
+        }
+        const float unit = io.DisplaySize.y / 720, left = io.DisplaySize.x / 2 - 640 * unit;
+        ImDrawList& draw = *ImGui::GetBackgroundDrawList();
+        ImFont* const font = ImGui::GetFont();
+        const auto text = [&](float x, float y, float size, ImU32 color, const std::string& what) {
+            draw.AddText(font, size * unit, {left + x * unit + unit, (y + 1) * unit}, IM_COL32_BLACK, what.c_str());
+            draw.AddText(font, size * unit, {left + x * unit, y * unit}, color, what.c_str());
+        };
+        const auto box = [&](float x, float y, float width, float height, ImU32 color) { draw.AddRectFilled({left + x * unit, y * unit}, {left + (x + width) * unit, (y + height) * unit}, color); };
+        constexpr ImU32 kGold = IM_COL32(255, 196, 40, 255), kWhite = IM_COL32(255, 255, 255, 255), kGrey = IM_COL32(190, 190, 200, 255);
+        if (list.titles.empty()) return text(SongList::kHintX, SongList::kHintY, 18, kWhite, std::string(button_name('Y')) + "  All songs"), true;
+
+        const int count = int(list.titles.size()), first = std::clamp(list.row - SongList::kPage / 2, 0, std::max(0, count - SongList::kPage));
+        box(300, 110, 680, 500, IM_COL32(0, 0, 0, 216));
+        box(300, 110, 680, 1.5f, kGold);
+        box(300, 608.5f, 680, 1.5f, kGold);
+        text(324, 124, 26, kGold, "Songs");
+        const std::string place = std::to_string(list.row + 1) + " / " + std::to_string(count);
+        text(956 - font->CalcTextSizeA(20, FLT_MAX, 0, place.c_str()).x, 128, 20, kGrey, place);
+        for (int i = 0; i < std::min(SongList::kPage, count); ++i) {
+            const float y = 164 + 36 * float(i);
+            if (first + i == list.row) box(312, y, 656, 34, IM_COL32(255, 196, 40, 90));
+            text(332, y + 6, 22, first + i == list.row ? kWhite : kGrey, list.titles[size_t(first + i)]);
+        }
+        text(324, 574, 18, kGrey, std::string(button_name('A')) + "  Choose     " + button_name('B') + "  Back     Left / Right  Page");
+        return true;
     }
 };
 
 std::unique_ptr<rex::ui::IDialog> make_menu(rex::ui::IUISystem&) { return std::make_unique<PcMenu>(); }
+std::unique_ptr<rex::ui::IDialog> make_songs(rex::ui::IUISystem&) { return std::make_unique<SongWindow>(); }
 
 }  // namespace
 
@@ -149,7 +221,7 @@ rex::Result<void> RegisterPcSettings(rex::SettingsRegistry& settings) { return s
 rex::Result<void> AddPcMenu(rex::app::App& app) {
     program = &app;
     set_tearing(!app.GetGraphics().GetSettings().vsync.Get());
-    static constexpr rex::ui::OverlayConfig kOverlays[] = {{"pc_settings", {rex::VirtualKey::kF1}, make_menu}};
+    static constexpr rex::ui::OverlayConfig kOverlays[] = {{"pc_settings", {rex::VirtualKey::kF1}, make_menu}, {"songs", {}, make_songs}};
     return app.GetUI().AddOverlays(kOverlays);
 }
 
@@ -167,6 +239,14 @@ void EditPad(uint32_t user, uint8_t* state, bool fight) {
     if (kept_back[user]) return pad::clear(state);
     if (pc.instant_triggers.Get()) pad::instant_triggers(state);
     if (fight && pc.control_style.Get() == "bt3") pad::tenkaichi3(state);
+}
+
+void ShowSongs(SongList list) {
+    {
+        const std::lock_guard lock(songs_lock);
+        songs = std::move(list), songs_time = now();
+    }
+    if (!songs_shown.exchange(true)) program->GetUI().PostTask([] { program->GetUI().ShowOverlay("songs", true); });
 }
 
 bool PlayStationIcons() { return pc.button_icons.Get() == "playstation"; }
