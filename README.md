@@ -70,7 +70,7 @@ For Windows, the other parts and the tests, see [docs/SOURCE.md](docs/SOURCE.md)
 
 Install `.rb2mod` files with the mod manager, or put them in `Modloader/Mods` yourself (not in a release yet). Protected ones, which their author locked, only work in the original port.
 
-Other mods go in a folder of its own in `Modloader/Characters`, next to the game program. The log in `logs` says what was used.
+Any other mod goes in a folder of its own in `Modloader/Characters`, next to the game program. The log in `logs` says what was used.
 
 If a mod's file is for a game file whose name occurs more than once, put its number in front to choose one: `000005__aura_3_m.zpak`.
 The numbers are the line numbers in `Game/names`, counted from 0.
