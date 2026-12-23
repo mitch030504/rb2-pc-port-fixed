@@ -33,7 +33,7 @@
       "format": "toml",
       "file": [{ "path": "{install}/rb2.toml" }],
       "game_path": "title/game_root",
-      "new": { "hid/mnk_mode": "true" }
+      "ensure": { "hid/mnk_mode": "true" }
     }
   ],
   "settings": [
@@ -69,6 +69,50 @@
         { "label": "Off", "set": { "gpu/vsync": "false" } }
       ],
       "defaults": { "gpu/vsync": "true" }
+    },
+    {
+      "id": "sharper_image",
+      "label": "Sharper Image",
+      "group": "Graphics",
+      "help": "Removes the slight blur, and the outline around fighters.",
+      "choices": [
+        { "label": "Off", "set": { "rb2/sharper_image": "false" } },
+        { "label": "On", "set": { "rb2/sharper_image": "true" } }
+      ],
+      "defaults": { "rb2/sharper_image": "false" }
+    },
+    {
+      "id": "soft_bloom",
+      "label": "Bloom",
+      "group": "Graphics",
+      "help": "How strongly bright light glows.",
+      "choices": [
+        { "label": "Original", "set": { "rb2/soft_bloom": "false" } },
+        { "label": "Soft", "set": { "rb2/soft_bloom": "true" } }
+      ],
+      "defaults": { "rb2/soft_bloom": "false" }
+    },
+    {
+      "id": "instant_triggers",
+      "label": "Instant Triggers",
+      "group": "Controls",
+      "help": "A trigger counts as fully pressed as soon as it moves. Not for worn triggers.",
+      "choices": [
+        { "label": "Off", "set": { "rb2/instant_triggers": "false" } },
+        { "label": "On", "set": { "rb2/instant_triggers": "true" } }
+      ],
+      "defaults": { "rb2/instant_triggers": "false" }
+    },
+    {
+      "id": "super_rise_assist",
+      "label": "Super Rise Assist",
+      "group": "Controls",
+      "help": "Ascend and Descend together start a Super Rise. Always off online.",
+      "choices": [
+        { "label": "Off", "set": { "rb2/super_rise_assist": "false" } },
+        { "label": "On", "set": { "rb2/super_rise_assist": "true" } }
+      ],
+      "defaults": { "rb2/super_rise_assist": "false" }
     },
     {
       "id": "keyboard",
