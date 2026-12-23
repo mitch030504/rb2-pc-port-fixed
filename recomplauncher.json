@@ -71,6 +71,17 @@
       "defaults": { "gpu/vsync": "true" }
     },
     {
+      "id": "frame_rate",
+      "label": "Frame Rate",
+      "group": "Graphics",
+      "help": "120 needs a 120 Hz screen and a strong graphics card.",
+      "choices": [
+        { "label": "60", "set": { "rb2/frame_rate": "60" } },
+        { "label": "120", "set": { "rb2/frame_rate": "120" } }
+      ],
+      "defaults": { "rb2/frame_rate": "60" }
+    },
+    {
       "id": "sharper_image",
       "label": "Sharper Image",
       "group": "Graphics",

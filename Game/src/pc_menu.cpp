@@ -26,6 +26,7 @@ public:
     REX_SETTING(bool, instant_triggers, false, "A trigger counts as fully pressed as soon as it moves");
     REX_SETTING(bool, super_rise_assist, false, "Ascend and Descend together start a Super Rise");
     REX_SETTING(std::string, button_icons, "xbox", "Pictures of controller buttons, from the next start", rex::Allowed("xbox", "playstation"));
+    REX_SETTING(i32, frame_rate, 60, "Pictures a second in fights and menus. 120 needs a strong graphics card", rex::Range{60, 120});
     REX_SETTING(bool, sharper_image, false, "Without the slight blur of the picture and the outline around fighters");
     REX_SETTING(bool, soft_bloom, false, "Bright light glows less");
     REX_SETTING(bool, rising_rocks, false, "Stones and dust rise round a fighter who charges ki");
@@ -49,8 +50,14 @@ uint32_t held_by_all() {
     return held;
 }
 
-// With VSync the SDK would rather tear than wait when the driver has no mailbox mode.
-void set_tearing(bool allowed) { (void)REX_SETTINGS().SetText(rex::SettingLayer::kTitle, "gpu.vulkan.allow_present_mode_immediate", allowed ? "true" : "false"); }
+// What VSync and the frame rate mean for the SDK. The game waits for one refresh before each picture, so for two pictures a tick there have to be
+// twice as many. Without VSync the SDK does not let it wait: fps120.cpp does.
+void set_timing() {
+    auto& picture = program->GetGraphics().GetSettings();
+    // With VSync the SDK would rather tear than wait when the driver has no mailbox mode.
+    (void)REX_SETTINGS().SetText(rex::SettingLayer::kTitle, "gpu.vulkan.allow_present_mode_immediate", picture.vsync.Get() ? "false" : "true");
+    (void)picture.vblank_rate.Set(rex::SettingLayer::kTitle, pc.frame_rate.Get() == 120 ? 120. : 0.);
+}
 
 void save() {
     if (auto saved = rex::app::SaveSettings(); !saved) program->GetUI().ShowMessage(rex::MessageType::kWarning, "PC Settings", "The settings could not be saved: " + saved.error().message);
@@ -135,9 +142,9 @@ private:
         drawing_ = 0;
         auto& picture = program->GetGraphics().GetSettings();
         if (pressed(pad::kY)) {
-            for (rex::SettingBase* setting : std::initializer_list<rex::SettingBase*>{&picture.anisotropic_override, &picture.resolution_scale_x, &picture.resolution_scale_y, &picture.vsync, &pc.sharper_image, &pc.soft_bloom, &pc.rising_rocks, &pc.raging_rain, &pc.planet_destruction,
+            for (rex::SettingBase* setting : std::initializer_list<rex::SettingBase*>{&picture.anisotropic_override, &picture.resolution_scale_x, &picture.resolution_scale_y, &picture.vsync, &pc.frame_rate, &pc.sharper_image, &pc.soft_bloom, &pc.rising_rocks, &pc.raging_rain, &pc.planet_destruction,
                                                                                      &pc.control_style, &pc.instant_triggers, &pc.super_rise_assist, &pc.button_icons}) (void)setting->Reset();
-            set_tearing(!picture.vsync.Get());
+            set_timing();
             save();
         }
         ImGui::SeparatorText("PC Settings: display");
@@ -147,11 +154,12 @@ private:
         const int scale = choice("Resolution (restart)", "The size of the picture the game draws. The largest ones need a strong graphics card. Counts from the next start.", std::array{"720p", "1440p", "2160p", "2880p"}, std::clamp(picture.resolution_scale_x.GetPending(), 1, 4) - 1) + 1;
         apply(picture.resolution_scale_x, scale);
         apply(picture.resolution_scale_y, scale);
+        const int rate = choice("Frame rate", "120 needs a 120 Hz screen and a strong graphics card. If it is too slow, it falls back to 60.", std::array{"60", "120"}, pc.frame_rate.Get() == 120) ? 120 : 60;
+        if (rate != pc.frame_rate.Get()) apply(pc.frame_rate, rate), set_timing();
         apply(pc.sharper_image, on_off("Sharper image", "Removes the slight blur of the whole picture, and the outline around fighters while effects are drawn.", pc.sharper_image.Get()));
         apply(pc.soft_bloom, choice("Bloom", "How strongly very bright things glow.", std::array{"Original", "Soft"}, pc.soft_bloom.Get()) == 1);
         const bool sync = on_off("VSync", "On: no torn pictures. Off: the shortest delay.", picture.vsync.Get());
-        if (sync != picture.vsync.Get()) set_tearing(!sync);
-        apply(picture.vsync, sync);
+        if (sync != picture.vsync.Get()) apply(picture.vsync, sync), set_timing();
 
         ImGui::SeparatorText("Effects");
         apply(pc.rising_rocks, on_off("Rising Rocks", "Stones and dust rise round a fighter who charges ki.", pc.rising_rocks.Get()));
@@ -268,7 +276,7 @@ rex::Result<void> RegisterPcSettings(rex::SettingsRegistry& settings) { return s
 
 rex::Result<void> AddPcMenu(rex::app::App& app) {
     program = &app;
-    set_tearing(!app.GetGraphics().GetSettings().vsync.Get());
+    set_timing();
     static constexpr rex::ui::OverlayConfig kOverlays[] = {{"pc_settings", {rex::VirtualKey::kF1}, make_menu}, {"songs", {}, make_songs}, {"photo", {}, make_photo}};
     return app.GetUI().AddOverlays(kOverlays);
 }
@@ -312,6 +320,8 @@ bool SuperRiseAssist() { return pc.super_rise_assist.Get(); }
 bool SoftBloom() { return pc.soft_bloom.Get(); }
 bool SharperImage() { return pc.sharper_image.Get(); }
 bool RisingRocks() { return pc.rising_rocks.Get(); }
+bool Fps120() { return pc.frame_rate.Get() == 120; }
+bool VSync() { return program->GetGraphics().GetSettings().vsync.Get(); }
 bool RagingRain() { return pc.raging_rain.Get(); }
 bool PlanetDestruction() { return pc.planet_destruction.Get(); }
 bool UnlockAll() { return pc.unlock_all.Get(); }

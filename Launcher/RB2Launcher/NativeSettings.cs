@@ -30,6 +30,7 @@ public static class NativeSettings
 	public static readonly Extra[] Extras =
 	[
 		new("gpu.anisotropic_override", "Texture filtering", "Keeps floors and walls sharp when seen at an angle.", [(-1, "Game default"), (2, "2×"), (3, "4×"), (4, "8×"), (5, "16×")]),
+		new("rb2.frame_rate", "Frame rate", "120 needs a 120 Hz screen and a strong graphics card.", [(60, "60"), (120, "120")]),
 		new("rb2.sharper_image", "Sharper image", "Removes the slight blur, and the outline around fighters.", [(false, "Off"), (true, "On")]),
 		new("rb2.soft_bloom", "Bloom", "How strongly bright light glows.", [(false, "Original"), (true, "Soft")]),
 		new("rb2.rising_rocks", "Rising Rocks", "Stones and dust rise round a fighter who charges ki.", [(false, "Off"), (true, "On")]),

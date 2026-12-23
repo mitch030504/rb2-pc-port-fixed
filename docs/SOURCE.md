@@ -78,6 +78,7 @@ Parts of the exe rewritten as standalone C++20. `Game/` uses them; each also has
 | `packed_file`, `ps3_files`, `ps3_convert`, `ps3_effects` | Mods made from PS3 files: unpacks them and rewrites textures, materials, movesets and attacks for the game | 620 random characters, many damaged: the same 2,393 log lines, and 1,750 converted files identical byte for byte. Files that are surely from the PS3 are converted too, which the original leaves to its graphics code. Also the same for files from the real PS3 game (all 100 movesets and 306 character models, 1,352 of 1,400 attacks) |
 | `patched_archive` | Shows the game its archives with the files of mods in them, without writing anything | `check_archive.py`, and costumes from both consoles seen in a fight |
 | `../Game/src/pc_menu`, `pad.h` | The PC Settings menu, and what its control settings change in what the game reads from a controller. It is new: the copy of the original that this source is from does not have such a menu yet | `check_pad.cpp`, and tried in the main menu and a fight with the keyboard, which the program turns into a controller. Not tried with a real controller |
+| `../Game/src/fps120`, `matrix.h` | A second picture for every tick of the game, with the camera, the objects and the fighters half way. The way of the original port (a changed graphics driver) is not used | `check_fps120.cpp` for the arithmetic, and compared pictures of a fight |
 | `button_icons` | PlayStation symbols in place of the Xbox ones. The disc has them, unused, among the pictures of its loading screen; they are read when the game starts and put into each texture package once it is complete | `check_button_icons.cpp` with files 22 and 23 of the boot archive; seen in menus and in a fight on Linux. A pressed button has no glow |
 | `../Game/src/unlock.h` | What is unlocked in the save file. The original copies a completed save over the player's; here the game adds the same unlocks to the player's own, right after checking the save on loading and right before the checksum on saving | Seen with an old and with a new save: all 100 characters, and the save loads again. Attacks, stages and the museum were compared as numbers, not looked through one by one |
 | `added_characters` | Gives added characters their place in the game's tables, and says for each file the game asks for whether it comes from the mod or from which base game character | `check_added.py`, and three added characters seen on the select screen and in a fight, with a transformation and the Skill List. Not compared with the original |
@@ -99,6 +100,7 @@ Parts of the exe rewritten as standalone C++20. `Game/` uses them; each also has
     python3 tests/check_archive.py ./check_archive
     python3 tests/check_added.py ./check_added
     g++ -std=c++20 check_pad.cpp -o check_pad && ./check_pad
+    g++ -std=c++23 check_fps120.cpp -o check_fps120 && ./check_fps120
 
 For Windows use `x86_64-w64-mingw32-g++ -static`. `scan_mods GAME_FOLDER` is useful by itself: it says which mod folders
 are fine and what is wrong with the others. Like the game, it puts converted PS3 files in `Modloader/Cache`.

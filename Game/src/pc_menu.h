@@ -15,6 +15,9 @@ bool SuperRiseAssist();
 // Whether bright light glows less, and whether copies of the picture are made without blur.
 bool SoftBloom();
 bool SharperImage();
+// Whether a second picture is made for every tick.
+bool Fps120();
+bool VSync();
 // Whether it rains while a fighter is in Raging Soul.
 bool RagingRain();
 // Whether stones rise round a fighter who charges ki.

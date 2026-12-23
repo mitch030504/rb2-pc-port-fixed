@@ -58,11 +58,11 @@ public static class SelfTest
 			Check(toml.Contains("[gpu]\n") && toml.Contains("\nvsync = false\n") && !toml.Contains("vsync = true") && toml.Contains("other = 1") && toml.Contains("console = \"F9\""), "the new program's settings: changed and others kept");
 			Check(toml.Split("[hid]").Length == 2 && toml.Contains("keybind_start = \"Return\"") && toml.Contains("window_width = 1600"), "the new program's settings: keys and window");
 			Check(RB2ModCore.NativeGame.Source(text) == iso, "the new program's settings: the game's place");
-			RB2ModCore.NativeGame.Save(text, [new("gpu.resolution_scale_y", 3), new("gpu.vsync", true), new("rb2.instant_triggers", true), new("gpu.anisotropic_override", 4)]);  // as the game's own menu does
+			RB2ModCore.NativeGame.Save(text, [new("gpu.resolution_scale_y", 3), new("gpu.vsync", true), new("rb2.instant_triggers", true), new("gpu.anisotropic_override", 4), new("rb2.frame_rate", 120)]);  // as the game's own menu does
 			LauncherSettings fromGame = new LauncherSettings();
 			NativeSettings.Load(text, fromGame, new InputSettings(text));
 			Check(fromGame.InternalWidth == 3840 && fromGame.InternalHeight == 2160 && fromGame.VSync, "the new program's settings: changes from its own menu are kept");
-			Check(NativeSettings.Extras.Select(extra => NativeSettings.Chosen(text, extra)).SequenceEqual([3, 0, 0, 0, 0, 0, 0, 1, 0]), "the new program's settings: extras");
+			Check(NativeSettings.Extras.Select(extra => NativeSettings.Chosen(text, extra)).SequenceEqual([3, 1, 0, 0, 0, 0, 0, 0, 1, 0]), "the new program's settings: extras");
 			string save = Path.Combine(text, "user", "1", "2", "DB_SAVE");
 			Directory.CreateDirectory(Path.GetDirectoryName(save)!);
 			File.WriteAllText(save, "mine");
