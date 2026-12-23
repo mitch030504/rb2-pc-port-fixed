@@ -75,6 +75,7 @@ Parts of the exe rewritten as standalone C++20. `Game/` uses them; each also has
 | `container` | Which `.pak` and `.zpak` files the game can use and for which console they are; which mod wins when several replace the same file | as above; also the same verdict on 600 real files from the game |
 | `packed_file`, `ps3_files`, `ps3_convert`, `ps3_effects` | Mods made from PS3 files: unpacks them and rewrites textures, materials, movesets and attacks for the game | 620 random characters, many damaged: the same 2,393 log lines, and 1,750 converted files identical byte for byte. Files that are surely from the PS3 are converted too, which the original leaves to its graphics code. Also the same for files from the real PS3 game (all 100 movesets and 306 character models, 1,352 of 1,400 attacks) |
 | `patched_archive` | Shows the game its archives with the files of mods in them, without writing anything | `check_archive.py`, and costumes from both consoles seen in a fight |
+| `added_characters` | Gives added characters their place in the game's tables, and says for each file the game asks for whether it comes from the mod or from which base game character | `check_added.py`, and three added characters seen on the select screen and in a fight. Not compared with the original |
 | `character_registry` | Which mod gets which character ID, form number and costume when several want the same one | as above, with the number of characters, transformations and costumes accepted |
 
     cd PortNative
@@ -84,11 +85,14 @@ Parts of the exe rewritten as standalone C++20. `Game/` uses them; each also has
         container.cpp packed_file.cpp ps3_files.cpp ps3_convert.cpp ps3_effects.cpp character_config.cpp mod_manifest.cpp rb2mod_install.cpp zip.cpp -o scan_mods
     g++ -std=c++20 -O2 check_archive.cpp patched_archive.cpp character_folders.cpp character_registry.cpp character_sources.cpp character_archives.cpp asset_name.cpp \
         container.cpp packed_file.cpp ps3_files.cpp ps3_convert.cpp ps3_effects.cpp character_config.cpp mod_manifest.cpp rb2mod_install.cpp zip.cpp -o check_archive
+    g++ -std=c++20 -O2 check_added.cpp added_characters.cpp character_folders.cpp character_registry.cpp character_sources.cpp character_archives.cpp asset_name.cpp \
+        container.cpp packed_file.cpp ps3_files.cpp ps3_convert.cpp ps3_effects.cpp character_config.cpp mod_manifest.cpp rb2mod_install.cpp zip.cpp -o check_added
     python3 tests/check.py ./rb2mod_install
     python3 tests/check_mod_files.py ./check_mod_file
     python3 tests/check_scan.py ./scan_mods ./rb2mod_install
     python3 tests/check_ps3.py ./scan_mods
     python3 tests/check_archive.py ./check_archive
+    python3 tests/check_added.py ./check_added
 
 For Windows use `x86_64-w64-mingw32-g++ -static`. `scan_mods GAME_FOLDER` is useful by itself: it says which mod folders
 are fine and what is wrong with the others. Like the game, it puts converted PS3 files in `Modloader/Cache`.
@@ -101,7 +105,8 @@ The test compares messages only. Which base game character a part falls back to 
 Files of the Xbox 360 version are judged by name and markers only, as the original does at this point; their content is not checked.
 
 Not rewritten yet in the mod loader: PS3 maps (they have their own converter),
-working out the final source of every part of a character, and handing added characters, forms and costumes to the game.
+and edited base game characters beyond their files (skills, transformations). Mods of the kinds `transformation` and `costume` are only
+registered, which is all the original does with them. Of added characters, changed attack values (`.json`) and own menu pictures are missing.
 
 More than the original: four attacks of the PS3 game (015_01, 047_00, 051_01, 077_06) also have an object, such as a rock.
 The original refuses those, and with them the whole character; here they are converted.

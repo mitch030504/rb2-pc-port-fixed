@@ -9,12 +9,27 @@ extern "C" int _fltused = 1;  // the compiler asks for it wherever there is floa
 #define EXPORT extern "C" __attribute__((visibility("default")))
 #endif
 
+#define HOOK(address)                                                                        \
+    static PPCFunc* replacement_##address;                                                   \
+    REX_RECOMPILED_CODE_SECTION REX_EXTERN(sub_##address) {                                  \
+        PPCFunc* const run = __atomic_load_n(&replacement_##address, __ATOMIC_RELAXED);      \
+        run ? run(ctx, base) : __imp__sub_##address(ctx, base);                              \
+    }
+#include "hooks.inc"
+#undef HOOK
+
+#define HOOK(address) {0x##address, (void*)__imp__sub_##address, (void**)&replacement_##address},
+static const GameHook hooks[] = {
+#include "hooks.inc"
+    {}};
+#undef HOOK
+
 EXPORT const GameCode* rb2_game_code() {
     static GameCode code;
     const auto& i = kPPCImageConfig;
     auto text = i.recompiled_code();
     code = {GameCode::kVersion, sizeof(PPCContext), i.code_base, i.code_size, i.image_base, i.image_size, i.function_table_base,
-            {}, i.func_mappings, i.call_usage, text.data(), text.data() + text.size()};
+            {}, i.func_mappings, i.call_usage, text.data(), text.data() + text.size(), hooks};
     for (int n = 0; n < 20; n++) code.section_digest[n] = i.section_digest[n];
     return &code;
 }

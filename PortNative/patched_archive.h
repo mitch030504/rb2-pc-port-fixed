@@ -24,12 +24,21 @@ struct ArchivePatch {
     // By position in the patched archive. The game ignores the positions in the table and adds up the sizes,
     // so everything behind a replaced file moves.
     std::map<uint64_t, FileRange> parts;
+    struct Place {
+        uint64_t position, size;
+    };
+    std::vector<Place> added;  // where the added files are; the table does not name them, because the game has no room for more
 };
 
 // `names` has the name of every file in the archive, one on each line, because the archive itself has only the start of them.
 // A name can occur more than once. A mod's file with a number in front, "000012__name.zpak", then replaces that one only.
+// `by_number` goes before the mods' files. The `added` files come behind the archive.
 // Throws std::runtime_error if the archive cannot be read or does not fit the names.
-ArchivePatch patch_archive(const FileRange& archive, const std::string& names, const std::map<std::string, Replacement>& replacements);
+ArchivePatch patch_archive(const FileRange& archive, const std::string& names, const std::map<std::string, Replacement>& replacements,
+                           const std::map<uint32_t, std::filesystem::path>& by_number = {}, const std::vector<std::filesystem::path>& added = {});
+
+// The contents of one file of the archive, by its number.
+std::vector<uint8_t> read_archived_file(const FileRange& archive, uint32_t number);
 
 class PatchedArchive {
 public:

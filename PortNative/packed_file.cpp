@@ -89,7 +89,7 @@ Bytes pack(const PackedFile& packed) {
         write_u32(out, entry + 4, uint32_t(part.data.size()));
         write_u32(out, entry + 8, part.extra[0]);
         write_u32(out, entry + 12, part.extra[1]);
-        std::copy_n(part.name.begin(), std::min<size_t>(part.name.size(), 0x1f), out.begin() + ptrdiff_t(entry + 0x10));
+        std::copy_n(part.name.begin(), std::min<size_t>(part.name.size(), 0x20), out.begin() + ptrdiff_t(entry + 0x10));
         out.insert(out.end(), part.data.begin(), part.data.end());
         out.resize(align(out.size(), step));
         entry += 0x30;
@@ -103,8 +103,12 @@ PackedFile read_packed_file(const std::filesystem::path& file) {
     if (!stream) fail("could not open PS3 asset");
     Bytes data{std::istreambuf_iterator<char>(stream), {}};
     if (stream.bad()) fail("could not read PS3 asset");
-    if (has_text(data, 0, "STPZ")) data = unpack(data);
-    else if (!has_text(data, 0, "STPK")) fail("asset is neither STPZ nor STPK");
+    return read_packed_data(data);
+}
+
+PackedFile read_packed_data(const Bytes& data) {
+    if (has_text(data, 0, "STPZ")) return read_nested_file(unpack(data));
+    if (!has_text(data, 0, "STPK")) fail("asset is neither STPZ nor STPK");
     return read_nested_file(data);
 }
 

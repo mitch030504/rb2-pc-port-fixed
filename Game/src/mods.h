@@ -5,5 +5,18 @@
 
 #include <rex/filesystem/file_system_provider.h>
 
-// Goes through modloader/ and logs what it finds. Null when no mod replaces a file of the game.
+#include "../../PortNative/added_characters.h"
+
+// Goes through modloader/ and logs what it finds. Null when no mod changes a file of the game.
 std::shared_ptr<rex::filesystem::IFileSystemProvider> FindMods(const std::filesystem::path& game, const std::filesystem::path& modloader);
+
+// After FindMods. Null when no mod adds a character that can be used.
+const rb2::modloader::AddedCharacters* GetAddedCharacters();
+// The files of added characters are behind the archive of characters. The game gets numbers for them that go on from the archive's last one.
+struct AddedFilePlace {
+    uint32_t number;
+    uint64_t position, size;  // in the archive
+};
+const AddedFilePlace* GetAddedFile(const std::filesystem::path& file);
+const AddedFilePlace* GetAddedFile(uint32_t number);
+std::string GetSoundName(uint32_t number);  // of a file in the archive of sounds

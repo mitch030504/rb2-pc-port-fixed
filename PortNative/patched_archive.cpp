@@ -33,7 +33,8 @@ std::string number_prefix(const std::string& name) {
 
 }  // namespace
 
-ArchivePatch patch_archive(const FileRange& archive, const std::string& names, const std::map<std::string, Replacement>& replacements) {
+ArchivePatch patch_archive(const FileRange& archive, const std::string& names, const std::map<std::string, Replacement>& replacements,
+                           const std::map<uint32_t, std::filesystem::path>& by_number, const std::vector<std::filesystem::path>& added) {
     const auto wrong = [&] { return std::runtime_error(utf8(archive.file) + " is not the archive of this game"); };
     ArchivePatch patch;
     std::ifstream file(archive.file, std::ios::binary);
@@ -67,9 +68,10 @@ ArchivePatch patch_archive(const FileRange& archive, const std::string& names, c
         const size_t end = names.find('\n', line);
         const auto found = by_name.find(without_extension(game_name(names.substr(line, end - line))));
         line = end + 1;
-        if (found == by_name.end()) continue;
-        const auto& path = found->second->path;
-        const std::string prefix = number_prefix(utf8(path.filename()));
+        const auto numbered = by_number.find(index);
+        if (numbered == by_number.end() && found == by_name.end()) continue;
+        const auto& path = numbered != by_number.end() ? numbered->second : found->second->path;
+        const std::string prefix = numbered != by_number.end() ? "" : number_prefix(utf8(path.filename()));
         if (!prefix.empty() && std::stoull("0" + prefix.substr(0, 9)) != index) continue;
 
         const uint64_t size = std::filesystem::file_size(path);
@@ -82,8 +84,26 @@ ArchivePatch patch_archive(const FileRange& archive, const std::string& names, c
     }
     if (uint8_t* const list = &patch.table[8 + size_t(count) * 8]; little(list) == next) set_little(list, uint32_t(patch.size + (next - from)));
     if (from < archive.size) add(archive.file, archive.start + from, archive.size - from);
+    for (const auto& path : added) {
+        patch.size = whole_sectors(patch.size);
+        const uint64_t size = std::filesystem::file_size(path);
+        patch.added.push_back({patch.size, size});
+        add(path, 0, size);
+    }
     if (patch.size > UINT32_MAX) throw std::runtime_error("the mods are too big: together with the game's files they can be 4 GB");
     return patch;
+}
+
+std::vector<uint8_t> read_archived_file(const FileRange& archive, uint32_t number) {
+    std::ifstream file(archive.file, std::ios::binary);
+    uint8_t entry[8];
+    read_all(file, archive.file, entry, sizeof entry, archive.start);
+    if (std::memcmp(entry, "AFS", 4) != 0 || number >= little(entry + 4)) throw std::runtime_error(utf8(archive.file) + " is not the archive of this game");
+    read_all(file, archive.file, entry, sizeof entry, archive.start + 8 + uint64_t(number) * 8);
+    if (uint64_t(little(entry)) + little(entry + 4) > archive.size) throw std::runtime_error(utf8(archive.file) + " is damaged");
+    std::vector<uint8_t> data(little(entry + 4));
+    read_all(file, archive.file, data.data(), data.size(), archive.start + little(entry));
+    return data;
 }
 
 PatchedArchive::PatchedArchive(const ArchivePatch& patch) : patch_(patch) {}

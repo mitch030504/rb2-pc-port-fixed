@@ -23,7 +23,7 @@ cp -r "$llvm/lib/clang/20/include" "$out/lib/clang/20/"
 for h in types platform ppc/context ppc/fpu ppc/vmx ppc/mmio ppc/recompiled_code; do cp $sdk/include/rex/$h.h "$out/include/rex/$h.h"; done
 cp -r $sdk/include/simde "$out/include/"
 mkdir "$out/src"; cp src/game_code.h "$out/src/"
-mkdir "$out/gamecode"; cp -r gamecode/include gamecode/game_code.cpp "$out/gamecode/"
+mkdir "$out/gamecode"; cp -r gamecode/include gamecode/game_code.cpp gamecode/hooks.inc "$out/gamecode/"
 cp gamecode/flags.txt rb2_manifest.toml "$out/"
 # The launcher builds again when this changes.
 (cd "$out" && find . -type f ! -name version -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -c1-16) > "$out/version.new"; mv "$out/version.new" "$out/version"

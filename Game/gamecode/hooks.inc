@@ -1,0 +1,15 @@
+// The functions of the game that the program may replace, by address in the first USA release: HOOK(82100000).
+// native-map/game_hooks.tsv lists the ones that the original port replaces.
+HOOK(823E0E30)
+HOOK(822B43B0)
+HOOK(82377DE8)
+HOOK(822AC328)
+HOOK(822B36C8)
+HOOK(822B41E8)
+HOOK(822B3F98)
+HOOK(822C3848)
+HOOK(82377890)
+HOOK(82381180)
+HOOK(82465BE0)
+HOOK(823BD978)
+HOOK(82234A28)

@@ -1,0 +1,305 @@
+#include "added_characters.h"
+
+#include <algorithm>
+#include <fstream>
+#include <functional>
+#include <iterator>
+#include <stdexcept>
+
+#include "asset_name.h"
+#include "paths.h"
+
+namespace rb2::modloader {
+namespace {
+
+namespace fs = std::filesystem;
+using Part = PartSource PartSources::*;
+
+constexpr uint32_t kBaseCharacters = 100;
+constexpr uint8_t kNobody = 100;
+constexpr size_t kDefinitionRow = 56, kParameterRow = 148, kTransformerRow = 33;
+
+const Form* config_of(const AddedForm& added) {
+    const auto& config = added.form->mod->config;
+    return config && added.form->index < config->forms.size() ? &config->forms[added.form->index] : nullptr;
+}
+
+// What the form names itself, or else what the character names.
+const PartSource* part_of(const AddedForm& added, Part part) {
+    const auto& sources = added.form->mod->sources;
+    if (!sources) return nullptr;
+    if (added.form->index < sources->forms.size()) {
+        const PartSource& own = sources->forms[added.form->index].*part;
+        if (own.base || own.local) return &own;
+    }
+    const PartSource& character = sources->character.*part;
+    return character.base || character.local ? &character : nullptr;
+}
+
+uint32_t base_of(const AddedForm& added, std::initializer_list<Part> parts) {
+    for (const Part part : parts)
+        if (const PartSource* source = part_of(added, part); source && source->base && !source->aura_type) return *source->base;
+    return added.donor;
+}
+
+PackedFile::Part& part_named(PackedFile& file, const std::string& start, size_t size = 0) {
+    for (auto& part : file.parts)
+        if (part.name.starts_with(start) && (!size || part.data.size() == size)) return part;
+    throw std::runtime_error("the game's file has no " + start);
+}
+
+// Makes room for all numbers up to kLast. The rows of numbers that nobody has are copies of the first one.
+void grow(Bytes& table, size_t row) {
+    for (size_t i = table.size() / row; i <= AddedCharacters::kLast; ++i) table.insert(table.end(), table.begin(), table.begin() + ptrdiff_t(row));
+}
+void set_row(Bytes& table, size_t row, uint32_t to, const Bytes& from, uint32_t number) {
+    std::copy_n(from.begin() + ptrdiff_t(number * row), row, table.begin() + ptrdiff_t(to * row));
+}
+
+// The game's texts: UTF-16 with a mark in front and a zero behind.
+void put_name(Bytes& table, size_t at, const std::string& name) {
+    const std::u16string wide = from_utf8(name).u16string();
+    size_t place = at;
+    const auto put = [&](char16_t c) { table[place++] = uint8_t(c), table[place++] = uint8_t(c >> 8); };
+    put(0xFEFF);
+    for (const char16_t c : wide.substr(0, AddedCharacters::kNameSize / 2 - 2)) put(c);
+}
+
+std::string three_digits(uint32_t number) {
+    const std::string text = std::to_string(number);
+    return std::string(text.size() < 3 ? 3 - text.size() : 0, '0') + text;
+}
+
+}  // namespace
+
+AddedCharacters::AddedCharacters(const CharacterRegistry& registry) {
+    for (const auto& [id, mod] : registry.added) {
+        std::vector<const RegisteredForm*> own;
+        for (const RegisteredForm& form : registry.forms)
+            if (form.character == id && form.mod == mod) own.push_back(&form);
+        if (own.size() > kLast + 1 - kFirst - forms_.size()) {
+            diagnostics_.push_back({"added_character_skipped", mod->manifest.id, "the game has room for 27 added forms", mod->folder});
+            continue;
+        }
+        const size_t first = forms_.size();
+        for (const RegisteredForm* form : own) {
+            AddedForm added{uint32_t(kFirst + forms_.size()), 0, mod->config ? mod->config->name : mod->manifest.name, {}, form};
+            if (const Form* config = config_of(added); config && own.size() > 1) added.form_name = config->name;
+            forms_.push_back(added);
+        }
+        // All forms are in the menus with the same character.
+        AddedForm& start = forms_[first];
+        const auto from = mod->sources ? mod->sources->extends : mod->manifest.character.clone_from_id;
+        const uint32_t donor = from.value_or(base_of(start, {&PartSources::parameters, &PartSources::moveset, &PartSources::model}));
+        for (size_t i = first; i < forms_.size(); ++i) forms_[i].donor = donor < kBaseCharacters ? donor : 0;
+    }
+}
+
+Bytes AddedCharacters::transformer_row(const AddedForm& added) const {
+    std::vector<const AddedForm*> family;
+    for (const AddedForm& other : forms_)
+        if (other.form->character == added.form->character) family.push_back(&other);
+    const auto number = [&](uint32_t in_mod) -> uint8_t {
+        for (const AddedForm& other : forms_)
+            if (other.form->number == in_mod) return uint8_t(other.id);
+        return in_mod < kBaseCharacters ? uint8_t(in_mod) : kNobody;
+    };
+
+    Bytes row(kTransformerRow, 0);
+    row[0] = uint8_t(family.front()->id);
+    row[1] = 0;  // effect
+    row[2] = kNobody;
+    std::fill_n(row.begin() + 3, 4, kNobody);   // turns into; behind it for each of these the ki it costs, the animation and the state
+    std::fill_n(row.begin() + 15, 4, 8);        // state: 0 to 2 for a next form, 7 for back to the first, 8 for none
+    row[19] = 67, row[20] = kNobody;            // whom it fuses with, and whom that looks like; 67 and 100 stand for nobody
+    std::fill_n(row.begin() + 21, 4, kNobody);  // fuses into, with costs and animations behind it
+    const Transformer* const transformer = added.form->transformer;
+    if (!transformer) {  // back to the first form, and on to the next ones
+        size_t slot = 0;
+        if (&added != family.front() && added.id != family.front()->id) row[3] = uint8_t(family.front()->id), row[15] = 7, slot = 1;
+        uint8_t state = 0;
+        for (const AddedForm* other : family)
+            if (other->id > added.id && slot < 4) row[3 + slot] = uint8_t(other->id), row[7 + slot] = uint8_t(30 + 10 * state), row[15 + slot] = std::min<uint8_t>(state++, 2), ++slot;
+        return row;
+    }
+    row[1] = uint8_t(transformer->effect.value_or(0));
+    if (transformer->partner_id) row[2] = number(*transformer->partner_id);
+    size_t next = 0;
+    for (const TransformBranch& branch : transformer->branches) {
+        const size_t slot = branch.slot.value_or(uint32_t(next));
+        if (slot > 3) continue;
+        row[3 + slot] = number(branch.destination_id);
+        row[7 + slot] = uint8_t(branch.ki_cost);
+        row[11 + slot] = uint8_t(branch.animation);
+        row[15 + slot] = uint8_t(branch.state);
+        next = slot + 1;
+    }
+    if (transformer->fusion) {
+        if (transformer->fusion->trigger_partner_id) row[19] = number(*transformer->fusion->trigger_partner_id);
+        if (transformer->fusion->visual_partner_id) row[20] = number(*transformer->fusion->visual_partner_id);
+        for (size_t i = 0; i < std::min<size_t>(4, transformer->fusion->branches.size()); ++i) {
+            const FusionBranch& branch = transformer->fusion->branches[i];
+            row[21 + i] = number(branch.destination_id);
+            row[25 + i] = uint8_t(branch.ki_cost);
+            row[29 + i] = uint8_t(branch.animation);
+        }
+    }
+    return row;
+}
+
+void AddedCharacters::add_transformers(Bytes& table) const {
+    grow(table, kTransformerRow);
+    for (const AddedForm& added : forms_) set_row(table, kTransformerRow, added.id, transformer_row(added), 0);
+}
+
+void AddedCharacters::extend_menu_file(PackedFile& file) const {
+    auto& packed = part_named(file, "game_resident_param_m");
+    PackedFile tables = read_nested_file(packed.data);
+    bool names = true;
+    for (auto& part : tables.parts) {
+        if (!part.name.starts_with("game_resident_character_param") || part.data.size() != kBaseCharacters * kDefinitionRow) continue;
+        const Bytes original = part.data;
+        grow(part.data, kDefinitionRow);
+        for (const AddedForm& added : forms_) {
+            set_row(part.data, kDefinitionRow, added.id, original, added.donor);
+            const size_t row = added.id * kDefinitionRow;
+            if (const PartSource* aura = part_of(added, &PartSources::aura)) {
+                const uint32_t from = aura->base.value_or(added.donor);
+                write_u32(part.data, row, aura->local ? added.id : aura->aura_type ? from : read_u32(original, from * kDefinitionRow));
+            }
+            if (const Form* form = config_of(added); form && !form->presets.empty())
+                for (size_t i = 0; i < 5; ++i) write_u32(part.data, row + 8 + i * 4, form->presets[0].skills[i]);
+        }
+        if (names) {
+            part.data.resize(kNamesAt + forms_.size() * 2 * kNameSize);
+            for (const AddedForm& added : forms_) {
+                const size_t at = kNamesAt + (added.id - kFirst) * 2 * kNameSize;
+                put_name(part.data, at, added.name);
+                put_name(part.data, at + kNameSize, added.form_name);
+            }
+        }
+        names = false;
+    }
+    if (names) throw std::runtime_error("the game's file has no table of characters");
+    add_transformers(part_named(tables, "game_resident_transformer_info", kBaseCharacters * kTransformerRow).data);
+    packed.data = pack(tables);
+}
+
+void AddedCharacters::extend_fight_file(PackedFile& file) const {
+    auto& packed = part_named(file, "operate_resident_param");
+    PackedFile tables = read_nested_file(packed.data);
+    Bytes& parameters = part_named(tables, "db_op_prm_resident_character_inf", kBaseCharacters * kParameterRow).data;
+    const Bytes original = parameters;
+    grow(parameters, kParameterRow);
+    for (const AddedForm& added : forms_) {
+        set_row(parameters, kParameterRow, added.id, original, base_of(added, {&PartSources::parameters}));
+        const PartSource* const own = part_of(added, &PartSources::parameters);
+        if (!own || !own->local) continue;
+        // ponytail: the original also reads this row from a .json; add that when a mod turns up that uses it
+        std::ifstream stream(*own->local, std::ios::binary);
+        const Bytes row{std::istreambuf_iterator<char>(stream), {}};
+        if (row.size() == kParameterRow) set_row(parameters, kParameterRow, added.id, row, 0);
+    }
+    add_transformers(part_named(tables, "db_op_prm_resident_transformer_i", kBaseCharacters * kTransformerRow).data);
+    packed.data = pack(tables);
+}
+
+AddedFile AddedCharacters::find(const std::string& path) const {
+    const std::string wanted = lower(path);
+    const auto begins = [&](const char* text) { return wanted.starts_with(text); };
+    // Only names that begin with the number of a character: in "BTL_101_us.adx" it is something else.
+    const size_t name_at = wanted.rfind('\\') + 1;
+    size_t at = 0;
+    for (const std::string start : {"chara_up_chips_l_", "chara_up_chips_r_", "chara_", "character_face_", "effect_aura_type_", "se_chara_us_", "se_chara_jp_", "cv_", "versus_chara_", "picture_"})
+        if (!at && wanted.compare(name_at, start.size(), start) == 0) at = name_at + start.size();
+    if (!at || wanted.size() < at + 3) return {};
+    const auto added = std::ranges::find(forms_, wanted.substr(at, 3), [](const AddedForm& form) { return std::to_string(form.id); });
+    if (added == forms_.end()) return {};
+    const auto game_file = [&](uint32_t number, size_t digits = 3) {
+        std::string result = path;
+        const std::string text = three_digits(number);
+        return AddedFile{{}, result.replace(at, 3, digits == 2 && number < 100 ? text.substr(1) : text)};
+    };
+
+    // "_m" is the "s" of the archive names, and for a model or portrait also in mods.
+    const std::string stem = wanted.substr(0, wanted.rfind('.'));
+    const char last = stem.back();
+    const Component component = last == 'i' ? Component::I : last == 'v' ? Component::V : Component::S;
+    const auto number_after = [&](size_t from) { return uint32_t(std::strtoul(wanted.c_str() + from, nullptr, 10)); };
+    const Form* const config = config_of(*added);
+    const uint32_t form = config ? config->id : added->form->number;
+    const auto local = [&](const std::function<bool(const AssetName&)>& same) -> fs::path {
+        for (const LocalArchive& archive : added->form->mod->archives.archives)
+            if (archive.form == form && same(archive.name)) return archive.path;
+        return {};
+    };
+    const auto choose = [&](const fs::path& own, std::initializer_list<Part> parts) { return own.empty() ? game_file(base_of(*added, parts)) : AddedFile{own, {}}; };
+    // A file in a folder that the mod names, which has the name of the game's file with the mod's number, or the last letter "s" for "m".
+    const auto in_folder = [&](Part part) -> fs::path {
+        const PartSource* const source = part_of(*added, part);
+        if (!source || !source->local || !is_folder(*source->local)) return {};
+        std::string name = stem.substr(stem.rfind('\\') + 1);
+        name.replace(at - (stem.rfind('\\') + 1), 3, three_digits(added->form->number));
+        std::string other = name;
+        if (other.back() == 'm') other.back() = 's';
+        std::error_code error;
+        for (const auto& entry : fs::directory_iterator(*source->local, error)) {
+            const std::string file = utf8(entry.path().filename()), plain = game_name(file.substr(0, file.rfind('.')));
+            if (is_packed_name(file) && (plain == name || plain == other) && is_own_file(entry.path(), added->form->mod->folder)) return entry.path();
+        }
+        return {};
+    };
+
+    if (begins("battle\\character\\model\\")) {
+        const bool damaged = wanted.compare(at + 3, 3, "_d_") == 0;
+        const uint32_t costume = number_after(at + (damaged ? 6 : 4));
+        fs::path own;
+        // A mod need not have every costume of the character it starts from, nor damaged ones.
+        for (const auto& [number, broken] : {std::pair{costume, damaged}, {costume, false}, {1u, damaged}, {1u, false}})
+            if (own.empty()) own = local([&](const AssetName& n) { return n.kind == AssetKind::Model && n.costume == number && n.damaged == broken && n.component == component; });
+        return choose(own, {&PartSources::model});
+    }
+    if (begins("battle\\character\\common\\")) {
+        const AssetKind kind = last == 'v' ? AssetKind::Effect : AssetKind::Operation;
+        return choose(local([&](const AssetName& n) { return n.kind == kind; }), {&PartSources::moveset});
+    }
+    if (begins("battle\\character\\blast\\")) {
+        const uint32_t attack = number_after(stem.rfind('_', stem.size() - 3) + 1);
+        const AssetKind kind = component == Component::S ? AssetKind::BlastOperation : AssetKind::BlastEffect;
+        const auto own = local([&](const AssetName& n) { return n.kind == kind && n.attack == attack && (kind == AssetKind::BlastOperation || n.component == component); });
+        return choose(own, {&PartSources::attacks, &PartSources::moveset});
+    }
+    if (begins("battle\\character\\screen\\")) {
+        fs::path own = local([&](const AssetName& n) { return n.kind == AssetKind::Face && n.component == component; });
+        if (own.empty()) own = in_folder(&PartSources::hud);
+        return choose(own, {&PartSources::hud, &PartSources::character_select, &PartSources::model});
+    }
+    if (begins("battle\\character\\sound\\")) {
+        const std::string language = wanted.substr(wanted.find("se_chara_") + 9, 2);
+        fs::path own = local([&](const AssetName& n) { return n.kind == AssetKind::Reaction && n.language == language; });
+        if (own.empty()) own = local([&](const AssetName& n) { return n.kind == AssetKind::Reaction; });
+        return choose(own, {&PartSources::reaction, &PartSources::voice});
+    }
+    if (begins("battle\\effect\\aura\\")) {
+        const auto own = local([&](const AssetName& n) { return n.kind == AssetKind::Aura && (n.component == Component::V) == (last == 'v'); });
+        return own.empty() ? game_file(0, 2) : AddedFile{own, {}};
+    }
+    if (begins("sound\\")) return game_file(base_of(*added, {&PartSources::voice}));  // for a mod's own voices see find_voice()
+    return choose(in_folder(&PartSources::character_select), {&PartSources::character_select, &PartSources::model});
+}
+
+fs::path AddedCharacters::find_voice(const std::string& path, const std::string& name) const {
+    const std::string wanted = lower(path);
+    const size_t at = wanted.rfind("\\cv_");
+    if (at == std::string::npos || wanted.size() < at + 7) return {};
+    const auto added = std::ranges::find(forms_, wanted.substr(at + 4, 3), [](const AddedForm& form) { return std::to_string(form.id); });
+    if (added == forms_.end()) return {};
+    const std::string plain = game_name(name.substr(0, name.rfind('.')));
+    const Form* const config = config_of(*added);
+    const uint32_t number = config ? config->id : added->form->number;
+    for (const LocalVoice& voice : added->form->mod->archives.voices)
+        if (voice.form == number && voice.name == plain) return voice.path;
+    return {};
+}
+
+}  // namespace rb2::modloader

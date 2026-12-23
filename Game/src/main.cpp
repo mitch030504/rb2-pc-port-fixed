@@ -10,6 +10,7 @@
 #include <cstdlib>
 
 #include "game_code.h"
+#include "hooks.h"
 #include "mods.h"
 
 // The game's translated code, from the library that the launcher builds from the player's disc.
@@ -23,7 +24,7 @@ static rex::kernel::RecompiledModule& LoadGameCode() {
     if (!library.LoadNamed("rb2_game", rex::platform::SymbolResolution::kImmediate)) fail("its code was not built yet, or cannot be loaded. " + library.GetLastError());
     auto get = library.GetSymbol<GetGameCode*>("rb2_game_code");
     code = get ? get() : nullptr;
-    if (!code || code->version != GameCode::kVersion || code->context_size != sizeof(PPCContext)) fail("its code was built by another version of the port.");
+    if (!code || code->version != GameCode::kVersion || code->context_size != sizeof(PPCContext) || !InstallHooks(*code)) fail("its code was built by another version of the port.");
     rex::ppc::PPCImage image{
         .code_base = code->code_base, .code_size = code->code_size, .image_base = code->image_base, .image_size = code->image_size,
         .function_table_base = code->function_table_base,
