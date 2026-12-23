@@ -34,6 +34,13 @@ public static class NativeGame
 	public static bool HasCode(string root) => File.Exists(Code(root)) && (!File.Exists(CompilerVersion(root))
 		|| (File.Exists(CodeVersion(root)) && File.ReadAllText(CodeVersion(root)) == File.ReadAllText(CompilerVersion(root))));
 
+	/// <summary>One of the game's own pictures that the launcher took from the player's disc: background.jpg, icon.png or logo.bgra. Null before that.</summary>
+	public static string? Picture(string root, string name)
+	{
+		string path = Path.Combine(root, "artwork", name);
+		return File.Exists(path) ? path : null;
+	}
+
 	public static ProcessStartInfo Start(string root) => new(Program(root)!, ["--app.root=" + root]) { WorkingDirectory = root, UseShellExecute = false };
 
 	/// <summary>Writes these settings to rb2.toml. What else is in there stays: the game's own settings screen saves there too.</summary>

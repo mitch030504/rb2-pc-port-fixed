@@ -59,6 +59,10 @@ public sealed class MainWindow : Window
 
 	private readonly bool preview;
 
+	private readonly Image backgroundPicture = new Image { Stretch = Stretch.UniformToFill, Opacity = 0.7 };
+
+	private readonly Border logoPlace = new Border { Width = 330.0, Height = 112.0, HorizontalAlignment = HorizontalAlignment.Left };
+
 	private readonly GraphicsSettingsService settingsService = new GraphicsSettingsService();
 
 	private readonly GamepadInput gamepad = new GamepadInput();
@@ -328,7 +332,6 @@ public sealed class MainWindow : Window
 		Title = "Dragon Ball: Raging Blast 2 Launcher";
 		FontFamily = InterFont;
 		Background = new SolidColorBrush(Color.FromArgb(byte.MaxValue, 9, 4, 7));
-		Icon = new WindowIcon(AssetLoader.Open(new Uri("avares://Raging Blast 2 Launcher/LauncherAssets/AppIcon.ico")));
 		CanResize = false;
 		WindowStartupLocation = WindowStartupLocation.CenterScreen;
 		bool flag = !LauncherEnvironment.IsWine && !preview;
@@ -382,6 +385,43 @@ public sealed class MainWindow : Window
 		}
 	}
 
+	/// <summary>The game's own pictures, once the player's disc is known; until then plain colours and text.</summary>
+	private void ShowArtwork()
+	{
+		string root = LauncherEnvironment.InstallRoot;
+		GameInstaller.SaveArtwork(root);
+		logoPlace.Child = new TextBlock
+		{
+			Text = "DRAGON BALL\nRAGING BLAST 2",
+			FontSize = 34.0,
+			FontWeight = FontWeight.Black,
+			VerticalAlignment = VerticalAlignment.Center,
+			Margin = new Thickness(8.0, 0.0, 0.0, 0.0)
+		};
+		try
+		{
+			if (NativeGame.Picture(root, "icon.png") is string icon) Icon = new WindowIcon(icon);
+			if (NativeGame.Picture(root, "background.jpg") is string background) backgroundPicture.Source = new Bitmap(background);
+			if (NativeGame.Picture(root, "logo.bgra") is string logo && File.ReadAllBytes(logo) is { Length: DiscArt.LogoWidth * DiscArt.LogoHeight * 4 } pixels)
+			{
+				GCHandle pinned = GCHandle.Alloc(pixels, GCHandleType.Pinned);
+				try
+				{
+					Bitmap whole = new(PixelFormat.Bgra8888, AlphaFormat.Unpremul, pinned.AddrOfPinnedObject(), new PixelSize(DiscArt.LogoWidth, DiscArt.LogoHeight), new Vector(96.0, 96.0), DiscArt.LogoWidth * 4);
+					logoPlace.Child = new Image { Source = new CroppedBitmap(whole, new PixelRect(8, 52, 494, 156)), Stretch = Stretch.Uniform };  // the rest is empty
+				}
+				finally
+				{
+					pinned.Free();
+				}
+			}
+		}
+		catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+		{
+			UpdateService.LogUpdateError("pictures from the disc", "artwork", error);
+		}
+	}
+
 	private Control BuildShell(bool titleRow)
 	{
 		Grid grid = new Grid
@@ -397,12 +437,7 @@ public sealed class MainWindow : Window
 			IsHitTestVisible = false
 		};
 		Grid.SetRowSpan(panel, 2);
-		panel.Children.Add(new Image
-		{
-			Source = new Bitmap(AssetLoader.Open(new Uri("avares://Raging Blast 2 Launcher/LauncherAssets/LauncherBackground.png"))),
-			Stretch = Stretch.UniformToFill,
-			Opacity = 0.95
-		});
+		panel.Children.Add(backgroundPicture);
 		panel.Children.Add(new Border
 		{
 			Background = new LinearGradientBrush
@@ -538,14 +573,8 @@ public sealed class MainWindow : Window
 			Spacing = 2.0,
 			HorizontalAlignment = HorizontalAlignment.Left
 		};
-		stackPanel.Children.Add(new Image
-		{
-			Source = new Bitmap(AssetLoader.Open(new Uri("avares://Raging Blast 2 Launcher/LauncherAssets/GameLogo.png"))),
-			Width = 330.0,
-			Height = 112.0,
-			Stretch = Stretch.Uniform,
-			HorizontalAlignment = HorizontalAlignment.Left
-		});
+		stackPanel.Children.Add(logoPlace);
+		ShowArtwork();
 		stackPanel.Children.Add(new TextBlock
 		{
 			Text = "THE LEGEND RETURNS — NOW BUILT FOR PC",
@@ -3481,6 +3510,7 @@ public sealed class MainWindow : Window
 				SetStatus($"{p.Stage}  {p.Share * 100.0:F0}%", Brushes.White);
 			}));
 			installRow.IsVisible = false;
+			ShowArtwork();
 			SetStatus("Game installed. Press PLAY.", SuccessBrush);
 			UpdateService.LogInstall(result);
 			installedNow = true;

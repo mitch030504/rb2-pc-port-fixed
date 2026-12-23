@@ -1517,7 +1517,7 @@ public sealed class MainWindow : Window
 		Title = "Dragon Ball: Raging Blast 2 Mod Manager";
 		FontFamily = InterFont;
 		Background = new SolidColorBrush(Color.FromArgb(byte.MaxValue, 9, 4, 7));
-		Icon = new WindowIcon(AssetLoader.Open(new Uri("avares://Raging Blast 2 Mod Manager/Assets/AppIcon.ico")));
+		if (NativeGame.Picture(AppContext.BaseDirectory, "icon.png") is string icon) Icon = new WindowIcon(icon);
 		Width = 1180.0;
 		Height = 760.0;
 		MinWidth = 960.0;
@@ -1594,12 +1594,15 @@ public sealed class MainWindow : Window
 			ClipToBounds = true,
 			IsHitTestVisible = false
 		};
-		panel.Children.Add(new Image
+		if (NativeGame.Picture(AppContext.BaseDirectory, "background.jpg") is string background)
 		{
-			Source = new Bitmap(AssetLoader.Open(new Uri("avares://Raging Blast 2 Mod Manager/Assets/LauncherBackground.png"))),
-			Stretch = Stretch.UniformToFill,
-			Opacity = 0.38
-		});
+			panel.Children.Add(new Image
+			{
+				Source = new Bitmap(background),
+				Stretch = Stretch.UniformToFill,
+				Opacity = 0.38
+			});
+		}
 		panel.Children.Add(new Border
 		{
 			Background = new LinearGradientBrush

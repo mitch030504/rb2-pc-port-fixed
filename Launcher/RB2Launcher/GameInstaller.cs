@@ -276,6 +276,49 @@ public static class GameInstaller
 		return list;
 	}
 
+	/// <summary>Takes the pictures for the launcher and the mod manager from the player's disc, if that was not done yet.</summary>
+	public static void SaveArtwork(string root)
+	{
+		if (RB2ModCore.NativeGame.Source(root) is not string path || RB2ModCore.NativeGame.Picture(root, "logo.bgra") != null) return;
+		try
+		{
+			using Source source = OpenSource(path);
+			SaveArtwork(source, root);
+		}
+		catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
+		{
+			UpdateService.LogUpdateError("pictures from the disc", "artwork", error);
+		}
+	}
+
+	private static void SaveArtwork(Source source, string root)
+	{
+		try
+		{
+			string folder = Path.Combine(root, "artwork");
+			Directory.CreateDirectory(folder);
+			SourceFile package = source.Files["nxeart"], boot = source.Files["data/X360/st_pack_boot_pt_x360.afs"];
+			(byte[] background, byte[] icon) = DiscArt.Dashboard(Read(package, 0, package.Size));
+			byte[] place = Read(boot, 8 + 37 * 8, 8);
+			byte[] logo = DiscArt.Logo(Read(boot, BitConverter.ToUInt32(place, 0), BitConverter.ToUInt32(place, 4)));
+			File.WriteAllBytes(Path.Combine(folder, "background.jpg"), background);
+			File.WriteAllBytes(Path.Combine(folder, "icon.png"), icon);
+			File.WriteAllBytes(Path.Combine(folder, "logo.bgra"), logo);  // the last one: SaveArtwork looks for it
+		}
+		catch (Exception error)  // a damaged file can fail in any way, and the game runs without the pictures
+		{
+			UpdateService.LogUpdateError("pictures from the disc", "artwork", error);
+		}
+	}
+
+	private static byte[] Read(SourceFile file, long offset, long size)
+	{
+		if (offset + size > file.Size) throw new EndOfStreamException("The disc image ends early.");
+		byte[] data = new byte[size];
+		if (RandomAccess.Read(file.Handle, data, file.Offset + offset) != data.Length) throw new EndOfStreamException("The disc image ends early.");
+		return data;
+	}
+
 	private static string Sha256Prefix(SourceFile file)
 	{
 		using IncrementalHash incrementalHash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -328,6 +371,7 @@ public static class GameInstaller
 				}
 				string game = Directory.Exists(sourcePath) && !File.Exists(Path.Combine(sourcePath, "default.xex")) ? Path.Combine(sourcePath, "assets") : sourcePath;
 				RB2ModCore.NativeGame.Save(root, [new("title.game_root", Path.GetFullPath(game))]);
+				SaveArtwork(source, root);
 				return "uses the " + source.Kind + " where it is";
 			}
 			if (xex.Size != discFile.Size || Sha256Prefix(xex) != discFile.Sha256)

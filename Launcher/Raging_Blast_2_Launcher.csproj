@@ -12,7 +12,6 @@
     <CheckForOverflowUnderflow>False</CheckForOverflowUnderflow>
   </PropertyGroup>
   <PropertyGroup>
-    <ApplicationIcon>app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <RootNamespace />
   </PropertyGroup>
@@ -22,7 +21,6 @@
     <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.2" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
     <PackageReference Include="Avalonia.Wayland" Version="12.2.2" />
-    <AvaloniaResource Include="LauncherAssets/**" />
     <Compile Include="../RB2ModCore/RB2ModCore/HostShell.cs" Link="HostShell.cs" />
     <Compile Include="../RB2ModCore/RB2ModCore/NativeGame.cs" Link="NativeGame.cs" />
   </ItemGroup>

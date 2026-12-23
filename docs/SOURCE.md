@@ -34,6 +34,8 @@ Changes from the original, mostly in `RB2ModCore/RB2ModCore/HostShell.cs`:
 - Finds a game running under Wine, so mods and updates are not changed while it is open.
 - The launcher looks for updates in this repository's releases, and never replaces itself with the original port's launcher.
 - Folders open with `xdg-open`; `rb2mm:` links are registered with a desktop entry.
+- The logo, background and icon of the launcher and mod manager are the game's own, taken from the player's disc (`Launcher/RB2Launcher/DiscArt.cs`)
+  and kept in the folder `artwork`. No download has them.
 - Controllers in the launcher's menus are read from evdev (`Launcher/RB2Launcher/LinuxPads.cs`).
 
 ## The game's code

@@ -41,6 +41,9 @@ public static class SelfTest
 			Check(File.ReadAllText(graphicsSettingsService.DiagnosticsPath).Contains("[diagnostics]") && File.ReadAllText(graphicsSettingsService.DiagnosticsPath).Contains("logging=true"), "game-readable diagnostics file");
 			graphicsSettingsService.Save(new LauncherSettings());
 			Check(File.Exists(graphicsSettingsService.LastGoodPath), "last-good snapshot");
+			byte[] packed = [.. "STPZ"u8, .. new byte[12], .. "SCD0"u8, 0, 0, 0, 7, .. new byte[8], .. "SCL0"u8, 0, 0, 0, 7, 0, 0, 0, 21, .. new byte[4], 4, (byte)'a', (byte)'b', 11, 2];
+			Check(Encoding.ASCII.GetString(DiscArt.Unpack(packed)) == "abababa", "a packed file of the disc");
+			Check(Enumerable.Range(0, 128 * 64).Select(i => DiscArt.Place(i % 128, i / 128, 128)).Order().SequenceEqual(Enumerable.Range(0, 128 * 64).Select(i => i * 16)), "every part of a picture has its own place");
 			Check(UpdateService.AddMissingKey("a=1\n", "", "b", "2") == "a=1\nb=2\n", "missing setting added");
 			Check(UpdateService.AddMissingKey("a=1\n", "", "a", "9") == "a=1\n", "existing setting kept");
 			Check(UpdateService.AddMissingKey("[x]\na=1\n[y]\nb=2\n", "x", "c", "3") == "[x]\na=1\nc=3\n[y]\nb=2\n", "setting added to its section");

@@ -11,6 +11,7 @@ With the source code of the PC port's launcher, mod manager and other parts, rec
 1. Unpack it into a folder where you may write, such as `Games` in your own folder.
 2. Start `Raging Blast 2 Launcher`, press **Select ISO** and choose your disc image.
 3. The launcher makes the game's program from your disc. It does this once, and again after an update. It takes a few minutes and about 250 MB of memory for each processor thread it uses.
+   The game's logo and artwork in the launcher come from your disc too, so they appear after this step.
 4. Press **PLAY**.
 
 To update, unpack the new version over the old folder. Your saves, settings and mods stay.
