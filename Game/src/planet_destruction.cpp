@@ -140,7 +140,7 @@ public:
             const uint32_t tint = color(rgb, alpha);
             const float x = wide * 1.05f, y = 1.05f;
             corners = {{place(-x, y, 1), tint}, {place(x, y, 1), tint}, {place(x, -y, 1), tint}, {place(-x, -y, 1), tint}};
-            show(0, {.solid = alpha == 1});
+            show(0, {.solid = true});  // always the same look: another one would take a moment to be made the first time
         };
         if (phase_ == Phase::kFades) return cover({1, 1, 1}, 1 - float(time_) / kFadeOut), false;
         const float t = float(std::min(time_, phase_ == Phase::kEnds ? kLength : kLength - 1));
