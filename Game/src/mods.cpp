@@ -12,6 +12,7 @@
 
 #include "../../PortNative/patched_archive.h"
 #include "../../PortNative/paths.h"
+#include "../../PortNative/rb2mod_install.h"
 
 namespace fs = std::filesystem;
 namespace mods = rb2::modloader;
@@ -194,6 +195,8 @@ std::shared_ptr<IFileSystemProvider> FindMods(const fs::path& game, const fs::pa
         REXLOG_WARN("no PlayStation button pictures: {}", error.what());
     }
     added = {};
+    if (const auto packed = mods::install_rb2mods(modloader); packed.mods)
+        REXLOG_INFO("mods: {} .rb2mod files, {} refused (see Modloader/Cache/Logs/rb2mod.log)", packed.mods, packed.rejected);
     added.folders = mods::scan_mod_folders(modloader);
     added.registry = mods::register_characters(added.folders.mods);
     added.characters = std::make_unique<mods::AddedCharacters>(added.registry);
