@@ -125,6 +125,7 @@ struct Added {
     std::vector<AddedFilePlace> places;   // of these
 };
 Added added;
+std::unique_ptr<mods::ButtonIcons> button_icons;
 
 void collect_files() {
     std::set<const mods::AcceptedMod*> done;
@@ -168,6 +169,7 @@ mods::Bytes read_file(const fs::path& path) {
 
 }  // namespace
 
+const mods::ButtonIcons* GetButtonIcons() { return button_icons.get(); }
 const mods::AddedCharacters* GetAddedCharacters() { return added.characters.get(); }
 const AddedFilePlace* GetAddedFile(const fs::path& file) {
     const size_t place = size_t(std::ranges::find(added.files, file) - added.files.begin());
@@ -185,6 +187,12 @@ std::string GetSoundName(uint32_t number) {
 }
 
 std::shared_ptr<IFileSystemProvider> FindMods(const fs::path& game, const fs::path& modloader) {
+    try {
+        const auto boot_archive = locate(game, "st_pack_boot_pt_x360.afs");
+        button_icons = std::make_unique<mods::ButtonIcons>(mods::read_archived_file(boot_archive, 22), mods::read_archived_file(boot_archive, 23));
+    } catch (const std::exception& error) {
+        REXLOG_WARN("no PlayStation button pictures: {}", error.what());
+    }
     added = {};
     added.folders = mods::scan_mod_folders(modloader);
     added.registry = mods::register_characters(added.folders.mods);

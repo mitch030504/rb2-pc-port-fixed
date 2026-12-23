@@ -4,6 +4,8 @@
 
 rex::Result<void> RegisterPcSettings(rex::SettingsRegistry& settings);
 rex::Result<void> AddPcMenu(rex::app::App& app);
+// Whether the pictures of buttons have to be PlayStation's.
+bool PlayStationIcons();
 // Whether everything has to be unlocked in the save file, and the note that a save with that is being written.
 bool UnlockAll();
 void UnlockedAll();

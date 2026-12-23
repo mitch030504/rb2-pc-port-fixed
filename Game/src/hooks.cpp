@@ -319,7 +319,20 @@ void SaveChecksum(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook save_checksum{0x82111EA8, SaveChecksum};
 
-Hook* const all[] = {&save_checksum, &read_pad, &move_fighters, &find_file, &place_of_file, &make_room, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &strip_update, &strip_move, &strip_confirm, &enter_fight, &next_form, &form_record, &loaded_record, &same_record, &find_display, &is_forbidden, &form_menu, &attack_names, &remember_fighters};
+// A texture package is complete: (package). Its file is 64 bytes before +152, its pixels are at +228.
+extern Hook textures_ready;
+void TexturesReady(PPCContext& __restrict ctx, uint8_t* base) {
+    const Memory memory{base};
+    const uint32_t file = memory.get(ctx.r3.u32 + 152) - 64, pixels = memory.get(ctx.r3.u32 + 228);
+    if (const auto* icons = PlayStationIcons() ? GetButtonIcons() : nullptr; icons && file != 0u - 64 && pixels) {
+        const uint32_t size = 64 + memory.get(file + 20) + memory.get(file + 24) + memory.get(file + 28) + memory.get(file + 32);
+        icons->replace({base + file, size}, {base + pixels, memory.get(file + 48)});
+    }
+    textures_ready.game(ctx, base);
+}
+Hook textures_ready{0x823BF058, TexturesReady};
+
+Hook* const all[] = {&textures_ready, &save_checksum, &read_pad, &move_fighters, &find_file, &place_of_file, &make_room, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &strip_update, &strip_move, &strip_confirm, &enter_fight, &next_form, &form_record, &loaded_record, &same_record, &find_display, &is_forbidden, &form_menu, &attack_names, &remember_fighters};
 
 }  // namespace
 

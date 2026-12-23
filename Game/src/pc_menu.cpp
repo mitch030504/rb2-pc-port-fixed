@@ -20,6 +20,7 @@ public:
     PcSettings() : SettingOwner("rb2") {}
     REX_SETTING(std::string, control_style, "rb2", "Buttons in a fight: of this game, or laid out as in Budokai Tenkaichi 3", rex::Allowed("rb2", "bt3"));
     REX_SETTING(bool, instant_triggers, false, "A trigger counts as fully pressed as soon as it moves");
+    REX_SETTING(std::string, button_icons, "xbox", "Pictures of controller buttons, from the next start", rex::Allowed("xbox", "playstation"));
     REX_SETTING(bool, unlock_all, false, "Unlocks everything in the save file, the next time the game saves. Turns itself off then");
 };
 
@@ -117,6 +118,7 @@ private:
         ImGui::SeparatorText("Controls");
         apply(pc.control_style, std::string(choice("Buttons in a fight", std::array{"Raging Blast 2", "Budokai Tenkaichi 3"}, pc.control_style.Get() == "bt3") ? "bt3" : "rb2"));
         apply(pc.instant_triggers, on_off("Instant triggers", pc.instant_triggers.Get()));
+        apply(pc.button_icons, std::string(choice("Button pictures (restart)", std::array{"Xbox", "PlayStation"}, PlayStationIcons()) ? "playstation" : "xbox"));
         rows_ = drawing_;
 
         ImGui::Spacing();
@@ -156,6 +158,7 @@ void EditPad(uint32_t user, uint8_t* state, bool fight) {
     if (fight && pc.control_style.Get() == "bt3") pad::tenkaichi3(state);
 }
 
+bool PlayStationIcons() { return pc.button_icons.Get() == "playstation"; }
 bool UnlockAll() { return pc.unlock_all.Get(); }
 void UnlockedAll() {
     program->GetUI().PostTask([] {

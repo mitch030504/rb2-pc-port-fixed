@@ -8,7 +8,7 @@ find_package(rexglue 0.15.0 EXACT REQUIRED CONFIG)
 
 # The mod loader.
 set(MODS ../PortNative)
-add_library(rb2_mods STATIC src/mods.cpp ${MODS}/patched_archive.cpp ${MODS}/character_folders.cpp ${MODS}/character_registry.cpp
+add_library(rb2_mods STATIC src/mods.cpp ${MODS}/button_icons.cpp ${MODS}/patched_archive.cpp ${MODS}/character_folders.cpp ${MODS}/character_registry.cpp
   ${MODS}/character_sources.cpp ${MODS}/character_archives.cpp ${MODS}/added_characters.cpp ${MODS}/asset_name.cpp ${MODS}/container.cpp ${MODS}/packed_file.cpp
   ${MODS}/ps3_files.cpp ${MODS}/ps3_convert.cpp ${MODS}/ps3_effects.cpp ${MODS}/character_config.cpp ${MODS}/mod_manifest.cpp
   ${MODS}/rb2mod_install.cpp ${MODS}/zip.cpp)
