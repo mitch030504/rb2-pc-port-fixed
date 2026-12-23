@@ -3,8 +3,8 @@
 Dragon Ball: Raging Blast 2 as a native Linux program, built from your own Xbox 360 disc. No emulator, no Wine.
 With the source code of the PC port's launcher, mod manager and other parts, recovered from its programs.
 
-> **[Download the preview](https://github.com/mitch030504/rb2-pc-port-fixed/releases/latest)** for Linux or Windows. It is a preview because most
-> additions of the original port are still missing, and it was not tried on Windows itself yet. You can also [build it yourself](#build).
+> **[Download the preview](https://github.com/mitch030504/rb2-pc-port-fixed/releases/latest)** for Linux or Windows. It is a preview because
+> it was tried on few computers, and not on Windows itself yet. You can also [build it yourself](#build).
 
 ## Install
 
@@ -23,18 +23,18 @@ On Windows you need Microsoft's [Visual C++ runtime](https://aka.ms/vs/17/releas
 |---|---|
 | Game (`Game`) | Runs natively on Linux and Windows: videos, menus, saves, sound, and Galaxy Mode with whole fights, results and unlocks. Other modes were not played yet |
 | Mods that replace game files | Work: Xbox 360 files (`.zpak` or `.pak`) and character models from the PS3 game, which are converted by themselves |
-| Mods that add characters | Work in 1P battles. On the select screen choose the character the mod is based on; its list of forms opens, and up or down switches to the added one. In 1.2.0 this works only for characters that have other forms |
+| Mods that add characters | Work in 1P battles. On the select screen choose the character the mod is based on; its list of forms opens, and up or down switches to the added one. |
 | Mods that only add a transformation or costume to another character | Skipped, as in the original port. Transformations between the forms of an added character do work |
 | PC Settings menu | Press F1, or Back and Start on a controller, at any moment: texture filtering, internal resolution, VSync without tearing, the buttons of Budokai Tenkaichi 3 in fights, instant triggers, Super Rise by pressing Ascend and Descend together, a sharper picture without the outline around fighters, softer bloom, and PlayStation button pictures (after a restart). |
 | Song list | On Map Select, Y (or Triangle) opens a list of all unlocked songs. Stay on one to hear it. |
-| Rising Rocks and Raging Rain | Off until you switch them on in PC Settings or on the launcher's EXTRAS page. Stones and dust rise round a fighter who charges ki, and it rains during Raging Soul. The rain has no sound yet, and the stones have the same brown on every stage. Not in a release yet |
-| Planet Destruction | Off until you switch it on in the same places. An ultimate attack on an opponent with less than 45% health is seen from space for five seconds. It uses the planet and the stars that your disc has for the screen before a fight, not the Earth of the original port. The damage stays the same. There is no sound of its own yet, and every beam is white and blue. Off online. Not in a release yet |
-| 120 pictures a second | Off until you choose it as the frame rate in PC Settings or on the launcher's EXTRAS page. Between two pictures of the game it shows one more with the camera, the fighters and the objects half way; the game itself keeps its speed. Health bars, text and most effects stay at 60. It needs a screen with 120 Hz and a graphics card that can draw the game twice as often: when it cannot, the extra picture is left out for a while. Not in a release yet |
-| Photo Mode | In Training, press Back (Select, or Backspace) to stop the fight and move the camera freely or around a fighter. You can zoom, roll, go on by a single frame, hide effects, blur what is out of focus, and change the light (the sun angle only turns the light on the stage). B leaves it. In other fights Back hides and shows the health bars. Choosing faces is not here yet. Not in a release yet |
+| Rising Rocks and Raging Rain | Off until you switch them on in PC Settings or on the launcher's EXTRAS page. Stones and dust rise round a fighter who charges ki, and it rains during Raging Soul. The rain has no sound yet, and the stones have the same brown on every stage. |
+| Planet Destruction | Off until you switch it on in the same places. An ultimate attack on an opponent with less than 45% health is seen from space for five seconds. It uses the planet and the stars that your disc has for the screen before a fight, not the Earth of the original port. The damage stays the same. There is no sound of its own yet, and every beam is white and blue. Off online. |
+| 120 pictures a second | Off until you choose it as the frame rate in PC Settings or on the launcher's EXTRAS page. Between two pictures of the game it shows one more with the camera, the fighters and the objects half way; the game itself keeps its speed. Health bars, text and most effects stay at 60. It needs a screen with 120 Hz and a graphics card that can draw the game twice as often: when it cannot, the extra picture is left out for a while. |
+| Photo Mode | In Training, press Back (Select, or Backspace) to stop the fight and move the camera freely or around a fighter. You can zoom, roll, go on by a single frame, hide effects, blur what is out of focus, and change the light (the sun angle only turns the light on the stage). B leaves it. In other fights Back hides and shows the health bars. Choosing faces is not here yet. |
 | Everything unlocked | The launcher asks before the first start, and has the button Unlock All. It adds all characters, attacks, stages and extras to your own save and keeps a copy of the old one. Galaxy Mode stays yours to play. |
 | Launcher | Builds the game from your disc, starts it, sets the picture and keys, and says when there is a new version. To give a controller's buttons other tasks, use Options, Controller in the game's main menu |
 | Mod manager | Runs natively on Linux and Windows |
-| Additions of the original port | Most are not here yet, such as its extra characters, menus and effects. `native-map/` lists them |
+| Not here, but in the original port | Leaving out pictures on weak graphics cards, choosing faces in Photo Mode, protected `.rb2mod` files, the hidden Tag Team mode, and the other looks of the character select screen |
 
 The Windows version was tried in GE-Proton only, not on Windows itself.
 
