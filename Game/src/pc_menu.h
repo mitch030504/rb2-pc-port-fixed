@@ -3,6 +3,7 @@
 #include <rex/app/app.h>
 
 #include <string>
+#include <utility>
 #include <vector>
 
 rex::Result<void> RegisterPcSettings(rex::SettingsRegistry& settings);
@@ -27,6 +28,13 @@ struct SongList {
     int row = 0;
 };
 void ShowSongs(SongList list);
+// Draws the menu of Photo Mode. To be told every frame.
+struct PhotoMenu {
+    std::vector<std::pair<std::string, std::string>> rows;  // name and value
+    int row = 0;
+    bool round = false;  // the camera goes round a player
+};
+void ShowPhotoMenu(PhotoMenu menu);
 // Whether everything has to be unlocked in the save file, and the note that a save with that is being written.
 bool UnlockAll();
 void UnlockedAll();

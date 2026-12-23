@@ -15,6 +15,7 @@
 #include <mutex>
 
 #include "pad.h"
+#include "photo_mode.h"
 
 namespace {
 
@@ -56,8 +57,8 @@ void save() {
 }
 
 const char* button_name(char xbox) {
-    if (!PlayStationIcons()) return xbox == 'A' ? "A" : xbox == 'B' ? "B" : "Y";
-    return xbox == 'A' ? "Cross" : xbox == 'B' ? "Circle" : "Triangle";
+    if (!PlayStationIcons()) return xbox == 'A' ? "A" : xbox == 'B' ? "B" : xbox == 'X' ? "X" : "Y";
+    return xbox == 'A' ? "Cross" : xbox == 'B' ? "Circle" : xbox == 'X' ? "Square" : "Triangle";
 }
 
 class PcMenu final : public rex::ui::DialogBase {
@@ -218,6 +219,46 @@ public:
     }
 };
 
+std::mutex photo_lock;
+PhotoMenu photo_menu;
+int64_t photo_time;
+std::atomic<bool> photo_shown;
+
+class PhotoWindow final : public rex::ui::DialogBase {
+public:
+    void OnClose() override { photo_shown = false; }
+
+    bool Draw(ImGuiIO& io) override {
+        PhotoMenu menu;
+        {
+            const std::lock_guard lock(photo_lock);
+            if (now() - photo_time > 200) return false;
+            menu = photo_menu;
+        }
+        const float unit = io.DisplaySize.y / 720;
+        ImDrawList& draw = *ImGui::GetBackgroundDrawList();
+        const auto text = [&](float x, float y, float size, ImU32 color, const std::string& what) {
+            draw.AddText(ImGui::GetFont(), size * unit, {(x + 1) * unit, (y + 1) * unit}, IM_COL32_BLACK, what.c_str());
+            draw.AddText(ImGui::GetFont(), size * unit, {x * unit, y * unit}, color, what.c_str());
+        };
+        constexpr ImU32 kGold = IM_COL32(255, 196, 40, 255), kWhite = IM_COL32(255, 255, 255, 255);
+        const float bottom = 80 + 28 * float(menu.rows.size());
+        draw.AddRectFilled({40 * unit, 32 * unit}, {400 * unit, bottom * unit}, IM_COL32(0, 0, 0, 150));
+        text(56, 42, 24, kGold, "Photo Mode");
+        for (size_t i = 0; i < menu.rows.size(); ++i) {
+            const ImU32 color = int(i) == menu.row ? kGold : kWhite;
+            text(56, 76 + 28 * float(i), 19, color, menu.rows[i].first), text(226, 76 + 28 * float(i), 19, color, menu.rows[i].second);
+        }
+        draw.AddRectFilled({40 * unit, 636 * unit}, {1140 * unit, 696 * unit}, IM_COL32(0, 0, 0, 150));
+        const auto name = [](char button) { return std::string(button_name(button)); };
+        const std::string shoulders = PlayStationIcons() ? "L1 / R1" : "LB / RB", triggers = PlayStationIcons() ? "L2 / R2" : "LT / RT";
+        text(56, 642, 18, kWhite, "D-pad  Change     " + name('A') + "  Default     " + name('X') + "  Next frame     " + name('Y') + "  Hide menu     " + name('B') + "  Exit");
+        text(56, 668, 18, kWhite, std::string(menu.round ? "Left stick  Turn, distance     Right stick  Turn, tilt     " : "Left stick  Move     Right stick  Look     ") + triggers + "  Down, up     " + shoulders + "  Zoom");
+        return true;
+    }
+};
+
+std::unique_ptr<rex::ui::IDialog> make_photo(rex::ui::IUISystem&) { return std::make_unique<PhotoWindow>(); }
 std::unique_ptr<rex::ui::IDialog> make_menu(rex::ui::IUISystem&) { return std::make_unique<PcMenu>(); }
 std::unique_ptr<rex::ui::IDialog> make_songs(rex::ui::IUISystem&) { return std::make_unique<SongWindow>(); }
 
@@ -228,22 +269,24 @@ rex::Result<void> RegisterPcSettings(rex::SettingsRegistry& settings) { return s
 rex::Result<void> AddPcMenu(rex::app::App& app) {
     program = &app;
     set_tearing(!app.GetGraphics().GetSettings().vsync.Get());
-    static constexpr rex::ui::OverlayConfig kOverlays[] = {{"pc_settings", {rex::VirtualKey::kF1}, make_menu}, {"songs", {}, make_songs}};
+    static constexpr rex::ui::OverlayConfig kOverlays[] = {{"pc_settings", {rex::VirtualKey::kF1}, make_menu}, {"songs", {}, make_songs}, {"photo", {}, make_photo}};
     return app.GetUI().AddOverlays(kOverlays);
 }
 
 void EditPad(uint32_t user, uint8_t* state, bool fight) {
     if (user >= pads.size()) return;
-    if (!state) return pads[user].store(0, std::memory_order_relaxed);
+    if (!state) return pads[user].store(0, std::memory_order_relaxed), void(PhotoPad(user, nullptr, false));
     const uint32_t held = pad::held(state), before = pads[user].exchange(held, std::memory_order_relaxed);
     const bool open = !menu_open() && (held & pad::kMenu) == pad::kMenu && (before & pad::kMenu) != pad::kMenu;
     if (open) program->GetUI().PostTask([] { program->GetUI().ShowOverlay("pc_settings", true); });
     if (open || menu_open()) {
         kept_back[user] = held;
+        PhotoPad(user, nullptr, false);
         return pad::clear(state);
     }
     kept_back[user] &= held;
-    if (kept_back[user]) return pad::clear(state);
+    if (kept_back[user]) return PhotoPad(user, nullptr, false), pad::clear(state);
+    if (PhotoPad(user, state, fight)) return;
     if (pc.instant_triggers.Get()) pad::instant_triggers(state);
     if (fight && pc.control_style.Get() == "bt3") pad::tenkaichi3(state);
 }
@@ -254,6 +297,14 @@ void ShowSongs(SongList list) {
         songs = std::move(list), songs_time = now();
     }
     if (!songs_shown.exchange(true)) program->GetUI().PostTask([] { program->GetUI().ShowOverlay("songs", true); });
+}
+
+void ShowPhotoMenu(PhotoMenu menu) {
+    {
+        const std::lock_guard lock(photo_lock);
+        photo_menu = std::move(menu), photo_time = now();
+    }
+    if (!photo_shown.exchange(true)) program->GetUI().PostTask([] { program->GetUI().ShowOverlay("photo", true); });
 }
 
 bool PlayStationIcons() { return pc.button_icons.Get() == "playstation"; }

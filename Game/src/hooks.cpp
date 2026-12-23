@@ -9,6 +9,7 @@
 #include "hook.h"
 #include "mods.h"
 #include "pc_menu.h"
+#include "photo_mode.h"
 #include "unlock.h"
 #include "world_effects.h"
 
@@ -302,10 +303,12 @@ void ReadPad(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook read_pad{0x8248EBD0, ReadPad};
 
-// Moves the fighters. Does not run in the pause menu.
+// Moves the fighters. The game calls it during a pause too, where it does nothing.
 extern Hook move_fighters;
 void MoveFighters(PPCContext& __restrict ctx, uint8_t* base) {
-    last_fight_frame = frame;
+    const Memory memory{base};
+    constexpr uint32_t kPaused = 1;
+    if (!(memory.get(memory.get(0x8264C320) + 44) & kPaused)) last_fight_frame = frame;
     move_fighters.game(ctx, base);
 }
 Hook move_fighters{0x82251AD8, MoveFighters};
@@ -521,7 +524,7 @@ Hook* const all[] = {&textures_ready, &save_checksum, &read_pad, &map_select, &s
 
 bool InstallHooks(const GameCode& code) {
     std::vector<Hook*> hooks(std::begin(all), std::end(all));
-    hooks.insert(hooks.end(), WorldEffectHooks().begin(), WorldEffectHooks().end());
+    for (const auto more : {WorldEffectHooks(), PhotoModeHooks()}) hooks.insert(hooks.end(), more.begin(), more.end());
     for (Hook* hook : hooks) {
         const GameHook* place = code.hooks;
         while (place->address && place->address != hook->address) place++;

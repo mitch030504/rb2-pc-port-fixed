@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "pc_menu.h"
+#include "photo_mode.h"
 #include "planet_destruction.h"
 #include "world_draw.h"
 
@@ -513,8 +514,8 @@ void DrawEffects(PPCContext& __restrict ctx, uint8_t* base) {
     draw_effects.game(ctx, base);
     if (!battle(Memory{base})) return;
     const Camera camera(ctx, base);
-    if (view == 0) first_view.eye = camera.eye, first_view.forward = camera.forward;
-    if (DrawPlanetDestruction(ctx, base, list, camera)) return;
+    if (view == 0) first_view.eye = camera.eye, first_view.forward = camera.forward, PhotoSees(camera);
+    if (DrawPlanetDestruction(ctx, base, list, camera) || PhotoHidesEffects()) return;
     for (auto& of_player : rocks) of_player.draw(ctx, base, list, camera, first_view.dark);
     rain.draw(ctx, base, list, camera);
 }
