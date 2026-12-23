@@ -6,6 +6,7 @@
 #include <rex/settings_registry.h>
 #include <rex/ui/ui_system.h>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -101,7 +102,7 @@ private:
 
     template <typename Setting, typename Value>
     static void apply(Setting& setting, const Value& value) {
-        if (setting.Get() == value || !setting.Set(rex::SettingLayer::kRuntime, value)) return;
+        if (setting.GetPending() == value || !setting.Set(rex::SettingLayer::kRuntime, value)) return;
         if (auto saved = rex::app::SaveSettings(); !saved) program->GetUI().ShowMessage(rex::MessageType::kWarning, "PC Settings", "The settings could not be saved: " + saved.error().message);
     }
 
@@ -111,6 +112,10 @@ private:
         ImGui::SeparatorText("PC Settings: display");
         const int filter = picture.anisotropic_override.Get();  // -1 the game's own, 1 to 5 for 1x to 16x
         apply(picture.anisotropic_override, std::array{-1, 2, 3, 4, 5}[size_t(choice("Texture filtering", std::array{"Game default", "2x", "4x", "8x", "16x"}, filter < 2 ? 0 : filter - 1))]);
+        // Of the 1280 x 720 the game draws, in both directions. The launcher has it too.
+        const int scale = choice("Resolution (restart)", std::array{"720p", "1440p", "2160p", "2880p"}, std::clamp(picture.resolution_scale_x.GetPending(), 1, 4) - 1) + 1;
+        apply(picture.resolution_scale_x, scale);
+        apply(picture.resolution_scale_y, scale);
         const bool sync = on_off("VSync", picture.vsync.Get());
         if (sync != picture.vsync.Get()) set_tearing(!sync);
         apply(picture.vsync, sync);
@@ -123,7 +128,7 @@ private:
 
         ImGui::Spacing();
         ImGui::PushTextWrapPos(0);
-        ImGui::TextDisabled("Changes count at once and are saved. The game goes on behind this menu. For a layout of your own, use Options, Controller in the game's main menu.");
+        ImGui::TextDisabled("Changes are saved and count at once, or after a restart where it says so. The game goes on behind this menu. For a layout of your own, use Options, Controller in the game's main menu.");
         ImGui::PopTextWrapPos();
         ImGui::TextUnformatted("A  Change     B  Close");
     }
