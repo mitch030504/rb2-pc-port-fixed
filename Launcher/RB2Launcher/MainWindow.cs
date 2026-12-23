@@ -184,6 +184,8 @@ public sealed class MainWindow : Window
 
 	private Grid extrasBody = new Grid();
 
+	private ScrollViewer extrasPage = new ScrollViewer { MaxHeight = 400, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
+
 	private readonly List<Control[]> extrasRows = new List<Control[]>();
 
 	private Button extrasTabButton;
@@ -910,7 +912,8 @@ public sealed class MainWindow : Window
 		panel.Children.Add(grid);
 		panel.Children.Add(item);
 		BuildExtrasBody();
-		panel.Children.Add(extrasBody);
+		extrasPage.Content = extrasBody;
+		panel.Children.Add(extrasPage);
 		StackPanel stackPanel2 = new StackPanel();
 		stackPanel2.Children.Add(grid2);
 		stackPanel2.Children.Add(panel);
@@ -2531,7 +2534,7 @@ public sealed class MainWindow : Window
 		cardTab = tab;
 		graphicsBody.IsVisible = tab == 0;
 		inputBody.IsVisible = tab == 1;
-		extrasBody.IsVisible = tab == 2;
+		extrasPage.IsVisible = tab == 2;
 		graphicsActions.IsVisible = tab == 0;
 		inputActions.IsVisible = tab == 1;
 		cardSubtitle.IsVisible = tab != 1;
@@ -2587,7 +2590,7 @@ public sealed class MainWindow : Window
 				}
 			};
 			extrasBody.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-			AddSettingRow(extrasBody, extrasRows.Count, extra.Setting is "rb2.soft_bloom" or "rb2.sharper_image" or "gpu.anisotropic_override" ? Icons.Grid : Icons.Gamepad, extra.Title, extra.Hint, combo, separator: extra != NativeSettings.Extras[^1]);
+			AddSettingRow(extrasBody, extrasRows.Count, extra.Setting is "rb2.soft_bloom" or "rb2.sharper_image" or "gpu.anisotropic_override" or "rb2.rising_rocks" or "rb2.raging_rain" ? Icons.Grid : Icons.Gamepad, extra.Title, extra.Hint, combo, separator: extra != NativeSettings.Extras[^1]);
 			extrasRows.Add([combo]);
 		}
 	}

@@ -27,6 +27,7 @@ On Windows you need Microsoft's [Visual C++ runtime](https://aka.ms/vs/17/releas
 | Mods that only add a transformation or costume to another character | Skipped, as in the original port. Transformations between the forms of an added character do work |
 | PC Settings menu | Press F1, or Back and Start on a controller, at any moment: texture filtering, internal resolution, VSync without tearing, the buttons of Budokai Tenkaichi 3 in fights, instant triggers, Super Rise by pressing Ascend and Descend together, a sharper picture without the outline around fighters, softer bloom, and PlayStation button pictures (after a restart). |
 | Song list | On Map Select, Y (or Triangle) opens a list of all unlocked songs. Stay on one to hear it. |
+| Rising Rocks and Raging Rain | Off until you switch them on in PC Settings or on the launcher's EXTRAS page. Stones and dust rise round a fighter who charges ki, and it rains during Raging Soul. The rain has no sound yet, and the stones have the same brown on every stage. Not in a release yet |
 | Everything unlocked | The launcher asks before the first start, and has the button Unlock All. It adds all characters, attacks, stages and extras to your own save and keeps a copy of the old one. Galaxy Mode stays yours to play. |
 | Launcher | Builds the game from your disc, starts it, sets the picture and keys, and says when there is a new version. To give a controller's buttons other tasks, use Options, Controller in the game's main menu |
 | Mod manager | Runs natively on Linux and Windows |

@@ -32,6 +32,8 @@ public static class NativeSettings
 		new("gpu.anisotropic_override", "Texture filtering", "Keeps floors and walls sharp when seen at an angle.", [(-1, "Game default"), (2, "2×"), (3, "4×"), (4, "8×"), (5, "16×")]),
 		new("rb2.sharper_image", "Sharper image", "Removes the slight blur, and the outline around fighters.", [(false, "Off"), (true, "On")]),
 		new("rb2.soft_bloom", "Bloom", "How strongly bright light glows.", [(false, "Original"), (true, "Soft")]),
+		new("rb2.rising_rocks", "Rising Rocks", "Stones and dust rise round a fighter who charges ki.", [(false, "Off"), (true, "On")]),
+		new("rb2.raging_rain", "Raging Rain", "It rains while a fighter is in Raging Soul.", [(false, "Off"), (true, "On")]),
 		new("rb2.control_style", "Buttons in a fight", "Menus keep the game's own buttons.", [("rb2", "Raging Blast 2"), ("bt3", "Budokai Tenkaichi 3")]),
 		new("rb2.instant_triggers", "Instant triggers", "A trigger counts as fully pressed as soon as it moves. Not for worn triggers.", [(false, "Off"), (true, "On")]),
 		new("rb2.super_rise_assist", "Super Rise Assist", "Ascend and Descend together start a Super Rise. Always off online.", [(false, "Off"), (true, "On")])

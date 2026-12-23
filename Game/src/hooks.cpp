@@ -6,43 +6,20 @@
 #include <cstring>
 #include <vector>
 
+#include "hook.h"
 #include "mods.h"
 #include "pc_menu.h"
 #include "unlock.h"
+#include "world_effects.h"
 
 // Added characters: the menus and the save file know only the base game's 100, so there an added one stands behind the
 // character it starts from. In the strip of forms, up and down switch to it. Only the fight gets its own number.
 namespace {
 
-struct Hook {
-    uint32_t address;
-    PPCFunc* run;             // null: only to call the game's function
-    PPCFunc* game = nullptr;  // the game's own function
-};
-
-// The game's memory, which is big-endian.
-struct Memory {
-    uint8_t* base;
-    uint32_t get(uint32_t at) const { return __builtin_bswap32(*reinterpret_cast<uint32_t*>(base + at)); }
-    void set(uint32_t at, uint32_t value) const { *reinterpret_cast<uint32_t*>(base + at) = __builtin_bswap32(value); }
-    void set16(uint32_t at, uint16_t value) const { *reinterpret_cast<uint16_t*>(base + at) = __builtin_bswap16(value); }
-    uint16_t get16(uint32_t at) const { return __builtin_bswap16(*reinterpret_cast<uint16_t*>(base + at)); }
-};
-
 const rb2::modloader::AddedForm* added_form(uint32_t id) {
     const auto* added = GetAddedCharacters();
     const uint32_t place = id - rb2::modloader::AddedCharacters::kFirst;
     return added && place < added->forms().size() ? &added->forms()[place] : nullptr;
-}
-
-// Calls a function of the game from a hook, whose own registers stay as they are.
-uint32_t call(const Hook& hook, const PPCContext& ctx, uint8_t* base, std::initializer_list<uint32_t> arguments) {
-    PPCContext own = ctx;
-    PPCRegister* const registers[] = {&own.r3, &own.r4, &own.r5, &own.r6};
-    size_t i = 0;
-    for (const uint32_t argument : arguments) registers[i++]->u64 = argument;
-    hook.game(own, base);
-    return own.r3.u32;
 }
 
 constexpr uint32_t kCharacterArchive = 1;
@@ -517,7 +494,9 @@ Hook* const all[] = {&textures_ready, &save_checksum, &read_pad, &map_select, &s
 }  // namespace
 
 bool InstallHooks(const GameCode& code) {
-    for (Hook* hook : all) {
+    std::vector<Hook*> hooks(std::begin(all), std::end(all));
+    hooks.insert(hooks.end(), WorldEffectHooks().begin(), WorldEffectHooks().end());
+    for (Hook* hook : hooks) {
         const GameHook* place = code.hooks;
         while (place->address && place->address != hook->address) place++;
         if (!place->address) return false;

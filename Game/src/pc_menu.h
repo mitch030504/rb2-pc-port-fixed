@@ -14,6 +14,10 @@ bool SuperRiseAssist();
 // Whether bright light glows less, and whether copies of the picture are made without blur.
 bool SoftBloom();
 bool SharperImage();
+// Whether it rains while a fighter is in Raging Soul.
+bool RagingRain();
+// Whether stones rise round a fighter who charges ki.
+bool RisingRocks();
 // Draws the list of songs over Map Select, or without titles the hint that there is one. To be told every frame.
 struct SongList {
     static constexpr int kPage = 11, kHintX = 560, kHintY = 143;

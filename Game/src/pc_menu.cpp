@@ -27,6 +27,8 @@ public:
     REX_SETTING(std::string, button_icons, "xbox", "Pictures of controller buttons, from the next start", rex::Allowed("xbox", "playstation"));
     REX_SETTING(bool, sharper_image, false, "Without the slight blur of the picture and the outline around fighters");
     REX_SETTING(bool, soft_bloom, false, "Bright light glows less");
+    REX_SETTING(bool, rising_rocks, false, "Stones and dust rise round a fighter who charges ki");
+    REX_SETTING(bool, raging_rain, false, "Rain falls while a fighter is in Raging Soul");
     REX_SETTING(bool, unlock_all, false, "Unlocks everything in the save file, the next time the game saves. Turns itself off then");
 };
 
@@ -131,7 +133,7 @@ private:
         drawing_ = 0;
         auto& picture = program->GetGraphics().GetSettings();
         if (pressed(pad::kY)) {
-            for (rex::SettingBase* setting : std::initializer_list<rex::SettingBase*>{&picture.anisotropic_override, &picture.resolution_scale_x, &picture.resolution_scale_y, &picture.vsync, &pc.sharper_image, &pc.soft_bloom,
+            for (rex::SettingBase* setting : std::initializer_list<rex::SettingBase*>{&picture.anisotropic_override, &picture.resolution_scale_x, &picture.resolution_scale_y, &picture.vsync, &pc.sharper_image, &pc.soft_bloom, &pc.rising_rocks, &pc.raging_rain,
                                                                                      &pc.control_style, &pc.instant_triggers, &pc.super_rise_assist, &pc.button_icons}) (void)setting->Reset();
             set_tearing(!picture.vsync.Get());
             save();
@@ -149,6 +151,9 @@ private:
         if (sync != picture.vsync.Get()) set_tearing(!sync);
         apply(picture.vsync, sync);
 
+        ImGui::SeparatorText("Effects");
+        apply(pc.rising_rocks, on_off("Rising Rocks", "Stones and dust rise round a fighter who charges ki.", pc.rising_rocks.Get()));
+        apply(pc.raging_rain, on_off("Raging Rain", "It rains while a fighter is in Raging Soul.", pc.raging_rain.Get()));
         ImGui::SeparatorText("Controls");
         apply(pc.control_style, std::string(choice("Buttons in a fight", "Menus keep the game's buttons. For a layout of your own, use Options, Controller in the game's main menu.", std::array{"Raging Blast 2", "Budokai Tenkaichi 3"}, pc.control_style.Get() == "bt3") ? "bt3" : "rb2"));
         apply(pc.instant_triggers, on_off("Instant triggers", "A trigger counts as fully pressed as soon as it moves. Leave it off if your triggers do not return all the way.", pc.instant_triggers.Get()));
@@ -253,6 +258,8 @@ bool PlayStationIcons() { return pc.button_icons.Get() == "playstation"; }
 bool SuperRiseAssist() { return pc.super_rise_assist.Get(); }
 bool SoftBloom() { return pc.soft_bloom.Get(); }
 bool SharperImage() { return pc.sharper_image.Get(); }
+bool RisingRocks() { return pc.rising_rocks.Get(); }
+bool RagingRain() { return pc.raging_rain.Get(); }
 bool UnlockAll() { return pc.unlock_all.Get(); }
 void UnlockedAll() {
     program->GetUI().PostTask([] {

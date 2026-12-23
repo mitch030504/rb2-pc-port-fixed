@@ -93,6 +93,28 @@
       "defaults": { "rb2/soft_bloom": "false" }
     },
     {
+      "id": "rising_rocks",
+      "label": "Rising Rocks",
+      "group": "Graphics",
+      "help": "Stones and dust rise round a fighter who charges ki.",
+      "choices": [
+        { "label": "Off", "set": { "rb2/rising_rocks": "false" } },
+        { "label": "On", "set": { "rb2/rising_rocks": "true" } }
+      ],
+      "defaults": { "rb2/rising_rocks": "false" }
+    },
+    {
+      "id": "raging_rain",
+      "label": "Raging Rain",
+      "group": "Graphics",
+      "help": "It rains while a fighter is in Raging Soul.",
+      "choices": [
+        { "label": "Off", "set": { "rb2/raging_rain": "false" } },
+        { "label": "On", "set": { "rb2/raging_rain": "true" } }
+      ],
+      "defaults": { "rb2/raging_rain": "false" }
+    },
+    {
       "id": "instant_triggers",
       "label": "Instant Triggers",
       "group": "Controls",
