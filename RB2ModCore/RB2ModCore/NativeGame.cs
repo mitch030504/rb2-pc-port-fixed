@@ -45,6 +45,31 @@ public static class NativeGame
 		File.Move(file + ".tmp", file, overwrite: true);
 	}
 
+	/// <summary>The game's save files, one for each player profile.</summary>
+	public static string[] Saves(string root)
+	{
+		string user = Path.Combine(root, "user");
+		if (!Directory.Exists(user)) return [];
+		string backups = Path.Combine(user, "backups") + Path.DirectorySeparatorChar;
+		return Array.FindAll(Directory.GetFiles(user, "DB_SAVE", SearchOption.AllDirectories), file => !file.StartsWith(backups));
+	}
+
+	/// <summary>Lets the game unlock everything in the save file, the next time it runs. Gives the folder with a copy of the save files, or null if there were none.</summary>
+	public static string? UnlockAll(string root, bool on)
+	{
+		string? backup = null;
+		if (on)
+			foreach (string save in Saves(root))
+			{
+				backup ??= Path.Combine(root, "user", "backups", FormattableString.Invariant($"{DateTime.Now:yyyy-MM-dd_HHmmss}"));
+				string copy = Path.Combine(backup, Path.GetRelativePath(Path.Combine(root, "user"), save));
+				Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+				File.Copy(save, copy);
+			}
+		Save(root, [new("rb2.unlock_all", on)]);
+		return backup;
+	}
+
 	private static string ConfigFile(string root) => Path.Combine(root, "rb2.toml");
 
 	private static string Quote(string text) => "\"" + text.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";

@@ -7,6 +7,7 @@
 
 #include "mods.h"
 #include "pc_menu.h"
+#include "unlock.h"
 
 // Added characters: the menus and the save file know only the base game's 100, so there an added one stands behind the
 // character it starts from. In the strip of forms, up and down switch to it. Only the fight gets its own number.
@@ -305,7 +306,20 @@ void MoveFighters(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook move_fighters{0x82251AD8, MoveFighters};
 
-Hook* const all[] = {&read_pad, &move_fighters, &find_file, &place_of_file, &make_room, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &strip_update, &strip_move, &strip_confirm, &enter_fight, &next_form, &form_record, &loaded_record, &same_record, &find_display, &is_forbidden, &form_menu, &attack_names, &remember_fighters};
+// The save file's checksum: (pointer to the save file's pointer, 1 to write it before saving or 0 to check it after loading).
+extern Hook save_checksum;
+void SaveChecksum(PPCContext& __restrict ctx, uint8_t* base) {
+    const bool saving = ctx.r4.u32, unlock = UnlockAll();
+    uint8_t* const save = base + Memory{base}.get(ctx.r3.u32);
+    if (saving && unlock) unlock_everything(save);
+    save_checksum.game(ctx, base);
+    if (!unlock) return;
+    if (saving) UnlockedAll();
+    else if (ctx.r3.u32) unlock_everything(save);
+}
+Hook save_checksum{0x82111EA8, SaveChecksum};
+
+Hook* const all[] = {&save_checksum, &read_pad, &move_fighters, &find_file, &place_of_file, &make_room, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &strip_update, &strip_move, &strip_confirm, &enter_fight, &next_form, &form_record, &loaded_record, &same_record, &find_display, &is_forbidden, &form_menu, &attack_names, &remember_fighters};
 
 }  // namespace
 

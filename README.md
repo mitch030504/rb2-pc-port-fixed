@@ -25,6 +25,7 @@ On Windows you need Microsoft's [Visual C++ runtime](https://aka.ms/vs/17/releas
 | Mods that add characters | Work in 1P battles, not in a release yet. On the select screen open the list of forms of the character the mod is based on and press up or down to switch to the added one. Characters without such a list cannot show them yet |
 | Mods that only add a transformation or costume to another character | Skipped, as in the original port. Transformations between the forms of an added character do work |
 | PC Settings menu | Press F1, or Back and Start on a controller, at any moment: texture filtering, VSync without tearing, the buttons of Budokai Tenkaichi 3 in fights, and instant triggers. Not in a release yet |
+| Everything unlocked | The launcher asks before the first start, and has the button Unlock All. It adds all characters, attacks, stages and extras to your own save and keeps a copy of the old one. Galaxy Mode stays yours to play. Not in a release yet |
 | Launcher | Builds the game from your disc, starts it, sets the picture and keys, and says when there is a new version. To give a controller's buttons other tasks, use Options, Controller in the game's main menu |
 | Mod manager | Runs natively on Linux and Windows |
 | Additions of the original port | Most are not here yet, such as its extra characters, menus and effects. `native-map/` lists them |

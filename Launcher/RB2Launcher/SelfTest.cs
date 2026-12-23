@@ -55,6 +55,12 @@ public static class SelfTest
 			Check(toml.Contains("[gpu]\n") && toml.Contains("\nvsync = false\n") && !toml.Contains("vsync = true") && toml.Contains("other = 1") && toml.Contains("console = \"F9\""), "the new program's settings: changed and others kept");
 			Check(toml.Split("[hid]").Length == 2 && toml.Contains("keybind_start = \"Return\"") && toml.Contains("window_width = 1600"), "the new program's settings: keys and window");
 			Check(RB2ModCore.NativeGame.Source(text) == iso, "the new program's settings: the game's place");
+			string save = Path.Combine(text, "user", "1", "2", "DB_SAVE");
+			Directory.CreateDirectory(Path.GetDirectoryName(save)!);
+			File.WriteAllText(save, "mine");
+			string backup = RB2ModCore.NativeGame.UnlockAll(text, true)!;
+			Check(File.ReadAllText(Path.Combine(backup, "1", "2", "DB_SAVE")) == "mine" && File.ReadAllText(save) == "mine" && File.ReadAllText(Path.Combine(text, "rb2.toml")).Contains("unlock_all = true"), "unlock all: the save is copied and the game told");
+			Check(RB2ModCore.NativeGame.Saves(text).Length == 1, "unlock all: a copy does not count as a save");
 			string fullName = Directory.CreateDirectory(Path.Combine(text, "downloads")).FullName;
 			byte[] array = new byte[4] { 1, 2, 3, 4 };
 			string zipSha = Convert.ToHexString(SHA256.HashData(array));

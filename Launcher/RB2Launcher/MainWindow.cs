@@ -590,7 +590,7 @@ public sealed class MainWindow : Window
 		{
 			UnlockEverythingClicked();
 		});
-		ToolTip.SetTip(unlockButton, "Switch to a completed save with everything unlocked (yours is kept as a backup)");
+		ToolTip.SetTip(unlockButton, LauncherEnvironment.IsNative ? "Unlock all characters, attacks, stages and the rest in your save (a backup is kept)" : "Switch to a completed save with everything unlocked (yours is kept as a backup)");
 		unlockButton.Height = 44.0;
 		unlockButton.MinWidth = 0.0;
 		unlockButton.FontSize = 13.0;
@@ -603,7 +603,6 @@ public sealed class MainWindow : Window
 		});
 		checkUpdatesButton.Height = 44.0;
 		checkUpdatesButton.IsVisible = !UpdateService.UpdatedByRecompLauncher;
-		unlockButton.IsVisible = !LauncherEnvironment.IsNative;  // the new program keeps its saves in another place
 		// Questions about this version are not for the original port's community. The About page names and links its author.
 		discordButton.IsVisible = youtubeButton.IsVisible = patreonButton.IsVisible = !LauncherEnvironment.IsNative;
 		stackPanel2.Children.Add(discordButton);
@@ -3533,7 +3532,7 @@ public sealed class MainWindow : Window
 
 	private async Task<bool> ChooseStartingSave()
 	{
-		if (File.Exists(System.IO.Path.Combine(AssetsFolder, "DB_SAVE")) || !HasCompletedSave)
+		if (LauncherEnvironment.IsNative ? NativeGame.Saves(LauncherEnvironment.InstallRoot).Length > 0 : File.Exists(System.IO.Path.Combine(AssetsFolder, "DB_SAVE")) || !HasCompletedSave)
 		{
 			return true;
 		}
@@ -3552,6 +3551,11 @@ public sealed class MainWindow : Window
 		}
 		try
 		{
+			if (LauncherEnvironment.IsNative)
+			{
+				NativeGame.UnlockAll(LauncherEnvironment.InstallRoot, choice == "completed");
+				return true;
+			}
 			string text2 = System.IO.Path.Combine(LauncherEnvironment.InstallRoot, "Config");
 			Directory.CreateDirectory(text2);
 			File.WriteAllText(System.IO.Path.Combine(text2, "Save.ini"), "[save]\nnew_save = " + choice + "\n");
@@ -3580,6 +3584,10 @@ public sealed class MainWindow : Window
 
 	public static string? UnlockEverything(string root)
 	{
+		if (NativeGame.Program(root) != null)
+		{
+			return NativeGame.UnlockAll(root, true);
+		}
 		string assets = System.IO.Path.Combine(root, "assets");
 		string? sourceFileName = new string[2] { "DB_SAVE.completed", "DB_SAVE.default" }.Select((string n) => System.IO.Path.Combine(assets, n)).FirstOrDefault(File.Exists) ?? throw new FileNotFoundException("The completed save (assets\\DB_SAVE.completed) is not in the game folder. Update the game, then try again.");
 		string text = System.IO.Path.Combine(assets, "DB_SAVE");
@@ -3598,7 +3606,7 @@ public sealed class MainWindow : Window
 
 	private static bool GameRunning()
 	{
-		string text = System.IO.Path.Combine(LauncherEnvironment.InstallRoot, "Raging Blast 2.exe");
+		string text = NativeGame.Program(LauncherEnvironment.InstallRoot) ?? System.IO.Path.Combine(LauncherEnvironment.InstallRoot, "Raging Blast 2.exe");
 		Process[] processesByName = Process.GetProcessesByName(System.IO.Path.GetFileNameWithoutExtension(text));
 		foreach (Process process in processesByName)
 		{
@@ -3643,7 +3651,7 @@ public sealed class MainWindow : Window
 		try
 		{
 			string text = UnlockEverything(LauncherEnvironment.InstallRoot);
-			SetStatus((text == null) ? "Everything unlocked" : ("Everything unlocked. Your old save is assets\\" + text), SuccessBrush);
+			SetStatus(LauncherEnvironment.IsNative ? "Everything is unlocked from the next start. It stays once the game has saved." : (text == null) ? "Everything unlocked" : ("Everything unlocked. Your old save is assets\\" + text), SuccessBrush);
 		}
 		catch (Exception ex) when ((ex is IOException || ex is UnauthorizedAccessException) ? true : false)
 		{
@@ -3653,7 +3661,7 @@ public sealed class MainWindow : Window
 
 	private Task ShowUnlockQuestion(Action confirmed)
 	{
-		Button button = ChoiceCard(Icons.Unlock, "Unlock everything", "Switch to a completed save.");
+		Button button = ChoiceCard(Icons.Unlock, "Unlock everything", LauncherEnvironment.IsNative ? "Adds it all to your own save. Your progress stays." : "Switch to a completed save.");
 		button.Click += (object? _, RoutedEventArgs _) =>
 		{
 			confirmed();
@@ -3666,7 +3674,7 @@ public sealed class MainWindow : Window
 		};
 		stackPanel.Children.Add(new TextBlock
 		{
-			Text = "Your current save is kept as assets\\DB_SAVE.backup_<date>, so you can go back to it later.",
+			Text = LauncherEnvironment.IsNative ? "A copy of your save as it is now goes to user/backups, so you can go back to it later." : "Your current save is kept as assets\\DB_SAVE.backup_<date>, so you can go back to it later.",
 			FontSize = 14.0,
 			TextWrapping = TextWrapping.Wrap
 		});
@@ -3677,7 +3685,7 @@ public sealed class MainWindow : Window
 	private Task ShowNewSaveQuestion(Action<string> chosen)
 	{
 		Button button = ChoiceCard(Icons.Play, "New game", "Start from zero and unlock everything as you play.");
-		Button button2 = ChoiceCard(Icons.Save, "Everything unlocked", "Start with a completed save.");
+		Button button2 = ChoiceCard(Icons.Save, "Everything unlocked", LauncherEnvironment.IsNative ? "Start with all characters, attacks and stages." : "Start with a completed save.");
 		button.Click += (object? _, RoutedEventArgs _) =>
 		{
 			chosen("new");
@@ -3703,7 +3711,7 @@ public sealed class MainWindow : Window
 		stackPanel.Children.Add(button2);
 		stackPanel.Children.Add(new TextBlock
 		{
-			Text = "To start over later, close the game and move assets\\DB_SAVE out of the game folder: PLAY asks again.",
+			Text = LauncherEnvironment.IsNative ? "You can also unlock everything later, with Unlock All." : "To start over later, close the game and move assets\\DB_SAVE out of the game folder: PLAY asks again.",
 			FontSize = 12.0,
 			Opacity = 0.58,
 			TextWrapping = TextWrapping.Wrap

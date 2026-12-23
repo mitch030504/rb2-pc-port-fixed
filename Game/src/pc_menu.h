@@ -4,5 +4,8 @@
 
 rex::Result<void> RegisterPcSettings(rex::SettingsRegistry& settings);
 rex::Result<void> AddPcMenu(rex::app::App& app);
+// Whether everything has to be unlocked in the save file, and the note that a save with that is being written.
+bool UnlockAll();
+void UnlockedAll();
 // Changes what the game reads from a controller: an XINPUT_STATE in the game's memory, or null when there is no controller.
 void EditPad(uint32_t user, uint8_t* state, bool fight);

@@ -20,6 +20,7 @@ public:
     PcSettings() : SettingOwner("rb2") {}
     REX_SETTING(std::string, control_style, "rb2", "Buttons in a fight: of this game, or laid out as in Budokai Tenkaichi 3", rex::Allowed("rb2", "bt3"));
     REX_SETTING(bool, instant_triggers, false, "A trigger counts as fully pressed as soon as it moves");
+    REX_SETTING(bool, unlock_all, false, "Unlocks everything in the save file, the next time the game saves. Turns itself off then");
 };
 
 PcSettings pc;
@@ -153,4 +154,11 @@ void EditPad(uint32_t user, uint8_t* state, bool fight) {
     if (kept_back[user]) return pad::clear(state);
     if (pc.instant_triggers.Get()) pad::instant_triggers(state);
     if (fight && pc.control_style.Get() == "bt3") pad::tenkaichi3(state);
+}
+
+bool UnlockAll() { return pc.unlock_all.Get(); }
+void UnlockedAll() {
+    program->GetUI().PostTask([] {
+        if (pc.unlock_all.Set(rex::SettingLayer::kRuntime, false)) (void)rex::app::SaveSettings();
+    });
 }
