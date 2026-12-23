@@ -650,7 +650,7 @@ public sealed class MainWindow : Window
 			Padding = new Thickness(16.0, 12.0, 16.0, 13.0),
 			Child = stackPanel
 		};
-		SetNews("RAGING BLAST 2 PC PORT  ·  " + VersionText, new _003C_003Ez__ReadOnlySingleElementList<string>(LauncherEnvironment.IsNative ? "For Windows and Linux. Based on the port by Keep Tryin." : "Created by Keep Tryin, for the community."));
+		SetNews("PC PORT  ·  " + VersionText, new _003C_003Ez__ReadOnlySingleElementList<string>(LauncherEnvironment.IsNative ? "For Windows and Linux. Based on the port by Keep Tryin." : "Created by Keep Tryin, for the community."));
 		PrepareEntrance(border, 90, 15.0);
 		return border;
 	}
