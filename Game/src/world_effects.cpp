@@ -1,162 +1,15 @@
 #include "world_effects.h"
 
-#include <rex/kernel/heap.h>
-#include <rex/kernel/thread_state.h>
-
-#include <algorithm>
 #include <array>
-#include <bit>
-#include <cmath>
-#include <cstring>
 #include <optional>
-#include <random>
 #include <unordered_map>
 #include <vector>
 
-#include "hook.h"
 #include "pc_menu.h"
+#include "planet_destruction.h"
+#include "world_draw.h"
 
 namespace {
-
-struct Vec {
-    float x = 0, y = 0, z = 0;
-    Vec operator+(const Vec& o) const { return {x + o.x, y + o.y, z + o.z}; }
-    Vec operator-(const Vec& o) const { return {x - o.x, y - o.y, z - o.z}; }
-    Vec operator*(float f) const { return {x * f, y * f, z * f}; }
-};
-float dot(const Vec& a, const Vec& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
-Vec cross(const Vec& a, const Vec& b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
-float length(const Vec& a) { return std::sqrt(dot(a, a)); }
-Vec normalized(const Vec& a) { return a * (1 / std::max(length(a), 1e-6f)); }
-float clamp01(float value) { return std::clamp(value, 0.f, 1.f); }
-
-float get_float(const Memory& memory, uint32_t at) { return std::bit_cast<float>(memory.get(at)); }
-void set_float(const Memory& memory, uint32_t at, float value) { memory.set(at, std::bit_cast<uint32_t>(value)); }
-Vec get_vec(const Memory& memory, uint32_t at) { return {get_float(memory, at), get_float(memory, at + 4), get_float(memory, at + 8)}; }
-
-float smooth(float value) { return clamp01(value) * clamp01(value) * (3 - 2 * clamp01(value)); }
-
-// Soft random hills between 0 and 1, about one per unit.
-float noise(float x, float y) {
-    const auto point = [](float i, float j) {
-        const float wave = std::sin(i * 127.1f + j * 311.7f) * 43758.5f;
-        return wave - std::floor(wave);
-    };
-    const float i = std::floor(x), j = std::floor(y), u = smooth(x - i), v = smooth(y - j);
-    return std::lerp(std::lerp(point(i, j), point(i + 1, j), u), std::lerp(point(i, j + 1), point(i + 1, j + 1), u), v);
-}
-
-// Not the game's own random numbers: a fight online has to stay the same on both sides.
-float random01() {
-    static std::minstd_rand numbers{std::random_device{}()};
-    return std::uniform_real_distribution<float>{}(numbers);
-}
-
-// Drawing with the game's own renderer. Coordinates are metres, as the fighters have them.
-struct Corner {
-    Vec at;
-    uint32_t argb;
-    float u = 0, v = 0;
-};
-Hook push_state{0x823BC1C0, nullptr}, pop_state{0x823BC258, nullptr}, view_projection{0x823BC480, nullptr}, use_texture{0x823BC330, nullptr}, queue_draw{0x823BCC20, nullptr};
-
-uint32_t renderer_state(const Memory& memory) { return memory.get(0x8264C9D0) + 1568; }
-
-uint32_t color(const Vec& rgb, float alpha) {
-    const auto part = [](float value) { return uint32_t(clamp01(value) * 255 + .5f); };
-    return part(alpha) << 24 | part(rgb.x) << 16 | part(rgb.y) << 8 | part(rgb.z);
-}
-
-enum class Shape : uint32_t { kTriangles = 3, kQuads = 6 };  // the game's numbers
-
-// Triangles or quads into a draw list of the view that is being drawn, blended and hidden by what is nearer. Solid ones hide what is behind them.
-// With no room left in this frame's memory for vertices nothing is drawn: the rest of it is for the game.
-void draw(PPCContext& ctx, uint8_t* base, uint32_t list, uint32_t texture, const std::vector<Corner>& corners, Shape shape = Shape::kQuads, bool solid = false) {
-    const Memory memory{base};
-    const uint32_t state = renderer_state(memory), renderer = state - 1568, frame = memory.get(renderer + 20);
-    const uint32_t bytes = uint32_t(corners.size()) * (texture ? 24 : 16), vertices = memory.get(frame + 16);
-    const uint32_t end = memory.get(frame + 4 + memory.get(frame + 24) * 4) + memory.get(frame + 28);
-    if (corners.empty() || vertices + bytes + 0x40000 > end) return;
-    uint32_t out = vertices;
-    for (const auto& corner : corners) {
-        set_float(memory, out, corner.at.x), set_float(memory, out + 4, corner.at.y), set_float(memory, out + 8, corner.at.z), memory.set(out + 12, corner.argb);
-        if (texture) set_float(memory, out + 16, corner.u), set_float(memory, out + 20, corner.v);
-        out += texture ? 24 : 16;
-    }
-    memory.set(frame + 16, (out + 15) & ~15u);
-
-    call(push_state, ctx, base, {});
-    memory.set(state + 200, memory.get(0x8264B3E0 + (texture ? 13 : 11) * 4));  // vertex shader: position, colour (and place in the texture)
-    memory.set(state + 204, memory.get(0x8264B488 + (texture ? 2 : 0) * 4));    // pixel shader: colour (x texture)
-    memory.set(state + 272, texture ? 0x823C2288 : 0x823C1F48);                  // the game's function that gives them the matrix and draws
-    memory.set(state + 276, (memory.get(state + 276) & ~0x3E000000u) | 0x20000000 | 3 << 26 | (solid ? 0x02000000 : 0));
-    memory.set(state + 280, memory.get(state + 280) & ~0x30000000u);                            // seen from both sides
-    memory.set(state + 284, (memory.get(state + 284) & ~0x023FFFFFu) | 0x02000000 | 0x4545);    // blended by alpha
-    memory.set(state + 116, memory.get(state + 116) | 0x100 | 0x200 | 0x400 | 0x1000);          // these have changed
-    if (texture) call(use_texture, ctx, base, {texture, 0, 1});
-    const uint32_t matrix = call(view_projection, ctx, base, {state});
-    PPCContext own = ctx;
-    own.r3.u64 = renderer, own.r4.u64 = renderer + 32 + list * 72, own.r5.u64 = 96, own.f1.f64 = 0;
-    queue_draw.game(own, base);
-    const uint32_t data = memory.get(own.r3.u32 + 8);
-    memory.set(data, uint32_t(shape));
-    memory.set(data + 4, 0);
-    memory.set(data + 8, uint32_t(corners.size()));
-    memory.set(data + 12, 1);
-    memory.set(data + 16, vertices);
-    std::memcpy(base + data + 32, base + matrix, 64);
-    call(pop_state, ctx, base, {});
-}
-
-// A texture for draw, with this colour (ARGB) at (x, y) from -1 to 1. Never freed.
-uint32_t make_texture(uint8_t* base, uint32_t (*pixel)(float x, float y)) {
-    constexpr uint32_t kWidth = 64;
-    const Memory memory{base};
-    auto* const heap = rex::kernel::ThreadState::Get()->GetAddressSpace();
-    const uint32_t pixels = heap->SystemHeapAlloc(kWidth * kWidth * 4, 4096, rex::kernel::kSystemHeapPhysical), texture = heap->SystemHeapAlloc(256, 32);
-    if (!pixels || !texture) return 0;
-    std::memset(base + texture, 0, 256);
-    memory.set(texture, 0x820DEDA0);          // the game's class for a texture
-    memory.set(texture + 52, texture + 128);  // how it is read, as the game's effects do it
-    memory.set(texture + 156, 0xA7280A80), memory.set(texture + 160, 0x18000000);
-    memory.set(texture + 56, 3), memory.set(texture + 60, 1), memory.set(texture + 76, 0xFFFF0000), memory.set(texture + 80, 0xFFFF0000);  // Direct3D's texture
-    memory.set(texture + 84, (kWidth / 32) << 22 | 2);
-    memory.set(texture + 88, pixels | 2 << 6 | 6);  // 8_8_8_8
-    memory.set(texture + 92, (kWidth - 1) << 13 | (kWidth - 1));
-    memory.set(texture + 96, 0xC14);  // ARGB
-    memory.set(texture + 104, 0x200);
-    for (uint32_t y = 0; y < kWidth; ++y)
-        for (uint32_t x = 0; x < kWidth; ++x) memory.set(pixels + (y * kWidth + x) * 4, pixel((x + .5f) / kWidth * 2 - 1, (y + .5f) / kWidth * 2 - 1));
-    return texture;
-}
-
-// The camera of the view that is being drawn.
-struct Camera {
-    Vec to_x, to_y, to_w;  // the screen place of p is (dot(to_x, p) + x, dot(to_y, p) + y) / (dot(to_w, p) + w)
-    float x, y, w;
-    Vec eye, forward;
-    float pixel;  // metres of a pixel at 720p, 1 m away
-
-    Camera(PPCContext& ctx, uint8_t* base) {
-        const Memory memory{base};
-        const uint32_t at = call(view_projection, ctx, base, {renderer_state(memory)});
-        const auto part = [&](uint32_t row, uint32_t column) { return get_float(memory, at + row * 16 + column * 4); };
-        const auto direction = [&](uint32_t column) { return Vec{part(0, column), part(1, column), part(2, column)}; };
-        to_x = direction(0), to_y = direction(1), to_w = direction(3);
-        x = part(3, 0), y = part(3, 1), w = part(3, 3);
-        // The eye is where all three are 0.
-        const Vec a = cross(to_y, to_w), b = cross(to_w, to_x), c = cross(to_x, to_y);
-        const float volume = dot(to_x, a);
-        eye = (a * -x + b * -y + c * -w) * (std::abs(volume) > 1e-9f ? 1 / volume : 0);
-        forward = normalized(to_w);
-        pixel = 2 / (std::max(length(to_y), 1e-6f) * 720);
-    }
-    float depth(const Vec& p) const { return dot(to_w, p) + w; }
-    bool sees(const Vec& p, float size) const {
-        const float d = depth(p), room = d + size * 3;
-        return d > .1f && std::abs(dot(to_x, p) + x) < room && std::abs(dot(to_y, p) + y) < room;
-    }
-};
 
 // The ground: a ray straight down through the stage, from half above the middle to half below it.
 Hook ray_down{0x82192398, nullptr};
@@ -204,13 +57,6 @@ private:
     int most_rays_, rays_ = 0;
     float half_, least_flat_;
 };
-
-// The fight that is going on, or 0.
-uint32_t battle(const Memory& memory) { return memory.get(0x8264C31C); }
-uint32_t fighter(const Memory& memory, uint32_t player) {
-    const uint32_t part = battle(memory) ? memory.get(battle(memory) + 0x3C) : 0;
-    return part ? memory.get(part + 0x485C + player * 4) : 0;
-}
 
 // Raging Rain: it rains while a fighter is in Raging Soul. The numbers are the original port's.
 class Rain {
@@ -451,7 +297,7 @@ public:
             const Vec one = (right * std::cos(puff.seed) + up * std::sin(puff.seed)) * size, other = (up * std::cos(puff.seed) - right * std::sin(puff.seed)) * size;
             add_square(clouds, puff.at, one, other, color((kStone * 1.2f + Vec{.04f, .04f, .04f}) * light, alpha));
         }
-        ::draw(ctx, base, list, stone, stones, Shape::kTriangles, true);
+        ::draw(ctx, base, list, stone, stones, {.shape = Shape::kTriangles, .solid = true});
         ::draw(ctx, base, list, shade, shadows);
         ::draw(ctx, base, list, cloud, clouds);
     }
@@ -629,9 +475,6 @@ private:
         play_effect.game(own, base);
     }
 
-    static void add_square(std::vector<Corner>& corners, const Vec& middle, const Vec& one, const Vec& other, uint32_t tint) {
-        corners.insert(corners.end(), {{middle - one - other, tint, 0, 0}, {middle + one - other, tint, 1, 0}, {middle + one + other, tint, 1, 1}, {middle - one + other, tint, 0, 1}});
-    }
     // On the ground, a little nearer to the eye than it.
     static void add_flat(std::vector<Corner>& corners, const Camera& camera, const Vec& at, float size, uint32_t tint) {
         const Vec to_eye = camera.eye - at;
@@ -653,6 +496,7 @@ void ViewTick(PPCContext& __restrict ctx, uint8_t* base) {
     view_tick.game(ctx, base);
     if (!first) return;
     const Memory memory{base};
+    TickPlanetDestruction(ctx, base);
     bool raging = false;
     for (uint32_t player = 0; player < 2; ++player)
         if (const uint32_t at = fighter(memory, player)) raging |= memory.get(at + 0x1450) == 2;
@@ -670,6 +514,7 @@ void DrawEffects(PPCContext& __restrict ctx, uint8_t* base) {
     if (!battle(Memory{base})) return;
     const Camera camera(ctx, base);
     if (view == 0) first_view.eye = camera.eye, first_view.forward = camera.forward;
+    if (DrawPlanetDestruction(ctx, base, list, camera)) return;
     for (auto& of_player : rocks) of_player.draw(ctx, base, list, camera, first_view.dark);
     rain.draw(ctx, base, list, camera);
 }
@@ -684,7 +529,7 @@ void DrawSea(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook draw_sea{0x8214B970, DrawSea};
 
-Hook* const all[] = {&push_state, &pop_state, &view_projection, &use_texture, &queue_draw, &ray_down, &hear_place, &play_effect, &view_tick, &draw_effects, &draw_sea};
+Hook* const all[] = {&push_state, &pop_state, &view_projection, &use_texture, &queue_draw, &ray_down, &hear_place, &play_effect, &view_tick, &draw_effects, &draw_sea, &clip_percent};
 
 }  // namespace
 

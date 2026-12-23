@@ -127,6 +127,7 @@ struct Added {
 };
 Added added;
 std::unique_ptr<mods::ButtonIcons> button_icons;
+fs::path game_files;
 
 void collect_files() {
     std::set<const mods::AcceptedMod*> done;
@@ -171,6 +172,7 @@ mods::Bytes read_file(const fs::path& path) {
 }  // namespace
 
 const mods::ButtonIcons* GetButtonIcons() { return button_icons.get(); }
+mods::Bytes ReadProgressFile(uint32_t number) { return mods::read_archived_file(locate(game_files, "st_pack_progress_pt_x360.afs"), number); }
 const mods::AddedCharacters* GetAddedCharacters() { return added.characters.get(); }
 const AddedFilePlace* GetAddedFile(const fs::path& file) {
     const size_t place = size_t(std::ranges::find(added.files, file) - added.files.begin());
@@ -188,6 +190,7 @@ std::string GetSoundName(uint32_t number) {
 }
 
 std::shared_ptr<IFileSystemProvider> FindMods(const fs::path& game, const fs::path& modloader) {
+    game_files = game;
     try {
         const auto boot_archive = locate(game, "st_pack_boot_pt_x360.afs");
         button_icons = std::make_unique<mods::ButtonIcons>(mods::read_archived_file(boot_archive, 22), mods::read_archived_file(boot_archive, 23));

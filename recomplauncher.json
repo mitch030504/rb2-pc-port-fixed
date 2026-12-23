@@ -115,6 +115,17 @@
       "defaults": { "rb2/raging_rain": "false" }
     },
     {
+      "id": "planet_destruction",
+      "label": "Planet Destruction",
+      "group": "Graphics",
+      "help": "An ultimate attack on an opponent with less than 45% health is seen from space.",
+      "choices": [
+        { "label": "Off", "set": { "rb2/planet_destruction": "false" } },
+        { "label": "On", "set": { "rb2/planet_destruction": "true" } }
+      ],
+      "defaults": { "rb2/planet_destruction": "false" }
+    },
+    {
       "id": "instant_triggers",
       "label": "Instant Triggers",
       "group": "Controls",

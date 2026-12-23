@@ -18,6 +18,8 @@ bool SharperImage();
 bool RagingRain();
 // Whether stones rise round a fighter who charges ki.
 bool RisingRocks();
+// Whether an ultimate attack on a weakened opponent is seen from space.
+bool PlanetDestruction();
 // Draws the list of songs over Map Select, or without titles the hint that there is one. To be told every frame.
 struct SongList {
     static constexpr int kPage = 11, kHintX = 560, kHintY = 143;

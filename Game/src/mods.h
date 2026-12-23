@@ -13,6 +13,8 @@ std::shared_ptr<rex::filesystem::IFileSystemProvider> FindMods(const std::filesy
 
 // After FindMods. The PlayStation button pictures of this disc, or null when they are not on it.
 const rb2::modloader::ButtonIcons* GetButtonIcons();
+// After FindMods. A file of the archive with the menus, by its number. Throws std::runtime_error.
+rb2::modloader::Bytes ReadProgressFile(uint32_t number);
 // After FindMods. Null when no mod adds a character that can be used.
 const rb2::modloader::AddedCharacters* GetAddedCharacters();
 // The files of added characters are behind the archive of characters. The game gets numbers for them that go on from the archive's last one.

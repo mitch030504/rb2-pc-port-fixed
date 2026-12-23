@@ -2590,7 +2590,7 @@ public sealed class MainWindow : Window
 				}
 			};
 			extrasBody.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-			AddSettingRow(extrasBody, extrasRows.Count, extra.Setting is "rb2.soft_bloom" or "rb2.sharper_image" or "gpu.anisotropic_override" or "rb2.rising_rocks" or "rb2.raging_rain" ? Icons.Grid : Icons.Gamepad, extra.Title, extra.Hint, combo, separator: extra != NativeSettings.Extras[^1]);
+			AddSettingRow(extrasBody, extrasRows.Count, extra.Setting is "rb2.soft_bloom" or "rb2.sharper_image" or "gpu.anisotropic_override" or "rb2.rising_rocks" or "rb2.raging_rain" or "rb2.planet_destruction" ? Icons.Grid : Icons.Gamepad, extra.Title, extra.Hint, combo, separator: extra != NativeSettings.Extras[^1]);
 			extrasRows.Add([combo]);
 		}
 	}
