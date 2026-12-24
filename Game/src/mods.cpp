@@ -221,6 +221,10 @@ std::shared_ptr<IFileSystemProvider> FindMods(const fs::path& game, const fs::pa
     if (const auto packed = mods::install_rb2mods(modloader); packed.mods)
         REXLOG_INFO("mods: {} .rb2mod files, {} refused (see Modloader/Cache/Logs/rb2mod.log)", packed.mods, packed.rejected);
     added.folders = mods::scan_mod_folders(modloader);
+    std::vector<mods::Diagnostic> stage_diagnostics;
+    added.model_files = mods::find_model_files(modloader, stage_diagnostics);
+    mods::use_other_models(added.model_files, added.folders, {characters, sizeof characters}, [&](uint32_t number) { return mods::read_archived_file(locate(game, "st_pack_battle_character_pt_x360.afs"), number); },
+                           modloader / "Cache" / "Xv2Models", stage_diagnostics);
     added.registry = mods::register_characters(added.folders.mods);
     added.characters = std::make_unique<mods::AddedCharacters>(added.registry);
     const auto& found = added.folders;
@@ -258,7 +262,6 @@ std::shared_ptr<IFileSystemProvider> FindMods(const fs::path& game, const fs::pa
         by_number.clear();
     }
     if (added.characters && added.characters->forms().empty() && added.characters->edited().empty()) added.characters.reset();
-    std::vector<mods::Diagnostic> stage_diagnostics;
     added.stages = mods::find_stages(modloader, stage_diagnostics, [&](const std::string& name) {
         const std::string_view names(maps, sizeof maps);
         return mods::read_archived_file(locate(game, "st_pack_battle_map_pt_x360.afs"), uint32_t(std::ranges::count(names.substr(0, names.find(name + '\n')), '\n')));
@@ -267,7 +270,6 @@ std::shared_ptr<IFileSystemProvider> FindMods(const fs::path& game, const fs::pa
     added.auras = mods::find_auras(modloader, stage_diagnostics);
     added.features = mods::find_features(modloader, stage_diagnostics);
     added.ultimate_items = mods::find_ultimate_items(modloader, GetUltimateFile("rows.txt"), stage_diagnostics);
-    added.model_files = mods::find_model_files(modloader, stage_diagnostics);
     try {
         added.first_game_shaders = mods::read_first_game_shaders(modloader);
     } catch (const std::exception& error) {

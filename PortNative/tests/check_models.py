@@ -34,7 +34,7 @@ with tempfile.TemporaryDirectory() as temp:
     for name in ("Characters/a/CHARA_304_D_1P.XV2FACE", "Cache/Rb2Mods/b/Characters/b/chara_012_3p.xv2face", "Cache/Rb2Mods/b/Characters/b/chara_012_2p.xv2face"): put(name, face(["x"], [], []))
     for name, (data, _) in WRONG.items(): put(f"Characters/w/chara_{list(WRONG).index(name):03}_1p.xv2face", data)
     put("Characters/w/face.xv2face", FACE)
-    unused = ["a/chara_304_1p.szface", "a/chara_304_1p.xv2char", "a/Forms/304_x/costume_glow.json", "a/fur.utfur"]
+    unused = ["a/chara_304_1p.szface", "a/Forms/304_x/costume_glow.json", "a/fur.utfur"]
     for name in unused: put(f"Characters/{name}")
     put("Characters/a/character.json", b"{}")
     lines = run("304_1p", "304_D_1p", "304_2p", "304_D_2p", "012_1p", "012_D_2p", "012_3p", "005_1p")

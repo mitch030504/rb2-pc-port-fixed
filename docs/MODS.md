@@ -61,7 +61,20 @@ anywhere in the mod. This was made from the original's reader; it was not tried 
 | File | What this port does with it |
 |---|---|
 | `.xv2face` | Moves the bones of the face for each picture of the eyes and the mouth, in fights. A costume without one takes that of another costume, if its model has all the bones |
-| `.xv2char`, `.szchar`, `.szshade`, `.szface`, `.xv2anim`, `.xv2pack`, `.utfur`, `costume_glow.json`, `tail_physics.json`, `sz_physics.json` | Nothing yet. The log says so for each file; the character is there with its normal model |
+| `.xv2char` | Is turned into a model of the game when the game starts, and shown in place of the normal one. Torn clothes without a file of their own show the whole ones. See below for what is lost |
+| `.szchar`, `.szshade`, `.szface`, `.xv2anim`, `.xv2pack`, `.utfur`, `costume_glow.json`, `tail_physics.json`, `sz_physics.json` | Nothing yet. The log says so for each file; the character is there with its normal model |
+
+The original draws an `.xv2char` with the shaders of Xenoverse 2 that are in it. This port cannot run those, so it draws the model like the game's own
+characters: with their light and shadow, their outlines, and the first picture of each material. What is different or lost:
+
+- Materials that take their colours from a palette (`dyt`) show the plain picture, which can have quite other colours. The log says how many there are.
+- Glow, moving pictures and other effects of the file's shaders.
+- The model moves with the game's own skeleton. Bones that only the file has stay still against the next one that the game has, and the length of its
+  bones is that of the normal model.
+- Pictures have to be DXT1 or DXT5, with sides of a power of two. Others are grey. Large ones are made smaller if all together have more than 8 MB.
+- A model may need up to 8 MB for its triangles, about twice the game's largest. Larger ones are refused, and the normal model is shown.
+
+The copies are in `Modloader/Cache/Xv2Models` and are made again when the mod changes.
 
 ## Characters of Raging Blast 1
 

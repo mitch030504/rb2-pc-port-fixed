@@ -1,14 +1,19 @@
 #include "model_files.h"
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <iterator>
 #include <map>
+#include <set>
+#include <sstream>
 #include <tuple>
 
 #include "asset_name.h"
 #include "mod_file.h"
 #include "paths.h"
+#include "ps3_files.h"
+#include "xv2_model.h"
 
 namespace rb2::modloader {
 namespace {
@@ -17,7 +22,6 @@ namespace fs = std::filesystem;
 
 // The kinds that this port does not use, and why.
 const std::map<std::string, std::string> kUnused = {
-    {".xv2char", "a model from Xenoverse 2; this port shows the mod's normal model instead"},
     {".szchar", "a model from Sparking! ZERO, which needs that game's compiled shaders; this port shows the mod's normal model instead"},
     {".szshade", "the look of a model from Sparking! ZERO, which needs that game's compiled shaders"},
     {".szface", "the moving face of a model from Sparking! ZERO is not supported"},
@@ -35,13 +39,13 @@ Bytes read_file(const fs::path& path) {
 }
 
 // chara_304_1p, chara_304_D_1p
-ModelFace name_of(const std::string& stem) {
-    ModelFace out;
+ModelName name_of(const fs::path& file) {
+    ModelName out{.file = file};
     const auto number = [](std::string_view text, uint32_t& value) {
         const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
         return error == std::errc() && end == text.data() + text.size();
     };
-    const std::string name = lower(stem);
+    const std::string name = lower(utf8(file.stem()));
     const size_t last = name.rfind('_');
     out.damaged = name.size() > 11 && name.compare(9, 3, "_d_") == 0;
     if (!name.starts_with("chara_") || last != (out.damaged ? 11u : 9u) || !name.ends_with('p') || !number(name.substr(6, 3), out.character) ||
@@ -91,18 +95,126 @@ ModelFiles find_model_files(const fs::path& modloader, std::vector<Diagnostic>& 
         for (const fs::path& file : files) {
             const std::string name = lower(utf8(file.filename())), kind = lower(utf8(file.extension()));
             const auto unused = kUnused.contains(name) ? kUnused.find(name) : kUnused.find(kind);
-            if ((unused == kUnused.end() && kind != ".xv2face") || !is_own_file(file, characters)) continue;
+            if ((unused == kUnused.end() && kind != ".xv2face" && kind != ".xv2char") || !is_own_file(file, characters)) continue;
             try {
                 if (unused != kUnused.end()) throw std::runtime_error(unused->second);
-                ModelFace face = name_of(utf8(file.stem()));
-                face.file = file, face.poses = read_face_poses(read_file(file));
-                found.faces.push_back(std::move(face));
+                const ModelName model = name_of(file);
+                if (kind == ".xv2char") found.models.push_back(model);
+                else found.faces.push_back({model, read_face_poses(read_file(file))});
             } catch (const std::exception& e) {
                 diagnostics.push_back({"model_file_ignored", utf8(file.lexically_relative(characters)), e.what(), file});
             }
         }
     }
     return found;
+}
+
+namespace {
+
+// The three files of a model: _i, _s and _v.
+struct Carrier {
+    uint32_t character = 0, costume = 0;
+    bool damaged = false;
+    const AcceptedMod* mod = nullptr;    // none for the game's own
+    std::array<fs::path*, 3> files{};    // in the mod
+    std::array<uint32_t, 3> numbers{};   // in the game
+    std::array<std::string, 3> names{};  // for the replacements of the game's
+};
+size_t place_of(Component component) { return component == Component::I ? 0 : component == Component::S ? 1 : 2; }
+
+PackedFile::Part& part_of(PackedFile& packed, const char* ending) {
+    const auto part = std::ranges::find_if(packed.parts, [&](const PackedFile::Part& p) { return lower(p.name).ends_with(ending); });
+    if (part == packed.parts.end()) throw std::runtime_error(std::string("the model that it goes with has no ") + ending);
+    return *part;
+}
+
+// A file with its size and time, to know whether it is still the one that was converted.
+std::string stamp(const fs::path& file) {
+    std::error_code error;
+    const auto size = fs::file_size(file, error);
+    return utf8(file) + ' ' + std::to_string(size) + ' ' + std::to_string(fs::last_write_time(file, error).time_since_epoch().count()) + '\n';
+}
+
+}  // namespace
+
+void use_other_models(const ModelFiles& files, ModFolders& mods, std::string_view names, const std::function<Bytes(uint32_t number)>& read, const fs::path& cache, std::vector<Diagnostic>& diagnostics) {
+    if (files.models.empty()) return;
+    std::vector<Carrier> carriers;
+    for (AcceptedMod& mod : mods.mods) {
+        std::map<std::tuple<uint32_t, uint32_t, bool>, Carrier> own;  // by form, costume
+        for (LocalArchive& archive : mod.archives.archives) {
+            if (archive.name.kind != AssetKind::Model || !archive.name.costume) continue;
+            Carrier& carrier = own[{archive.form, *archive.name.costume, archive.name.damaged}];
+            carrier.character = archive.name.number, carrier.costume = *archive.name.costume, carrier.damaged = archive.name.damaged, carrier.mod = &mod;
+            carrier.files[place_of(archive.name.component)] = &archive.path;
+        }
+        for (const auto& [key, carrier] : own) carriers.push_back(carrier);
+    }
+    std::map<std::tuple<uint32_t, uint32_t, bool>, Carrier> own;
+    std::istringstream lines{std::string(names)};
+    std::string line;
+    for (uint32_t number = 0; std::getline(lines, line); ++number) {
+        const auto name = parse_asset_name(line);
+        if (!name || name->kind != AssetKind::Model || !name->costume) continue;
+        Carrier& carrier = own[{name->number, *name->costume, name->damaged}];
+        carrier.character = name->number, carrier.costume = *name->costume, carrier.damaged = name->damaged;
+        carrier.numbers[place_of(name->component)] = number, carrier.names[place_of(name->component)] = game_name(line);
+    }
+    for (const auto& [key, carrier] : own) carriers.push_back(carrier);
+
+    std::set<const ModelName*> used, of_mods;
+    for (const Carrier& carrier : carriers) {
+        const ModelName* model = nullptr;  // like the original: torn clothes without a file of their own are the whole ones
+        for (const ModelName& m : files.models)
+            if (m.character == carrier.character && m.costume == carrier.costume && (!m.damaged || carrier.damaged) && (!model || m.damaged) &&
+                (carrier.mod ? is_inside(m.file, carrier.mod->folder) : !of_mods.contains(&m)))
+                model = &m;
+        if (!model) continue;
+        used.insert(model);
+        if (carrier.mod) of_mods.insert(model);
+        const std::string shown = utf8(model->file.filename());
+        try {
+            const std::string own_name = std::to_string(carrier.character) + (carrier.damaged ? "_D_" : "_") + std::to_string(carrier.costume) + 'p';
+            const fs::path folder = cache / (own_name + '_' + std::to_string(std::hash<std::string>{}(utf8(model->file))));
+            std::array<fs::path, 3> converted;
+            std::string version = "xv2-model-v1\n" + stamp(model->file);
+            for (size_t n = 0; n < 3; ++n) {
+                converted[n] = folder / (std::string("model_") + "isv"[n] + ".pak");
+                if (carrier.mod && !carrier.files[n]) throw std::runtime_error("the model that it goes with is not complete");
+            }
+            // The files that the game would take without this one.
+            std::array<fs::path, 3> sources;
+            for (size_t n = 0; n < 3; ++n) {
+                if (carrier.mod) sources[n] = *carrier.files[n];
+                else if (const auto replaced = mods.replacements.find(carrier.names[n]); replaced != mods.replacements.end()) sources[n] = replaced->second.path;
+                version += sources[n].empty() ? "the game's\n" : stamp(sources[n]);
+            }
+            const Bytes before = is_file(folder / "adapter.version") ? read_file(folder / "adapter.version") : Bytes();
+            std::string lost;
+            if (std::string_view(reinterpret_cast<const char*>(before.data()), before.size()).starts_with(version) && std::ranges::all_of(converted, [](const fs::path& file) { return is_file(file); })) {
+                lost.assign(before.begin() + ptrdiff_t(version.size()), before.end());
+            } else {
+                std::array<PackedFile, 3> packed;
+                for (size_t n = 0; n < 3; ++n) packed[n] = sources[n].empty() ? read_packed_data(read(carrier.numbers[n])) : read_packed_file(sources[n]);
+                for (const std::string& text : convert_xv2_model(read_file(model->file), part_of(packed[1], ".spr").data, part_of(packed[0], ".ioram").data, part_of(packed[2], ".vram").data)) lost += "; " + text;
+                packed[2].alignment = 0x1000;
+                fs::create_directories(folder);
+                const bool encrypted = ModFile(model->file).encrypted();  // a protected mod stays protected
+                for (size_t n = 0; n < 3; ++n) write_cache_file(converted[n], pack(packed[n]), encrypted || (!sources[n].empty() && ModFile(sources[n]).encrypted()));
+                const std::string text = version + lost;
+                write_cache_file(folder / "adapter.version", Bytes(text.begin(), text.end()));
+            }
+            for (size_t n = 0; n < 3; ++n) {
+                if (carrier.mod) *carrier.files[n] = converted[n];
+                else mods.replacements[carrier.names[n]] = {shown, converted[n]};
+            }
+            diagnostics.push_back({"xv2_model_used", shown, "is costume " + std::to_string(carrier.costume) + (carrier.damaged ? ", torn," : "") + " of " + std::to_string(carrier.character) + ", drawn like the game's own" + lost, model->file});
+        } catch (const std::exception& error) {
+            diagnostics.push_back({"model_file_ignored", shown, error.what(), model->file});
+        }
+    }
+    for (const ModelName& model : files.models)
+        if (!used.contains(&model)) diagnostics.push_back({"model_file_ignored", utf8(model.file.filename()), "there is no model that it goes with", model.file});
 }
 
 }  // namespace rb2::modloader

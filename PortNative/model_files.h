@@ -2,7 +2,9 @@
 // belongs to the model chara_304_1p, "chara_304_D_1p" is the one with torn clothes. The original finds them by these names alone.
 #pragma once
 #include <filesystem>
+#include <functional>
 #include <list>
+#include <string_view>
 #include <vector>
 
 #include "character_folders.h"
@@ -11,16 +13,19 @@
 
 namespace rb2::modloader {
 
-struct ModelFace {
+struct ModelName {
     std::filesystem::path file;
     uint32_t character = 0;  // the mod's own number, or the base game's
     uint32_t costume = 0;    // from 1 up
     bool damaged = false;
+};
+struct ModelFace : ModelName {
     FacePoses poses;
 };
 
 struct ModelFiles {
     std::list<ModelFace> faces;
+    std::vector<ModelName> models;  // .xv2char
 
     // The face of a character's costume (from 1 up). Without one of its own it is that of the clothes when whole, then of another costume.
     // `folder` is the mod's; empty for a character of the base game, whose costumes may come from any mod.
@@ -33,5 +38,10 @@ Bytes read_first_game_shaders(const std::filesystem::path& modloader);
 
 // Each file of these kinds that is not used gets a diagnostic, with its path from the folder Characters as the mod's name.
 ModelFiles find_model_files(const std::filesystem::path& modloader, std::vector<Diagnostic>& diagnostics);
+
+// Turns every .xv2char into a model of the game in `cache`, and lets the mod with the model that it goes with use that one instead. Without such
+// a mod it is the game's own character: `names` are the names of the game's files, a line each, and `read` gives one by its number.
+void use_other_models(const ModelFiles& files, ModFolders& mods, std::string_view names, const std::function<Bytes(uint32_t number)>& read, const std::filesystem::path& cache,
+                      std::vector<Diagnostic>& diagnostics);
 
 }  // namespace rb2::modloader
