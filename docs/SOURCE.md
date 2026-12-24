@@ -112,8 +112,11 @@ of the PS3 game carry no mark that shows where they are from. PS3 attacks also n
 The test compares messages only. Which base game character a part falls back to is taken from the exe's code and not checked.
 Files of the Xbox 360 version are judged by name and markers only, as the original does at this point; their content is not checked.
 
-Not rewritten yet in the mod loader: PS3 maps (they have their own converter),
-and edited base game characters beyond their files (skills, transformations). Mods of the kinds `transformation` and `costume` are only
+The game's code asks at 15 places whether a character's number is below 100. `Game/rb2_manifest.toml` lists them, and `CompareCharacter` in
+`Game/gamecode/game_code.cpp` gives them the limit 128, so that added characters use their own rows of the tables. Without it the signature
+skill of an added character never ended.
+
+Not rewritten yet in the mod loader: PS3 maps (they have their own converter). Mods of the kinds `transformation` and `costume` are only
 registered, which is all the original does with them. Of added characters, changed attack values (`.json`) and own menu pictures are missing.
 
 More than the original: four attacks of the PS3 game (015_01, 047_00, 051_01, 077_06) also have an object, such as a rock.

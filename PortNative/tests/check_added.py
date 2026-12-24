@@ -23,6 +23,11 @@ with tempfile.TemporaryDirectory() as temp:
     (folder / "voice").mkdir(parents=True)
     (folder / "voice/Krillin_0_502_US.adx").write_bytes(b"\x80\0")
     (folder / "character.json").write_text(json.dumps(MOD))
+    texts = folder / "CharacterSelect/SuperAttacks"
+    texts.mkdir(parents=True)
+    # for one form, for all forms, one that the form's own replaces, another character's, broken text, nothing
+    for name, text in (("30402", b"\xef\xbb\xbfHi \xc3\xa9\r\nmore"), ("0003", b"All"), ("0002", b"no"), ("30502", b"no"), ("0004", b"\xff\xfe"), ("0005", b"")):
+        (texts / f"Skill_{name}_US.txt").write_bytes(text)
     other = pathlib.Path(temp, "Characters/005_changed_0")
     other.mkdir()
     (other / "character.json").write_text(json.dumps(EDIT))
@@ -36,6 +41,9 @@ with tempfile.TemporaryDirectory() as temp:
     done = subprocess.run([sys.argv[1], temp, *WANT], capture_output=True, text=True)
 assert done.returncode == 0, done.stdout
 lines = done.stdout.splitlines()
+ignored = [line for line in lines if line.startswith("attack_name_ignored")]
+assert len(ignored) == 2, ignored
+lines = [line for line in lines if line not in ignored]
 assert lines[:3] == ["101 from 7: Mixed Fighter/Base", "102 from 7: Mixed Fighter/Second Form", "103 from 5: Changed/New Form"], lines[:3]
 # Parameters: bytes that a mod changes in rows of the base game, then the start of the added rows.
 assert lines[3:5] == ["5: 0=1 1=2 2=3 3=4 4=63 5=192 6=0 7=0 140=9 146=1 147=2", "9: 147=77"], lines[3:5]
@@ -47,5 +55,8 @@ assert lines[11] == "101 0 100 101 100 100 100 0 0 0 0 0 0 0 0 7 8 8 8 ", lines[
 assert lines[13:18].count("parameters_ignored the bytes do not fit") == 1, lines[13:18]
 # The menus' words: the five attacks behind the aura, and the cost in Power Battle.
 assert lines[18:23] == ["5: 10=4", "9:", "101: 1=2 2=6 3=3 4=7 5=9 10=17", "102:", "103:"], lines[18:23]
-for path, have, want in zip(WANT, lines[23:], WANT.values(), strict=True): assert have == want, (path, have)
+# The names of attacks: UTF-16 behind the game's 353.
+names = [line for line in lines if " = text " in line]
+assert names == ["101 attack 2 = text 353: feff 48 69 20 e9", "101 attack 3 = text 354: feff 41 6c 6c", "102 attack 2 = text 355: feff 6e 6f", "102 attack 3 = text 356: feff 41 6c 6c"], names
+for path, have, want in zip(WANT, lines[-len(WANT):], WANT.values(), strict=True): assert have == want, (path, have)
 print("added characters: as expected")

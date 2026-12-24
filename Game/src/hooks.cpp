@@ -280,6 +280,42 @@ void AttackNames(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook attack_names{0x8226B928, AttackNames};
 
+// Puts the numbers of the texts with five attacks' names into the attack bar: (screen, side, character and attack numbers in r5 to r7).
+extern Hook attack_bar;
+void AttackBar(PPCContext& __restrict ctx, uint8_t* base) {
+    const Memory memory{base};
+    const uint32_t screen = ctx.r3.u32, side = ctx.r4.u32;
+    const uint32_t attacks[] = {ctx.r5.u32, uint32_t(ctx.r6.u64 >> 32), ctx.r6.u32, uint32_t(ctx.r7.u64 >> 32), ctx.r7.u32};
+    attack_bar.game(ctx, base);
+    const auto* const characters = GetAddedCharacters();
+    if (!characters || side > 1) return;
+    const uint32_t character = memory.get(of_side(memory, 18556, side) + 36);
+    for (uint32_t i = 0; i < 5; ++i)
+        if (const uint32_t name = characters->attack_name(character, attacks[i]))
+            for (const uint32_t at : {memory.get(screen + 52 + side * 4) + 18792, memory.get(screen + 112) + 4220}) memory.set(at + i * 4, name);
+}
+Hook attack_bar{0x82209438, AttackBar};
+
+// The page Skill List: (page). Its table has the numbers of name and description for 14 attacks of each character.
+extern Hook skill_list;
+void SkillList(PPCContext& __restrict ctx, uint8_t* base) {
+    const Memory memory{base};
+    const uint32_t page = ctx.r3.u32, side = memory.get(page + 68);
+    const auto* const characters = GetAddedCharacters();
+    std::vector<std::pair<uint32_t, uint16_t>> changed;
+    if (characters && side < 2) {
+        const uint32_t row = memory.get(page + 112) + side * 28, table = memory.get(memory.get(page + 40) + 128);
+        for (uint32_t i = 1; i < 6; ++i) {
+            const uint32_t attack = memory.get(row + i * 4), name = characters->attack_name(memory.get(of_side(memory, 18556, side) + 36), attack);
+            const uint32_t at = table + (memory.get(row) * 14 + attack + 4) * 4;
+            if (name) changed.emplace_back(at, memory.get16(at)), memory.set16(at, uint16_t(name));
+        }
+    }
+    skill_list.game(ctx, base);
+    for (const auto& [at, name] : changed) memory.set16(at, name);
+}
+Hook skill_list{0x8222AE90, SkillList};
+
 // The course of a rush attack: (attack) with its side in +24. The table knows the base game's characters only, and the game reads on
 // through nothing when an added one is not in it.
 extern Hook find_rush;
@@ -616,7 +652,7 @@ void TexturesReady(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook textures_ready{0x823BF058, TexturesReady};
 
-Hook* const all[] = {&textures_ready, &save_checksum, &read_pad, &map_select, &song_title, &play_song, &play_sound, &draw_bloom, &shrink_scene, &lay_over_scene, &set_pixel_centre, &draw, &find_commands, &change_state, &take_memory, &take_small, &free_memory, &material_state, &state_message, &move_fighters, &find_file, &place_of_file, &make_room, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &find_forms, &strip_open, &strip_update, &strip_move, &strip_confirm, &enter_fight, &next_form, &form_record, &loaded_record, &same_record, &find_display, &is_forbidden, &form_menu, &attack_names, &find_rush, &remember_fighters};
+Hook* const all[] = {&textures_ready, &save_checksum, &read_pad, &map_select, &song_title, &play_song, &play_sound, &draw_bloom, &shrink_scene, &lay_over_scene, &set_pixel_centre, &draw, &find_commands, &change_state, &take_memory, &take_small, &free_memory, &material_state, &state_message, &move_fighters, &find_file, &place_of_file, &make_room, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &find_forms, &strip_open, &strip_update, &strip_move, &strip_confirm, &enter_fight, &next_form, &form_record, &loaded_record, &same_record, &find_display, &is_forbidden, &form_menu, &attack_names, &attack_bar, &skill_list, &find_rush, &remember_fighters};
 
 }  // namespace
 

@@ -21,6 +21,13 @@ struct AddedForm {
     const RegisteredForm* form = nullptr;
 };
 
+// The mod's own name for an attack of one of its forms.
+struct AttackName {
+    uint32_t id = 0;      // the form in the game
+    uint32_t attack = 0;  // the number of the attack, as in its file's name
+    std::string name;
+};
+
 // Where a file is that the game asks for by a number from 101 up.
 struct AddedFile {
     std::filesystem::path mod;  // a file of the mod, or empty:
@@ -40,6 +47,11 @@ public:
     // Both get rows for the added characters. They throw std::runtime_error if the file is not what it should be.
     void extend_menu_file(PackedFile& file);
     void extend_fight_file(PackedFile& file);
+    // The texts of the fight screen in one language: the mods' names of attacks go behind the game's.
+    void extend_attack_names(PackedFile& file);
+    const std::vector<AttackName>& attack_names() const { return attack_names_; }
+    // The number of the text with the mod's name for an attack, or 0.
+    uint32_t attack_name(uint32_t id, uint32_t attack) const;
 
     // `path` as the game asks for it, "battle\\character\\common\\chara_101_common_m.pak". Both empty for other files.
     AddedFile find(const std::string& path) const;
@@ -47,6 +59,7 @@ public:
     // such as "Goku_0_502_US.adx": mods use those names. Empty if the mod has none.
     std::filesystem::path find_voice(const std::string& path, const std::string& name) const;
 
+    static constexpr uint32_t kGameAttackNames = 353;
     static constexpr uint32_t kFirst = 101, kLast = 127;  // ponytail: the game keeps characters in signed bytes, so 27 forms at most
     static constexpr size_t kNameSize = 64;  // the names are behind the last row of the menus' first table: for each form two, in UTF-16
     static constexpr size_t kNamesAt = (kLast + 1) * 56;
@@ -54,7 +67,9 @@ public:
 private:
     std::vector<AddedForm> forms_, edited_;
     std::list<RegisteredForm> bare_;
+    std::vector<AttackName> attack_names_;
     std::vector<Diagnostic> diagnostics_;
+    void read_attack_names(const AddedForm& form);
     Bytes transformer_row(const AddedForm& form) const;
     void add_transformers(Bytes& table) const;
 };

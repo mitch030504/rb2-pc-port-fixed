@@ -11,3 +11,96 @@ includes = []
 [entrypoint.functions]
 # Reached only by a jump from another function, so the analysis takes it for a part of that one.
 0x82228868 = {}
+
+# Here the game asks whether a number is that of a character, that is below 100. Its tables get rows for the characters that mods add,
+# so these comparisons get another limit (see gamecode/game_code.cpp). Many others look the same, but are about a side or a place.
+
+[[entrypoint.midasm_hook]]
+address = 0x8218FDCC
+name = "CompareCharacter"
+registers = ["r3", "cr6"]
+after_instruction = true
+
+[[entrypoint.midasm_hook]]
+address = 0x821952C8
+name = "CompareCharacter"
+registers = ["r26", "cr6"]
+after_instruction = true
+
+[[entrypoint.midasm_hook]]
+address = 0x82195968
+name = "CompareCharacter"
+registers = ["r11", "cr6"]
+after_instruction = true
+
+[[entrypoint.midasm_hook]]
+address = 0x821A4D1C
+name = "CompareCharacter"
+registers = ["r3", "cr6"]
+after_instruction = true
+
+[[entrypoint.midasm_hook]]
+address = 0x821A5C20
+name = "CompareCharacter"
+registers = ["r3", "cr6"]
+after_instruction = true
+
+[[entrypoint.midasm_hook]]
+address = 0x821B2818
+name = "CompareCharacter"
+registers = ["r8", "cr6"]
+after_instruction = true
+
+[[entrypoint.midasm_hook]]
+address = 0x821CA0B4
+name = "CompareCharacter"
+registers = ["r3", "cr6"]
+after_instruction = true
+
+[[entrypoint.midasm_hook]]
+address = 0x821D12B8
+name = "CompareCharacter"
+registers = ["r3", "cr6"]
+after_instruction = true
+
+[[entrypoint.midasm_hook]]
+address = 0x821D1684
+name = "CompareCharacter"
+registers = ["r5", "cr6"]
+after_instruction = true
+
+[[entrypoint.midasm_hook]]
+address = 0x821EC1C0
+name = "CompareCharacter"
+registers = ["r3", "cr6"]
+after_instruction = true
+
+[[entrypoint.midasm_hook]]
+address = 0x82250FFC
+name = "CompareCharacter"
+registers = ["r9", "cr6"]
+after_instruction = true
+
+[[entrypoint.midasm_hook]]
+address = 0x82251080
+name = "CompareCharacter"
+registers = ["r9", "cr6"]
+after_instruction = true
+
+[[entrypoint.midasm_hook]]
+address = 0x822589D0
+name = "CompareCharacter"
+registers = ["r3", "cr6"]
+after_instruction = true
+
+[[entrypoint.midasm_hook]]
+address = 0x8226694C
+name = "CompareCharacter"
+registers = ["r3", "cr6"]
+after_instruction = true
+
+[[entrypoint.midasm_hook]]
+address = 0x82267A94
+name = "CompareCharacter"
+registers = ["r10", "cr6"]
+after_instruction = true

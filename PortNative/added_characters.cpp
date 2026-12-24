@@ -2,11 +2,13 @@
 
 #include <algorithm>
 #include <bit>
+#include <cstdio>
 #include <fstream>
 #include <functional>
 #include <iterator>
 #include <map>
 #include <stdexcept>
+#include <string_view>
 
 #include "asset_name.h"
 #include "paths.h"
@@ -60,12 +62,12 @@ void set_row(Bytes& table, size_t row, uint32_t to, const Bytes& from, uint32_t 
 }
 
 // The game's texts: UTF-16 with a mark in front and a zero behind.
-void put_name(Bytes& table, size_t at, const std::string& name) {
+void put_name(Bytes& table, size_t at, const std::string& name, size_t size = AddedCharacters::kNameSize) {
     const std::u16string wide = from_utf8(name).u16string();
     size_t place = at;
     const auto put = [&](char16_t c) { table[place++] = uint8_t(c), table[place++] = uint8_t(c >> 8); };
     put(0xFEFF);
-    for (const char16_t c : wide.substr(0, AddedCharacters::kNameSize / 2 - 2)) put(c);
+    for (const char16_t c : wide.substr(0, size / 2 - 2)) put(c);
 }
 
 // A character's parameters as .json. `source_id` is the character that everything not named comes from, `bytes` the whole row,
@@ -113,6 +115,14 @@ Bytes parameters_from_json(const fs::path& file, const Bytes& table, uint32_t so
     return row;
 }
 
+bool is_utf8(const std::string& text) {
+    try {
+        return !from_utf8(text).u16string().empty();
+    } catch (const std::exception&) {
+        return false;
+    }
+}
+
 std::string three_digits(uint32_t number) {
     const std::string text = std::to_string(number);
     return std::string(text.size() < 3 ? 3 - text.size() : 0, '0') + text;
@@ -158,6 +168,62 @@ AddedCharacters::AddedCharacters(const CharacterRegistry& registry) {
             forms_[i].attacks = attacks < kBaseCharacters ? attacks : forms_[i].donor;
         }
     }
+    for (const auto* list : {&edited_, &forms_})
+        for (const AddedForm& form : *list) read_attack_names(form);
+}
+
+// CharacterSelect/SuperAttacks/Skill_<number>_US.txt. The number is that of the attack, or 100 times the character's number more.
+void AddedCharacters::read_attack_names(const AddedForm& added) {
+    const AcceptedMod& mod = *added.form->mod;
+    std::vector<fs::path> folders{mod.folder / "CharacterSelect"};
+    if (const PartSource* own = part_of(added, &PartSources::character_select); own && own->local) folders.insert(folders.begin(), *own->local);
+    std::map<uint32_t, std::string> names;  // by attack
+    for (const fs::path& folder : folders) {
+        std::map<uint32_t, std::string> found[2];  // the ones for any character, and for this one
+        std::error_code error;
+        for (const auto& entry : fs::directory_iterator(folder / "SuperAttacks", error)) {
+            const std::string file = lower(utf8(entry.path().filename()));
+            unsigned number = 0;
+            int end = 0;
+            if (std::sscanf(file.c_str(), "skill_%5u_us.txt%n", &number, &end) != 1 || size_t(end) != file.size() || !is_own_file(entry.path(), mod.folder)) continue;
+            const bool whole = number >= 100;
+            if (whole && number / 100 != added.form->number) continue;
+            std::ifstream stream(entry.path(), std::ios::binary);
+            std::string text(256, 0);
+            text.resize(size_t(stream.read(text.data(), std::streamsize(text.size())).gcount()));
+            if (text.starts_with("\xEF\xBB\xBF")) text.erase(0, 3);
+            text = text.substr(0, text.find_first_of(std::string_view("\r\n\0", 3)));
+            if (text.empty() || !is_utf8(text)) {
+                if (std::ranges::find(diagnostics_, entry.path(), &Diagnostic::path) == diagnostics_.end())
+                    diagnostics_.push_back({"attack_name_ignored", mod.manifest.id, "it must be a line of UTF-8 text", entry.path()});
+                continue;
+            }
+            found[whole][number % 100] = text;
+        }
+        for (auto* const list : {&found[1], &found[0]}) names.merge(*list);
+    }
+    for (auto& [attack, name] : names) attack_names_.push_back({added.id, attack, std::move(name)});
+}
+
+uint32_t AddedCharacters::attack_name(uint32_t id, uint32_t attack) const {
+    for (size_t i = 0; i < attack_names_.size(); ++i)
+        if (attack_names_[i].id == id && attack_names_[i].attack == attack) return uint32_t(kGameAttackNames + i);
+    return 0;
+}
+
+void AddedCharacters::extend_attack_names(PackedFile& file) {
+    Bytes& screen_data = part_named(file, "battle_screen_main_").data;
+    PackedFile screen = read_nested_file(screen_data);
+    Bytes& texts_data = part_named(screen, "L_Skill_").data;
+    PackedFile texts = read_nested_file(texts_data);
+    if (texts.parts.size() != kGameAttackNames) throw std::runtime_error("the game's file has another number of attack names");
+    for (const AttackName& own : attack_names_) {
+        Bytes text(2 * kNameSize);
+        put_name(text, 0, own.name, text.size());
+        texts.parts.push_back({{}, "Skill_" + std::to_string(texts.parts.size()), std::move(text)});
+    }
+    texts_data = pack(texts);
+    screen_data = pack(screen);
 }
 
 Bytes AddedCharacters::transformer_row(const AddedForm& added) const {

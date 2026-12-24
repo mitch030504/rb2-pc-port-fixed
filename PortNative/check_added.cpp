@@ -58,6 +58,20 @@ int main(int argc, char** argv) try {
                 if (const uint32_t word = read_u32(menu, form.id * 56 + i * 4); word != 0x01010101) std::printf(" %zu=%u", i, word);
             std::printf("\n");
         }
+    // The texts of the attacks: 353 of the game and the mods' behind them.
+    PackedFile texts{1, 16, {}};
+    for (int i = 0; i < 353; ++i) texts.parts.push_back({{}, "Skill", {0xFF, 0xFE, 'x', 0, 0, 0}});
+    PackedFile screen{1, 16, {{{}, "L_Skill_US.pak", pack(texts)}, {{}, "other.spr", {1, 2}}}};
+    PackedFile screen_file{1, 2048, {{{}, "battle_screen_main_US_m.pak", pack(screen)}, {{}, "other.pak", {3}}}};
+    added.extend_attack_names(screen_file);
+    const auto names = read_nested_file(read_nested_file(screen_file.parts.at(0).data).parts.at(0).data).parts;
+    for (const AttackName& own : added.attack_names()) {
+        const uint32_t number = added.attack_name(own.id, own.attack);
+        std::printf("%u attack %u = text %u:", own.id, own.attack, number);
+        const Bytes& text = names.at(number).data;
+        for (size_t i = 0; i + 1 < text.size() && (text[i] || text[i + 1]); i += 2) std::printf(" %x", text[i] | text[i + 1] << 8);
+        std::printf("\n");
+    }
     for (int i = 2; i < argc; ++i) {
         const AddedFile found = added.find(argv[i]);
         const std::string path = argv[i];

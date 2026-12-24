@@ -211,12 +211,22 @@ std::shared_ptr<IFileSystemProvider> FindMods(const fs::path& game, const fs::pa
     if (!added.characters->forms().empty() || !added.characters->edited().empty()) try {
         constexpr uint32_t kMenuFile = 22, kFightFile = 53;
         const std::string boot_file = "st_pack_boot_pt_x360.afs", others_file = "st_pack_battle_others_pt_x360.afs";
-        const auto edited = found.replacements.find("operate_resident_param.pak"), packed = found.replacements.find("operate_resident_param.zpak");
-        const auto mod = edited != found.replacements.end() ? edited : packed;
         const fs::path cache = modloader / "Cache" / "AddedCharacters";
+        // A file of the fight screen, from a mod if one replaces it.
+        const auto fight_file = [&](const std::string& name, uint32_t number) {
+            for (const char* end : {".pak", ".zpak"})
+                if (const auto mod = found.replacements.find(name + end); mod != found.replacements.end()) return read_file(mod->second.path);
+            return mods::read_archived_file(locate(game, others_file), number);
+        };
         by_number["boot"][kMenuFile] = write_tables(mods::read_archived_file(locate(game, boot_file), kMenuFile), cache, "menu.pak", &mods::AddedCharacters::extend_menu_file);
-        by_number["battle_others"][kFightFile] = write_tables(mod != found.replacements.end() ? read_file(mod->second.path) : mods::read_archived_file(locate(game, others_file), kFightFile),
-                                                              cache, "fight.pak", &mods::AddedCharacters::extend_fight_file);
+        by_number["battle_others"][kFightFile] = write_tables(fight_file("operate_resident_param", kFightFile), cache, "fight.pak", &mods::AddedCharacters::extend_fight_file);
+        if (!added.characters->attack_names().empty())
+            for (const std::string language : {"DE", "FR", "IT", "JP", "SP", "US"}) {
+                const std::string name = "battle_screen_main_" + language + "_m";
+                const std::string_view names(others, sizeof others);
+                const uint32_t number = uint32_t(std::ranges::count(names.substr(0, names.find(name + ".zpak")), '\n'));
+                by_number["battle_others"][number] = write_tables(fight_file(name, number), cache, ("names_" + language + ".pak").c_str(), &mods::AddedCharacters::extend_attack_names);
+            }
         collect_files();
         for (const auto& d : added.characters->diagnostics()) REXLOG_INFO("mods: {} {}: {}", d.status, d.mod, d.message);
         for (const auto& form : added.characters->forms())

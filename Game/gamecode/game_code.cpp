@@ -9,6 +9,13 @@ extern "C" int _fltused = 1;  // the compiler asks for it wherever there is floa
 #define EXPORT extern "C" __attribute__((visibility("default")))
 #endif
 
+// After "cmpwi rN,100" where that means "is it a character?", see rb2_manifest.toml. Added ones are 101 to 127; 100 is nobody.
+void CompareCharacter(PPCRegister& number, PPCCRRegister& result) {
+    result.lt = number.s32 < 128 && number.s32 != 100;
+    result.gt = !result.lt;
+    result.eq = 0;
+}
+
 #define HOOK(address)                                                                        \
     static PPCFunc* replacement_##address;                                                   \
     REX_RECOMPILED_CODE_SECTION REX_EXTERN(sub_##address) {                                  \
