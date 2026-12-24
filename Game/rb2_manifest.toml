@@ -104,3 +104,11 @@ address = 0x82267A94
 name = "CompareCharacter"
 registers = ["r10", "cr6"]
 after_instruction = true
+
+# Models list the bones that move their other bones in a mask of 256 bits (+0 to +31 of [model+1832]). A larger model of a mod reads on
+# behind it, and the game then writes past the end of its list.
+[[entrypoint.midasm_hook]]
+address = 0x821317D8
+name = "CheckMarkedBone"
+registers = ["r30", "r4"]
+after_instruction = true

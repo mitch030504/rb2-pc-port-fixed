@@ -16,6 +16,11 @@ void CompareCharacter(PPCRegister& number, PPCCRRegister& result) {
     result.eq = 0;
 }
 
+// After the test of a bone's bit in a mask that has only 256, see rb2_manifest.toml.
+void CheckMarkedBone(PPCRegister& bone, PPCRegister& marked) {
+    if (bone.u32 > 255) marked.u64 = 0;
+}
+
 #define HOOK(address)                                                                        \
     static PPCFunc* replacement_##address;                                                   \
     REX_RECOMPILED_CODE_SECTION REX_EXTERN(sub_##address) {                                  \
