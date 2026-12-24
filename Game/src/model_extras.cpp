@@ -2,9 +2,12 @@
 
 #include <bit>
 #include <cmath>
+#include <cstring>
 #include <mutex>
 #include <unordered_map>
 
+#include <rex/kernel/heap.h>
+#include <rex/kernel/thread_state.h>
 #include <rex/logging/log_category.h>
 
 #include "../../PortNative/paths.h"
@@ -107,16 +110,81 @@ void move_face(const Memory& memory, uint32_t model) {
     }
 }
 
+// The look of Raging Blast 1, for costumes whose mod asks for it. As in the original port its shaders are the player's own, and the game sets
+// them up the way it does with its own: in a table of 0x510 bytes with their file, then the shaders by number and by name.
+constexpr uint32_t kShaders = 0x8264C2C0, kTableSize = 0x510, kFirstShader = 4, kEndOfShaders = 0x42C;
+std::unordered_map<uint32_t, uint32_t> first_looks;  // the first game's shader for one of this game's
+Hook take_object{0x823B85E0, nullptr}, make_file{0x823BE8A8, nullptr}, open_file{0x823BF058, nullptr}, fill_table{0x82138228, nullptr};
+
+uint32_t first_game_file(const PPCContext& ctx, uint8_t* base) {
+    constexpr uint32_t kFileObject = 244, kFlags = 136, kKeep = 1;
+    const auto& bytes = GetFirstGameShaders();
+    const uint32_t data = bytes.empty() ? 0 : rex::kernel::ThreadState::Get()->GetAddressSpace()->SystemHeapAlloc(uint32_t(bytes.size()), 128);
+    const uint32_t file = data ? call(take_object, ctx, base, {kFileObject}) : 0;
+    if (!file) return 0;
+    const Memory memory{base};
+    std::ranges::copy(bytes, base + data);
+    call(make_file, ctx, base, {file, data, 0});
+    memory.set(file + kFlags, memory.get(file + kFlags) | kKeep);
+    call(open_file, ctx, base, {file});
+    return file;
+}
+
+// Makes the table: (this game's file of shaders).
+extern Hook make_shaders;
+void MakeShaders(PPCContext& __restrict ctx, uint8_t* base) {
+    const Memory memory{base};
+    const PPCContext own = ctx;
+    const bool is_new = ctx.r3.u32 && !memory.get(kShaders);
+    make_shaders.game(ctx, base);
+    const uint32_t table = memory.get(kShaders);
+    if (!is_new || !table) return;
+    static const uint32_t file = first_game_file(own, base), other = file ? call(take_object, own, base, {kTableSize}) : 0;
+    if (!other) return;
+    // Filling a table also changes objects that both share, so this game's comes last.
+    std::memcpy(base + other, base + table, kTableSize);
+    memory.set(other, file), memory.set(kShaders, other);
+    call(fill_table, own, base, {file});
+    memory.set(kShaders, table);
+    call(fill_table, own, base, {own.r3.u32});
+    const std::lock_guard lock(faces_lock);
+    first_looks.clear();
+    for (uint32_t at = kFirstShader; at < kEndOfShaders; at += 4)
+        if (const uint32_t from = memory.get(table + at), to = memory.get(other + at); from && to && from != to) first_looks[from] = to;
+    REXLOG_INFO("mods: {} shaders of Raging Blast 1", first_looks.size());
+}
+Hook make_shaders{0x82137C50, MakeShaders};
+
+// Again for each picture, because the game may have made the model anew in the same place; its materials then have the usual shaders.
+void change_look(const Memory& memory, uint32_t model) {
+    constexpr uint32_t kMaterials = 300, kMaterialList = 404, kMaterial = 20, kMostMaterials = 512;
+    const std::lock_guard lock(faces_lock);
+    if (first_looks.empty()) return;
+    const Wearer wearer = wearer_of(memory, model);
+    if (!wearer.costume || !GetAddedCharacters() || !GetAddedCharacters()->first_game_shaders(wearer.character, wearer.costume)) return;
+    const uint32_t count = memory.get(model + kMaterials), list = memory.get(model + kMaterialList);
+    if (!list || count > kMostMaterials) return;
+    const auto change = [&](uint32_t object, uint32_t from, uint32_t end) {
+        for (uint32_t at = object + from; object && at < object + end; at += 4)
+            if (const auto look = first_looks.find(memory.get(at)); look != first_looks.end()) memory.set(at, look->second);
+    };
+    for (uint32_t row = list; row < list + count * kMaterial; row += kMaterial) {
+        change(memory.get(row), 344, 352), change(memory.get(row + 4), 344, 352);  // for vertices and for pixels, as last drawn
+        change(memory.get(row + 8), 20, 44);                                       // and what the game takes these from: three times both
+    }
+}
+
 // The last step before a model's bones go to their places in the world: (model). Here the game adds what the eyes and the mouth do to them.
 extern Hook finish_bones;
 void FinishBones(PPCContext& __restrict ctx, uint8_t* base) {
     const uint32_t model = ctx.r3.u32;
     finish_bones.game(ctx, base);
     if (!GetModelFiles().faces.empty()) move_face({base}, model);
+    change_look({base}, model);
 }
 Hook finish_bones{0x8212ACC8, FinishBones};
 
-Hook* const all[] = {&finish_bones};
+Hook* const all[] = {&finish_bones, &make_shaders, &take_object, &make_file, &open_file, &fill_table};
 
 }  // namespace
 

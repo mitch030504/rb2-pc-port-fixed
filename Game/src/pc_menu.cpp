@@ -14,6 +14,7 @@
 #include <memory>
 #include <mutex>
 
+#include "character_select.h"
 #include "pad.h"
 #include "photo_mode.h"
 
@@ -32,7 +33,7 @@ public:
     REX_SETTING(bool, rising_rocks, false, "Stones and dust rise round a fighter who charges ki");
     REX_SETTING(bool, raging_rain, false, "Rain falls while a fighter is in Raging Soul");
     REX_SETTING(bool, planet_destruction, false, "An ultimate attack on a weakened opponent is seen from space");
-    REX_SETTING(std::string, character_select, "rb2", "Character select screen: the game's, or a list with fighters in 3D", rex::Allowed("rb2", "zero"));
+    REX_SETTING(std::string, character_select, "rb2", "Character select screen: the game's, or a list with fighters in 3D", rex::Allowed("rb2", "zero", "rb1"));
     REX_SETTING(i32, select_stage, 0, "Stage of the Sparking! ZERO character select", rex::Range{0, 13});
     REX_SETTING(bool, select_stand, false, "Fighters stand at ease in the Sparking! ZERO character select");
     REX_SETTING(bool, unlock_all, false, "Unlocks everything in the save file, the next time the game saves. Turns itself off then");
@@ -168,7 +169,11 @@ private:
         apply(pc.rising_rocks, on_off("Rising Rocks", "Stones and dust rise round a fighter who charges ki.", pc.rising_rocks.Get()));
         apply(pc.raging_rain, on_off("Raging Rain", "It rains while a fighter is in Raging Soul.", pc.raging_rain.Get()));
         apply(pc.planet_destruction, on_off("Planet Destruction", "An ultimate attack on an opponent with less than 45% health is seen from space. Always off online.", pc.planet_destruction.Get()));
-        apply(pc.character_select, std::string(choice("Character Select", "Sparking! ZERO shows the fighters in 3D on a stage, with a list at the side. Online keeps the game's own.", std::array{"Raging Blast 2", "Sparking! ZERO"}, pc.character_select.Get() == "zero") ? "zero" : "rb2"));
+        const std::string look = pc.character_select.Get();
+        const char* const about = "Sparking! ZERO shows the fighters in 3D on a stage, with a list at the side. Online keeps the game's own.";
+        if (!FirstGameItems()) apply(pc.character_select, std::string(choice("Character Select", about, std::array{"Raging Blast 2", "Sparking! ZERO"}, look == "zero") ? "zero" : "rb2"));
+        else apply(pc.character_select, std::string(std::array{"rb2", "zero", "rb1"}[size_t(choice("Character Select", "Raging Blast 1 opens on the page with the characters of that game. Sparking! ZERO shows the fighters in 3D on a stage, with a list at the side.",
+                                                                                                std::array{"Raging Blast 2", "Sparking! ZERO", "Raging Blast 1"}, look == "zero" ? 1 : look == "rb1" ? 2 : 0))]));
         ImGui::SeparatorText("Controls");
         apply(pc.control_style, std::string(choice("Buttons in a fight", "Menus keep the game's buttons. For a layout of your own, use Options, Controller in the game's main menu.", std::array{"Raging Blast 2", "Budokai Tenkaichi 3"}, pc.control_style.Get() == "bt3") ? "bt3" : "rb2"));
         apply(pc.instant_triggers, on_off("Instant triggers", "A trigger counts as fully pressed as soon as it moves. Leave it off if your triggers do not return all the way.", pc.instant_triggers.Get()));
@@ -328,6 +333,7 @@ bool Fps120() { return pc.frame_rate.Get() == 120; }
 bool VSync() { return program->GetGraphics().GetSettings().vsync.Get(); }
 bool RagingRain() { return pc.raging_rain.Get(); }
 bool SparkingSelect() { return pc.character_select.Get() == "zero"; }
+bool FirstGameSelect() { return pc.character_select.Get() == "rb1"; }
 SelectView GetSelectView() { return {pc.select_stage.Get(), pc.select_stand.Get()}; }
 void SetSelectView(SelectView view, bool keep) {
     (void)pc.select_stage.Set(rex::SettingLayer::kRuntime, view.stage), (void)pc.select_stand.Set(rex::SettingLayer::kRuntime, view.at_ease);

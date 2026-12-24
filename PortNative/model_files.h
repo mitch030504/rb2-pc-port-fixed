@@ -7,6 +7,7 @@
 
 #include "character_folders.h"
 #include "face_poses.h"
+#include "packed_file.h"
 
 namespace rb2::modloader {
 
@@ -25,6 +26,10 @@ struct ModelFiles {
     // `folder` is the mod's; empty for a character of the base game, whose costumes may come from any mod.
     const ModelFace* face(const std::filesystem::path& folder, uint32_t character, uint32_t costume, bool damaged) const;
 };
+
+// The shaders of Raging Blast 1's characters from the player's own copy of that game: db_character_shader_x360.spr out of db_font_pad_PS3_s.zpak,
+// in content/rb1/shaders or Modloader/Shaders/RB1. Empty without that file. Throws std::runtime_error if it is something else.
+Bytes read_first_game_shaders(const std::filesystem::path& modloader);
 
 // Each file of these kinds that is not used gets a diagnostic, with its path from the folder Characters as the mod's name.
 ModelFiles find_model_files(const std::filesystem::path& modloader, std::vector<Diagnostic>& diagnostics);

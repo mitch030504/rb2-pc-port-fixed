@@ -156,6 +156,7 @@ AddedCharacters::AddedCharacters(const CharacterRegistry& registry) {
         for (const RegisteredForm* form : own) {
             AddedForm added{uint32_t(kFirst + forms_.size()), 0, 0, 0, mod->config ? mod->config->name : mod->manifest.name, {}, form};
             if (const Form* config = config_of(added); config && (own.size() > 1 || id < kBaseCharacters)) added.form_name = config->name;
+            if (const Form* config = config_of(added)) added.first_game = config->select_tab == "RB1";
             forms_.push_back(added);
         }
         // All forms are in the menus with the same character.
@@ -180,13 +181,15 @@ uint8_t AddedCharacters::number_in_game(uint32_t in_mod) const {
     return in_mod < kBaseCharacters ? uint8_t(in_mod) : kNobody;
 }
 
-std::string AddedCharacters::costume_name(uint32_t id, uint32_t costume) const {
+std::string AddedCharacters::costume_text(uint32_t id, uint32_t costume, std::map<uint32_t, std::string> Form::*texts) const {
     for (const auto* list : {&forms_, &edited_})
         for (const AddedForm& added : *list)
             if (const Form* const form = added.id == id && added.form ? config_of(added) : nullptr)
-                if (const auto name = form->costume_names.find(costume); name != form->costume_names.end()) return name->second;
+                if (const auto text = (form->*texts).find(costume); text != (form->*texts).end()) return text->second;
     return {};
 }
+std::string AddedCharacters::costume_name(uint32_t id, uint32_t costume) const { return costume_text(id, costume, &Form::costume_names); }
+bool AddedCharacters::first_game_shaders(uint32_t id, uint32_t costume) const { return costume_text(id, costume, &Form::costume_shaders).starts_with("rb1"); }
 
 const FormExtras* AddedCharacters::extras(uint32_t id) const {
     const auto found = std::ranges::find(extras_, id, &FormExtras::id);

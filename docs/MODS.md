@@ -32,6 +32,20 @@ anywhere in the mod. This was made from the original's reader; it was not tried 
 | `.xv2face` | Moves the bones of the face for each picture of the eyes and the mouth, in fights. A costume without one takes that of another costume, if its model has all the bones |
 | `.xv2char`, `.szchar`, `.szshade`, `.szface`, `.xv2anim`, `.xv2pack`, `.utfur`, `costume_glow.json`, `tail_physics.json`, `sz_physics.json` | Nothing yet. The log says so for each file; the character is there with its normal model |
 
+## Characters of Raging Blast 1
+
+The original port can use what a player took from their own copy of the first game. This port reads the same folders, beside `Modloader`; none of it comes
+with this project. It was tested with stand-ins made from Raging Blast 2's own files, because there was no copy of the first game to try.
+
+| Folder | What it is |
+|---|---|
+| `content/rb1/characters` | Mod folders like those in `Modloader/Characters`, which win over them |
+| `content/rb1/maps` | `maps.tsv` and its folders, as in `Modloader/Maps` |
+| `content/rb1/shaders/000022__db_font_pad_PS3_s.zpak`, or `Modloader/Shaders/RB1/db_font_pad_PS3_s.zpak` | The first game's way of drawing characters. A form of a character asks for it for each costume, in fights: `"costume_shaders": {"1": "rb1"}` |
+
+A form with `"select_tab": "RB1"` comes before the other added characters on the select screen, in a tab of its own in the Sparking! ZERO look. With
+such a form installed, PC Settings has a third look, Raging Blast 1, which opens on these characters. All mods together can add 27 forms.
+
 ## New stages
 
 `Modloader/Maps/maps.tsv`, or `Maps/maps.tsv` in a `.rb2mod`. The first line has the names of the columns, separated by tabs, then one line for each stage:

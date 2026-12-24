@@ -9,6 +9,11 @@
 using namespace rb2::modloader;
 
 int main(int argc, char** argv) {
+    try {
+        std::printf("shaders: %zu bytes\n", read_first_game_shaders(argv[1]).size());
+    } catch (const std::exception& error) {
+        std::puts(error.what());
+    }
     std::vector<Diagnostic> diagnostics;
     const ModelFiles files = find_model_files(argv[1], diagnostics);
     for (const ModelFace& face : files.faces) {

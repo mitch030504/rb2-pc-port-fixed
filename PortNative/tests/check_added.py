@@ -4,6 +4,7 @@ import json, pathlib, shutil, struct, subprocess, sys, tempfile, zlib
 
 MOD = {"schema_version": 4, "id": 304, "name": "Mixed Fighter", "extends": "rb2:characters/007", "forms": [
     {"id": 304, "name": "Base", "model": "rb2:characters/012", "audio": {"voice": "local:voice", "voice_layout": "rb2:voices/012"}}, {"id": 306, "name": "Second Form", "model": "rb2:characters/005", "attacks": "rb2:attacks/012"}]}
+MOD["forms"][1].update(select_tab="RB1", costume_shaders={"1": "rb2", "2": "rb1_sz"})
 MOD["forms"][0]["transformer"] = {"branches": [{"destination_id": 306, "ki_cost": 30, "animation": 0, "state": 0, "start_voice": False, "arrival_face": False}],
     "fusion": {"trigger_partner_id": 306, "visual_partner_id": 306, "branches": [{"destination_id": 17, "ki_cost": 0, "animation": 0}]}}
 MOD["forms"][0].update(power_battle={"default": 17}, selection_rules={"category_mask": 5}, presets=[{"name": "P", "items": [3, *[None] * 8, 377], "skills": [2, 6, 3, 7, 9]}] * 4)
@@ -150,7 +151,7 @@ assert extras == ["form_file_ignored cancel must have 32 numbers",
                   + ", preset 2 items 8 2000000" * 4 + ", rules 5, loop 1, cancels 15 of 16: 258 7",
                   "102 extras: sounds -1 11, loop 1, cancels 0"], extras
 lines = [line for line in lines if line not in extras]
-assert lines[:3] == ["101 from 7: Mixed Fighter/Base", "102 from 7: Mixed Fighter/Second Form", "103 from 5: Changed/New Form"], lines[:3]
+assert lines[:3] == ["101 from 7: Mixed Fighter/Base", "102 from 7: Mixed Fighter/Second Form RB1 shaders", "103 from 5: Changed/New Form"], lines[:3]
 # Parameters: bytes that a mod changes in rows of the base game, then the start of the added rows.
 assert lines[3:5] == ["5: 0=1 1=2 2=3 3=4 4=63 5=192 6=0 7=0 140=9 146=1 147=2", "9: 147=77"], lines[3:5]
 assert lines[5:8] == ["7 " * 19] * 2 + ["5 " * 19], lines[5:8]

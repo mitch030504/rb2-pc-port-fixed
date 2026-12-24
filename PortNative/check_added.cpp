@@ -17,7 +17,7 @@ int main(int argc, char** argv) try {
     const auto folders = scan_mod_folders(argv[1]);
     const CharacterRegistry registry = register_characters(folders.mods);
     AddedCharacters added(registry);
-    for (const auto& form : added.forms()) std::printf("%u from %u: %s/%s\n", form.id, form.donor, form.name.c_str(), form.form_name.c_str());
+    for (const auto& form : added.forms()) std::printf("%u from %u: %s/%s%s%s\n", form.id, form.donor, form.name.c_str(), form.form_name.c_str(), form.first_game ? " RB1" : "", added.first_game_shaders(form.id, 2) ? " shaders" : "");
 
     PackedFile tables{1, 16, {}};
     for (const auto& [name, size] : {std::pair{"db_op_prm_resident_character_inf", 148}, {"db_op_prm_resident_transformer_i", 33}}) {

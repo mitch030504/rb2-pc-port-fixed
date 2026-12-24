@@ -22,6 +22,8 @@ const rb2::modloader::ButtonIcons* GetButtonIcons();
 rb2::modloader::Bytes ReadProgressFile(uint32_t number);
 // After FindMods. Null when no mod adds a character that can be used.
 const rb2::modloader::AddedCharacters* GetAddedCharacters();
+// After FindMods. The shaders of characters from the player's own Raging Blast 1, or empty.
+const rb2::modloader::Bytes& GetFirstGameShaders();
 // The files of added characters and stages are behind the archive of characters. The game gets numbers for them that go on from the archive's last one.
 struct AddedFilePlace {
     uint32_t number;

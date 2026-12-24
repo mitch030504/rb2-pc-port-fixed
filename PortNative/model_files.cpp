@@ -6,6 +6,7 @@
 #include <map>
 #include <tuple>
 
+#include "asset_name.h"
 #include "mod_file.h"
 #include "paths.h"
 
@@ -58,6 +59,24 @@ const ModelFace* ModelFiles::face(const fs::path& folder, uint32_t character, ui
     for (const ModelFace& f : faces)
         if (f.character == character && (folder.empty() || is_inside(f.file, folder)) && (!best || rank(f) < rank(*best))) best = &f;
     return best;
+}
+
+Bytes read_first_game_shaders(const fs::path& modloader) {
+    for (const fs::path& folder : {first_game_folder(modloader, "shaders"), modloader / "Shaders" / "RB1"}) {
+        std::error_code error;
+        for (const auto& entry : fs::directory_iterator(folder, error)) {
+            if (lower(without_index(utf8(entry.path().filename()))) != "db_font_pad_ps3_s.zpak" || !is_own_file(entry.path(), folder)) continue;
+            PackedFile packed = read_packed_file(entry.path());
+            const auto part = std::ranges::find(packed.parts, "db_character_shader_x360.spr", &PackedFile::Part::name);
+            // Its head has the sizes of what follows, and the game believes them.
+            constexpr uint32_t kHead = 64, kKind = 0x53505233;  // SPR3
+            uint64_t size = kHead;
+            for (size_t at = 20; part != packed.parts.end() && at < 36; at += 4) size += read_u32(part->data, at);
+            if (part == packed.parts.end() || read_u32(part->data, 0) != kKind || size > part->data.size()) throw std::runtime_error(utf8(entry.path().filename()) + " has no shaders of characters");
+            return std::move(part->data);
+        }
+    }
+    return {};
 }
 
 ModelFiles find_model_files(const fs::path& modloader, std::vector<Diagnostic>& diagnostics) {

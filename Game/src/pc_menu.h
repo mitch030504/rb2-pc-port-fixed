@@ -26,6 +26,7 @@ bool RisingRocks();
 bool PlanetDestruction();
 // Whether the select screen shows a list and fighters in 3D.
 bool SparkingSelect();
+bool FirstGameSelect();  // opens on the characters of Raging Blast 1
 // The stage behind the fighters there and how they stand. `keep` writes it to the disk.
 struct SelectView {
     int stage;

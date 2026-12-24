@@ -15,6 +15,7 @@ std::string PageText(uint32_t player);  // which page a player has in the game's
 // The characters as a list, for the "Sparking! ZERO" style. Items are places in the grid, and from kGameItems on added characters.
 constexpr int kGameItems = 68;
 int AddedItems();
+int FirstGameItems();  // of those, the first ones: characters of Raging Blast 1
 int ItemUnderCursor(uint8_t* base, uint32_t player);
 const std::array<int, kGameItems>& GameItems(uint8_t* base);  // in the order of the list
 uint32_t ItemPicture(PPCContext& ctx, uint8_t* base, int item);

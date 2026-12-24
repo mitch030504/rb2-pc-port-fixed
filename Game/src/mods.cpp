@@ -128,6 +128,7 @@ struct Added {
     std::vector<mods::Aura> auras;
     mods::Features features;
     mods::ModelFiles model_files;
+    mods::Bytes first_game_shaders;
     mods::UltimateItems ultimate_items;
     fs::path modloader;
     std::vector<fs::path> files;          // go behind the others in the archive of characters
@@ -188,6 +189,7 @@ const std::vector<mods::Stage>& GetStages() { return added.stages; }
 const std::vector<fs::path>& GetSongs() { return added.songs; }
 const std::vector<mods::Aura>& GetAuras() { return added.auras; }
 const mods::Features& GetFeatures() { return added.features; }
+const mods::Bytes& GetFirstGameShaders() { return added.first_game_shaders; }
 const mods::ModelFiles& GetModelFiles() { return added.model_files; }
 const mods::UltimateItems& GetUltimateItems() { return added.ultimate_items; }
 fs::path GetUltimateFile(const char* name) { return added.modloader / "UltimateCustomize" / name; }
@@ -255,7 +257,7 @@ std::shared_ptr<IFileSystemProvider> FindMods(const fs::path& game, const fs::pa
         added.characters.reset();
         by_number.clear();
     }
-    if (added.characters && added.characters->forms().empty()) added.characters.reset();
+    if (added.characters && added.characters->forms().empty() && added.characters->edited().empty()) added.characters.reset();
     std::vector<mods::Diagnostic> stage_diagnostics;
     added.stages = mods::find_stages(modloader, stage_diagnostics, [&](const std::string& name) {
         const std::string_view names(maps, sizeof maps);
@@ -266,6 +268,11 @@ std::shared_ptr<IFileSystemProvider> FindMods(const fs::path& game, const fs::pa
     added.features = mods::find_features(modloader, stage_diagnostics);
     added.ultimate_items = mods::find_ultimate_items(modloader, GetUltimateFile("rows.txt"), stage_diagnostics);
     added.model_files = mods::find_model_files(modloader, stage_diagnostics);
+    try {
+        added.first_game_shaders = mods::read_first_game_shaders(modloader);
+    } catch (const std::exception& error) {
+        REXLOG_WARN("mods: no shaders of Raging Blast 1: {}", error.what());
+    }
     if (!added.features.sound.empty()) REXLOG_INFO("mods: the rain has a sound");
     added.files.insert(added.files.end(), added.songs.begin(), added.songs.end());
     for (const auto& d : stage_diagnostics) REXLOG_INFO("mods: {} {}: {}", d.status, d.mod, d.message);

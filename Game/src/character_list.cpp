@@ -79,9 +79,10 @@ void DrawGrid(PPCContext& __restrict ctx, uint8_t* base) {
     list.age = is_new ? 0 : list.age + 1, list.last = frame;
 
     const int item = ItemUnderCursor(base, player);
-    const bool added = item >= kGameItems;
+    const bool added = item >= kGameItems, first_game = added && item < kGameItems + FirstGameItems();
+    const int begin = kGameItems + (first_game ? 0 : FirstGameItems());
     const auto& own = GameItems(base);
-    const int count = added ? AddedItems() : kGameItems, at = added ? item - kGameItems : int(std::ranges::find(own, item) - own.begin());
+    const int count = first_game ? FirstGameItems() : added ? AddedItems() - FirstGameItems() : kGameItems, at = added ? item - begin : int(std::ranges::find(own, item) - own.begin());
     const int rows = (std::max(count, kColumns * kRows) + kColumns - 1) / kColumns, row = at / kColumns;
     const float goal = std::clamp(float(row) - 2, 0.f, float(rows - kRows)) * kStep, left = player ? kScreen - kMargin - kStep * kColumns : kMargin;
     list.scroll = is_new ? goal : list.scroll + (goal - list.scroll) * .28f;
@@ -104,7 +105,7 @@ void DrawGrid(PPCContext& __restrict ctx, uint8_t* base) {
     for (int i = 0; i < count; ++i) {
         const Box box{left + float(i % kColumns) * kStep, kTop + float(i / kColumns) * kStep - list.scroll, kSize, kSize};
         if (box.y > kBottom || box.y + kSize < kTop) continue;
-        const int here = added ? kGameItems + i : own[size_t(i)];
+        const int here = added ? begin + i : own[size_t(i)];
         std::vector<Corner> picture;
         add_box(picture, box, color({1, 1, 1}, (ItemOpen(base, here) ? 1.f : .18f) * shown));
         draw_boxes(ctx, base, picture, ItemPicture(ctx, base, here));
@@ -112,7 +113,10 @@ void DrawGrid(PPCContext& __restrict ctx, uint8_t* base) {
 
     const auto tab = [&](float from, std::string_view name, bool chosen) { write(ctx, base, left + from, 96, .62f, chosen ? color({1, 1, 1}, shown) : color({.6f, .6f, .65f}, .8f * shown), name); };
     tab(0, "Characters", !added);
-    if (AddedItems()) tab(170, "Add-ons", added), write(ctx, base, left + 268, 101, .4f, color({.8f, .8f, .8f}, shown), PlayStationIcons() ? "L1 / R1" : "LB / RB");
+    float right = FirstGameItems() ? 146 : 170;
+    if (FirstGameItems()) tab(right, "RB1", first_game), right += 52;
+    if (AddedItems() > FirstGameItems()) tab(right, "Add-ons", added && !first_game), right += 98;
+    if (AddedItems()) write(ctx, base, left + right, 101, .4f, color({.8f, .8f, .8f}, shown), PlayStationIcons() ? "L1 / R1" : "LB / RB");
     const bool open = view_menu.player == int(player);
     constexpr float kWide = 370;
     const float side = player ? left - kWide - 30 : left + kStep * kColumns + 40;

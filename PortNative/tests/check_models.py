@@ -50,6 +50,19 @@ with tempfile.TemporaryDirectory() as temp:
     assert "model_file_ignored w/face.xv2face: its name does not say which model it is for, as chara_304_1p does" in ignored
     assert all(sum(line.startswith(f"model_file_ignored {name}: ") for line in ignored) == 1 for name in unused) and len(ignored) == len(WRONG) + 1 + len(unused), ignored
 
+    # What a player took from Raging Blast 1 lies beside the folder Modloader, as for the original port.
+    put("game/content/rb1/characters/r/chara_001_1p.xv2face", FACE)
+    first = lambda: subprocess.run([sys.argv[1], root / "game" / "Modloader"], capture_output=True, encoding="utf-8", check=True).stdout.splitlines()
+    assert first()[:2] == ["shaders: 0 bytes", "face chara_001_1p.xv2face"], first()[:2]
+    shaders = struct.pack(">9I", 0x53505233, 65537, 2, 0, 0, 1, 2, 3, 4) + bytes(28 + 10)
+    head = lambda name, data: struct.pack(">4s4I", b"STPK", 1, 1, 16, 0)[:16] + struct.pack(">4I32s", 64, len(data), 0, 0, name) + data
+    for at, data in (("content/rb1/shaders/000022__", shaders), ("Modloader/Shaders/RB1/", shaders + b"longer")):
+        put(f"game/{at}db_font_pad_PS3_s.zpak", head(b"db_character_shader_x360.spr", data))
+        assert first()[0] == f"shaders: {len(data)} bytes", first()[0]
+        put(f"game/{at}db_font_pad_PS3_s.zpak", head(b"db_character_shader_x360.spr", data[:70]))
+        assert first()[0].endswith("db_font_pad_PS3_s.zpak has no shaders of characters"), first()[0]
+        (root / f"game/{at}db_font_pad_PS3_s.zpak").unlink()
+
     # Damaged files: each is used or refused with a message, and none stops the program.
     chance = random.Random(4)
     for i in range(500):

@@ -78,7 +78,19 @@ int added_count() { return GetAddedCharacters() ? int(GetAddedCharacters()->form
 int page_count() { return pages.split ? 2 + (added_count() + kHalf - 1) / kHalf : 1 + (added_count() + kPlaces - 1) / kPlaces; }
 void set_page(uint32_t player, int page) { pages.split ? void(pages.page[player] = page) : pages.page.fill(page); }
 int home(uint32_t player) { return pages.split ? int(player) : 0; }
-const rb2::modloader::AddedForm* added_at(int item) { return item >= kPlaces && item < kPlaces + added_count() ? &GetAddedCharacters()->forms()[size_t(item - kPlaces)] : nullptr; }
+// Those of Raging Blast 1 come first, as in the original port.
+const std::vector<const rb2::modloader::AddedForm*>& added_items() {
+    static const auto items = [] {
+        std::vector<const rb2::modloader::AddedForm*> list;
+        for (const bool first : {true, false})
+            for (int i = 0; i < added_count(); ++i)
+                if (const auto& form = GetAddedCharacters()->forms()[size_t(i)]; form.first_game == first) list.push_back(&form);
+        return list;
+    }();
+    return items;
+}
+const rb2::modloader::AddedForm* added_at(int item) { return item >= kPlaces && item < kPlaces + added_count() ? added_items()[size_t(item - kPlaces)] : nullptr; }
+int item_of(uint32_t form) { return kPlaces + int(std::ranges::find(added_items(), form, &rb2::modloader::AddedForm::id) - added_items().begin()); }
 
 // Calls use(cell, item) for all places of a player's page.
 template <typename Use>
@@ -190,13 +202,20 @@ constexpr int kListColumns = 4;
 int list_step(uint8_t* base, int item, uint32_t buttons, uint32_t directions) {
     const auto& own = GameItems(base);
     const bool added = item >= kPlaces;
-    if (const bool other = buttons & (kShoulderLeft | kShoulderRight); other && added_count()) return added ? own[0] : kPlaces;
-    const int count = added ? added_count() : kPlaces, rows = (count + kListColumns - 1) / kListColumns;
-    int at = added ? item - kPlaces : int(std::ranges::find(own, item) - own.begin());
+    if (const int step = bool(buttons & kShoulderRight) - bool(buttons & kShoulderLeft)) {
+        const std::array firsts{0, kPlaces, kPlaces + FirstGameItems(), kPlaces + added_count()};  // of the tabs, and the end
+        int tab = item < firsts[1] ? 0 : item < firsts[2] ? 1 : 2;
+        do tab = (tab + step + 3) % 3;
+        while (firsts[size_t(tab)] == firsts[size_t(tab) + 1]);
+        return tab ? firsts[size_t(tab)] : own[0];
+    }
+    const int begin = item < kPlaces + FirstGameItems() ? kPlaces : kPlaces + FirstGameItems();
+    const int count = !added ? kPlaces : begin == kPlaces && FirstGameItems() ? FirstGameItems() : added_count() - FirstGameItems(), rows = (count + kListColumns - 1) / kListColumns;
+    int at = added ? item - begin : int(std::ranges::find(own, item) - own.begin());
     if (at >= count) at = 0;
     if (const int step = bool(directions & kRight) - bool(directions & kLeft)) at = (at + step + count) % count;
     if (const int step = bool(directions & kDown) - bool(directions & kUp)) at = std::min((at / kListColumns + step + rows) % rows * kListColumns + at % kListColumns, count - 1);
-    return added ? kPlaces + at : own[size_t(at)];
+    return added ? begin + at : own[size_t(at)];
 }
 
 // The grid of a player, once per frame: (grid).
@@ -221,7 +240,7 @@ void GridTick(PPCContext& __restrict ctx, uint8_t* base) {
         // Back from a later menu or a fight, while the other player may have turned to another page.
         const uint32_t choice = GetAddedChoice(base, choice_row(memory, player));
         int& item = pages.item[player];
-        if (item == kUnknown) item = choice ? kPlaces + int(choice - rb2::modloader::AddedCharacters::kFirst) : own_item(cell_of(memory, grid));
+        if (item == kUnknown) item = choice ? item_of(choice) : FirstGameSelect() && FirstGameItems() ? kPlaces : own_item(cell_of(memory, grid));
         if (item != item_under(memory, grid)) {
             if (both) split(true);
             else find_item(memory, grid, player, item), fill(ctx, base);
@@ -385,6 +404,7 @@ Hook* const all[] = {&make_fighters, &team_size, &same_fighter, &in_team, &team_
 std::span<Hook* const> CharacterSelectHooks() { return all; }
 
 int AddedItems() { return added_count(); }
+int FirstGameItems() { return int(std::ranges::count(added_items(), true, &rb2::modloader::AddedForm::first_game)); }
 
 int ItemUnderCursor(uint8_t* base, uint32_t player) { return pages.grids[player] ? item_under(Memory{base}, pages.grids[player]) : kNobody; }
 

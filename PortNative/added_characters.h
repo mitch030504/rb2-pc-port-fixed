@@ -21,6 +21,7 @@ struct AddedForm {
     uint32_t attacks = 0;  // the base game character whose attacks it has, for their names
     std::string name, form_name;  // form_name is empty for a character with one form
     const RegisteredForm* form = nullptr;
+    bool first_game = false;  // of Raging Blast 1, says the mod: its select tab is "RB1"
 };
 
 // A mod's own picture (.png) in the place of one that the game has for each character.
@@ -100,6 +101,8 @@ public:
     const FormExtras* extras(uint32_t id) const;
     // What the mod calls a costume (from 1 up) of an added or changed character, or empty.
     std::string costume_name(uint32_t id, uint32_t costume) const;
+    // Whether the mod wants the shaders of Raging Blast 1 for it.
+    bool first_game_shaders(uint32_t id, uint32_t costume) const;
 
     // `path` as the game asks for it, "battle\\character\\common\\chara_101_common_m.pak". Both empty for other files.
     AddedFile find(const std::string& path) const;
@@ -123,6 +126,7 @@ private:
     void read_pictures(const AddedForm& form);
     std::vector<std::filesystem::path> folders_of(const AddedForm& form) const;
     uint8_t number_in_game(uint32_t in_mod) const;
+    std::string costume_text(uint32_t id, uint32_t costume, std::map<uint32_t, std::string> Form::*texts) const;
     void read_attack_names(const AddedForm& form);
     Bytes transformer_row(const AddedForm& form) const;
     void add_transformers(Bytes& table) const;
