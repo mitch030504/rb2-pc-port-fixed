@@ -8,13 +8,14 @@
 #include "clip_camera.h"
 #include "hook.h"
 #include "mods.h"
+#include "planet_destruction.h"
 #include "world_draw.h"
 
 namespace {
 
 // What stands in a moveset at a time of a movement: the time, the kind (16 bits), a value (16 bits) and where the rest is.
-enum Kind : uint32_t { kFirstTrigger = 5, kLastTrigger = 14, kOwnEffect = 20, kSignal = 21, kCamera = 25, kTeleport = 29, kIntroSound = 33 };
-constexpr uint32_t kOfMovement = 0xFE;  // value of kCamera
+enum Kind : uint32_t { kFirstTrigger = 5, kLastTrigger = 14, kOwnEffect = 20, kSignal = 21, kHold = 24, kCamera = 25, kTeleport = 29, kIntroSound = 33 };
+constexpr uint32_t kOfHit = 0xFD, kOfMovement = 0xFE;  // values of kHold and kCamera
 constexpr uint32_t kSkillEffects = 0xFF, kWithBone = 0x100;  // values of kSignal: the effects of the attack itself, and at another bone
 
 // One side's part of the screen; the events of this tick are in here.
@@ -34,6 +35,7 @@ Hook place_of_bone{0x823C5A58, nullptr};   // (model, bone, result, 0)
 Hook turn_of_bone{0x8218F9D0, nullptr};    // (result, side, bone)
 Hook start_effect{0x82242548, nullptr};    // (bank, description, 0)
 Hook signal_effect{0x82242460, nullptr};   // (effects, number, bit); bit 2 ends it
+Hook change_speed{0x8219A770, nullptr};    // (movement of a fighter, 0, 1, 0, 1), by the speed, for how long, 0
 Hook pursue{0x821C7300, nullptr};          // (pursuit, start, distance, 0, 0, 0): puts a fighter beside the opponent within some frames
 
 constexpr struct { uint32_t bank, number; } kEffects[8] = {{17, 0}, {17, 1}, {17, 2}, {18, 0}, {18, 1}, {19, 0}, {19, 1}, {19, 2}};
@@ -45,6 +47,11 @@ struct Side {
     float distance = 0;
     uint32_t ticks = 0, vanishing = 0;
     uint32_t clip = 0, phase = 0;
+    struct {  // stays longer in the reaction to a hit
+        uint32_t ticks = 0, left = 0, frozen = 0, attack = 0;
+        bool seen = false;
+        float percent = -1, speed = 1, length = 24;  // of the reaction; its length in ticks
+    } held;
     struct {
         int32_t effect = -1;
         uint32_t action = 0;  // ends when the fighter does something else; 0: goes on
@@ -114,6 +121,48 @@ void teleport(const PPCContext& ctx, uint8_t* base, uint32_t side, uint32_t figh
     of.moving = true, of.ticks = 0;
     memory.set(state + 80, 0);
     move(ctx, base, fighter, of.distance, true);
+}
+
+// (ticks, ticks without any movement): the opponent takes at least so long to come to itself again.
+void hold(const Memory& memory, uint32_t opponent, uint32_t attack, uint32_t data) {
+    const uint32_t ticks = std::min(memory.get(data), 120u), frozen = memory.get(data + 4);
+    if (!ticks) return;
+    auto& held = sides[opponent].held;
+    if (!held.left) held = {};
+    held.left = ticks == 1 ? 1 : std::max(ticks, held.left);  // 1 ends it
+    held.frozen = ticks == 1 || frozen > 10 ? 0 : frozen;
+    held.attack = attack, held.ticks = 0, held.seen = false;
+}
+
+void hold_on(const PPCContext& ctx, uint8_t* base, uint32_t side, uint32_t at) {
+    constexpr uint32_t kMovement = 0x280, kSpeed = 0xA04, kHitStop = 0xA14;
+    const Memory memory{base};
+    auto& held = sides[side].held;
+    if (!held.left || !--held.left) return;
+    const uint32_t ticks = held.ticks++, attacker = fighter(memory, side ^ 1), action = memory.get(at + Fighter::kAction);
+    if (!attacker || memory.get(attacker + Fighter::kAction) != held.attack) return void(held = {});
+    if (action != 0x59 && action != 0x5A) {
+        if (held.seen || ticks >= 4) held = {};
+        return;
+    }
+    held.seen = true;
+    PPCContext own = ctx;
+    own.r3.u64 = at + kMovement;
+    clip_percent.game(own, base);
+    const float percent = float(own.f1.f64);
+    if (held.percent >= 0 && percent > held.percent + .01f && held.speed > .01f)
+        if (const float length = held.speed * 100 / (percent - held.percent); length > 4 && length < 200) held.length = length;
+    held.percent = percent;
+    if (ticks < held.frozen) {
+        held.speed = 0;
+    } else {
+        if ((memory.get(at + kHitStop) >> 24 & 1) && get_float(memory, at + kSpeed) == 0) return void(held.speed = 0);  // the game holds it itself
+        held.speed = percent < 45 ? 1 : std::clamp(std::max(100 - percent, 0.f) / 100 * held.length / float(held.left), .25f, 1.f);
+        if (held.speed > .999f) return;
+    }
+    PPCContext with = ctx;
+    with.f1.f64 = held.speed, with.f2.f64 = 0, with.f3.f64 = 0;
+    call(change_speed, with, base, {at + kMovement, 0, 1, 0, 1});
 }
 
 // A sound that the game plays with those of the movement: 0 of the common bank, 1 of the character's own.
@@ -246,7 +295,7 @@ void MoveParticle(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook move_particle{0x823AF8F8, MoveParticle};
 
-Hook* const all[] = {&model_of, &sounds_of, &place_of_bone, &turn_of_bone, &start_effect, &signal_effect, &pursue, &triggers, &effect_tick, &goes_on, &is_drawn,
+Hook* const all[] = {&model_of, &sounds_of, &place_of_bone, &turn_of_bone, &start_effect, &signal_effect, &change_speed, &pursue, &triggers, &effect_tick, &goes_on, &is_drawn,
                      &place_part, &place_line, &move_particle};
 
 }  // namespace
@@ -259,6 +308,7 @@ void MovesetEvents(const PPCContext& ctx, uint8_t* base, uint32_t view) {
     if (!at) return void(of = {});
     const uint32_t action = memory.get(at + Fighter::kAction);
     of.triggers = 0, of.trigger_bone = -1;
+    hold_on(ctx, base, side, at);
     for (uint32_t slot = 0; slot < 8; ++slot)
         if (of.own[slot].action && of.own[slot].action != action) signal(ctx, base, side, slot, 2), of.own[slot] = {};
 
@@ -277,7 +327,7 @@ void MovesetEvents(const PPCContext& ctx, uint8_t* base, uint32_t view) {
     const auto seen = [&](uint32_t kind) { return base[view + View::kSeen + kind / 8] >> (kind % 8) & 1; };
     for (uint32_t kind = kFirstTrigger; kind <= kLastTrigger; ++kind)
         if (const uint32_t value = seen(kind) ? memory.get(view + View::kValues + kind * 4) : 0; value & kWithBone) of.trigger_bone = value & 0xFF;
-    if (seen(kOwnEffect) || seen(kSignal) || seen(kCamera) || seen(kTeleport) || seen(kIntroSound)) {
+    if (seen(kOwnEffect) || seen(kSignal) || seen(kHold) || seen(kCamera) || seen(kTeleport) || seen(kIntroSound)) {
         const uint32_t model = call(model_of, ctx, base, {side});
         const uint32_t movement = !model ? 0 : memory.get(model + 0x5C) ? memory.get(model + 0x5C) : memory.get(model + 0x58);
         const uint32_t list = movement ? memory.get(movement + 0x40) : 0;
@@ -287,6 +337,7 @@ void MovesetEvents(const PPCContext& ctx, uint8_t* base, uint32_t view) {
             if (kind == kTeleport) teleport(ctx, base, side, at, value, data);
             if (!data) continue;
             const uint32_t number = memory.get(data);
+            if (kind == kHold && value == kOfHit) hold(memory, side ^ 1, action, data);
             if (kind == kCamera && value == kOfMovement) CutClipCamera(memory, side, !number);
             if (kind == kIntroSound && clip >= 336 && clip < 346) add_sound(ctx, base, side, 1, number);  // in a fight the game does it
             if (kind != kSignal || number >= 32) continue;

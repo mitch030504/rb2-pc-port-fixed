@@ -193,6 +193,7 @@ Beside the game's own kinds of events, these work, for either player:
 |---|---|---|
 | 20 | bone | Starts an effect of the moveset file: slot 0 to 7 (banks 17: 0 to 2, 18: 0 and 1, 19: 0 to 2), flags (1: goes on until a signal, 2: ends with the action), size, height |
 | 21 | slot 0 to 7, or 255 for the effects of the attack itself, or 256 + bone | Signal 0 to 31; 2 ends an effect of kind 20 |
+| 24 | 253 | Ticks (up to 120), and how many of the first ones (up to 10) without any movement: the opponent stays at least so long in the reaction to a hit. 1 ends it |
 | 25 | 254 | 0 leaves the camera of this movement to the game, another number takes the movement's own again |
 | 29 | 0 behind and 1 in front of the opponent, 2 and 3 the effect of vanishing | Distance (3 if left out), or seconds for value 3. Only in special attacks |
 | 33 | | Sound of the character's own bank, in the intro too |
