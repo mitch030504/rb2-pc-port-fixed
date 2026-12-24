@@ -7,13 +7,16 @@
 #include <chrono>
 #include <cstring>
 #include <map>
+#include <mutex>
 #include <regex>
+#include <set>
 #include <vector>
 
 #include "character_list.h"
 #include "character_select.h"
 #include "custom_sets.h"
 #include "form_extras.h"
+#include "giants.h"
 #include "fps120.h"
 #include "hook.h"
 #include "model_extras.h"
@@ -158,7 +161,7 @@ Hook list_block{0x823B8740, ListBlock};
 // heap gets a part of the rest, right in front of it.
 extern Hook make_heap;
 void MakeHeap(PPCContext& __restrict ctx, uint8_t* base) {
-    constexpr uint32_t kMore = 24u << 20;  // with 32 the opening video has no room the second time
+    constexpr uint32_t kMore = 24u << 20;  // leaves some for 120 FPS and the pictures of our own
     if (ctx.r3.u32 == 0 && std::ranges::any_of(GetStages(), &rb2::modloader::Stage::large)) {
         const bool done = rex::kernel::ThreadState::Get()->GetAddressSpace()->LookupHeapByType(true, 0x10000)->AllocFixed(ctx.r4.u32 - kMore, kMore, 0x10000,
             rex::kernel::kMemoryAllocationReserve | rex::kernel::kMemoryAllocationCommit, rex::kernel::kMemoryProtectRead | rex::kernel::kMemoryProtectWrite);
@@ -169,10 +172,36 @@ void MakeHeap(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook make_heap{0x823B97F8, MakeHeap};
 
+// Asks the console for memory: (size, address, alignment, protection), and gives it back: (address). The pictures of a film come from there, and the game
+// ends when it gets none. What it cannot have there it gets from its main heap, which has enough while a film plays.
+extern Hook console_memory, console_memory_back, free_memory;
+Hook take_memory{0x823B8908, nullptr};  // (heap, size, alignment, 0) gives the block
+std::mutex instead_lock;
+std::set<uint32_t> instead;
+void ConsoleMemory(PPCContext& __restrict ctx, uint8_t* base) {
+    const Memory memory{base};
+    const uint32_t size = ctx.r3.u32, alignment = std::max(ctx.r5.u32, 4096u), heap = memory.get(kHeaps);
+    console_memory.game(ctx, base);
+    const uint32_t block = !ctx.r3.u32 && heap ? call(take_memory, ctx, base, {heap, size, alignment, 0}) : 0;
+    if (!block) return;
+    const uint32_t at = memory.get(block + 16);
+    std::memset(base + at, 0, size);
+    const std::lock_guard lock(instead_lock);
+    instead.insert(at), ctx.r3.u64 = at;
+}
+void ConsoleMemoryBack(PPCContext& __restrict ctx, uint8_t* base) {
+    const uint32_t at = ctx.r3.u32;
+    {
+        const std::lock_guard lock(instead_lock);
+        if (!instead.erase(at)) return console_memory_back.game(ctx, base);
+    }
+    call(free_memory, ctx, base, {Memory{base}.get(kHeaps), Memory{base}.get(at - 4)});
+}
+Hook console_memory{0x823F2418, ConsoleMemory}, console_memory_back{0x823F2520, ConsoleMemoryBack};
+
 // Gives a file (the object in r3) its memory. Many files have a fixed place, made for the size of the game's own file, and the
 // game does not look whether they fit. A mod's bigger file gets memory of its own then, as files without a place do. All of it comes from the main
 // heap: the two for the graphics card's files have to keep room for what the game loads later.
-Hook take_memory{0x823B8908, nullptr};  // (heap, size, alignment, 0) gives the block
 extern Hook make_room;
 void MakeRoom(PPCContext& __restrict ctx, uint8_t* base) {
     const Memory memory{base};
@@ -1038,7 +1067,7 @@ void TexturesReady(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook textures_ready{0x823BF058, TexturesReady};
 
-Hook* const all[] = {&textures_ready, &save_checksum, &read_pad, &map_select, &draw_map_select, &show_card, &get_picture, &song_title, &song_file, &clip_camera, &projection, &play_song, &play_sound, &draw_bloom, &shrink_scene, &lay_over_scene, &set_pixel_centre, &draw, &find_commands, &change_state, &take_memory, &take_small, &free_memory, &make_effects, &draw_layer, &material_state, &state_message, &move_fighters, &find_file, &place_of_file, &make_room, &list_block, &make_heap, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &find_forms, &strip_open, &strip_update, &strip_move, &strip_confirm, &enter_fight, &next_form, &next_fusion, &form_record, &loaded_record, &same_record, &find_display, &is_forbidden, &form_menu, &attack_names, &attack_bar, &skill_list, &find_rush, &remember_fighters};
+Hook* const all[] = {&console_memory, &console_memory_back, &textures_ready, &save_checksum, &read_pad, &map_select, &draw_map_select, &show_card, &get_picture, &song_title, &song_file, &clip_camera, &projection, &play_song, &play_sound, &draw_bloom, &shrink_scene, &lay_over_scene, &set_pixel_centre, &draw, &find_commands, &change_state, &take_memory, &take_small, &free_memory, &make_effects, &draw_layer, &material_state, &state_message, &move_fighters, &find_file, &place_of_file, &make_room, &list_block, &make_heap, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &find_forms, &strip_open, &strip_update, &strip_move, &strip_confirm, &enter_fight, &next_form, &next_fusion, &form_record, &loaded_record, &same_record, &find_display, &is_forbidden, &form_menu, &attack_names, &attack_bar, &skill_list, &find_rush, &remember_fighters};
 
 }  // namespace
 
@@ -1051,7 +1080,7 @@ void SetAddedChoice(uint8_t* base, uint32_t row, uint32_t form) { Memory{base}.s
 
 bool InstallHooks(const GameCode& code) {
     std::vector<Hook*> hooks(std::begin(all), std::end(all));
-    for (const auto more : {WorldEffectHooks(), PhotoModeHooks(), Fps120Hooks(), FormExtrasHooks(), ModelExtrasHooks(), MovesetEventHooks(), AuraHooks(), CharacterSelectHooks(), SelectFightersHooks(), CharacterListHooks(), UltimateItemHooks(), CustomSetHooks()}) hooks.insert(hooks.end(), more.begin(), more.end());
+    for (const auto more : {WorldEffectHooks(), PhotoModeHooks(), Fps120Hooks(), FormExtrasHooks(), ModelExtrasHooks(), MovesetEventHooks(), AuraHooks(), CharacterSelectHooks(), SelectFightersHooks(), CharacterListHooks(), UltimateItemHooks(), CustomSetHooks(), GiantHooks()}) hooks.insert(hooks.end(), more.begin(), more.end());
     for (Hook* hook : hooks) {
         const GameHook* place = code.hooks;
         while (place->address && place->address != hook->address) place++;

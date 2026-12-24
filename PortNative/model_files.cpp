@@ -13,6 +13,7 @@
 #include "mod_file.h"
 #include "paths.h"
 #include "ps3_files.h"
+#include "third_party/nlohmann/json.hpp"
 #include "xv2_model.h"
 
 namespace rb2::modloader {
@@ -28,7 +29,6 @@ const std::map<std::string, std::string> kUnused = {
     {".xv2anim", "animations from Xenoverse 2 are not supported"},
     {".xv2pack", "effects from Xenoverse 2, which need that game's compiled shaders"},
     {".utfur", "fur of a model from Ultimate Tenkaichi is not supported"},
-    {"costume_glow.json", "models from other games have no glow in this port"},
     {"tail_physics.json", "moving tails are not supported"},
     {"sz_physics.json", "moving hair and clothes from Sparking! ZERO are not supported"},
 };
@@ -54,7 +54,27 @@ ModelName name_of(const fs::path& file) {
     return out;
 }
 
+// Forms/304_name/costume_glow.json with {"no_glow": [1, 3]}: costumes of form 304.
+std::vector<ModelName> read_costume_glow(const fs::path& file) {
+    const std::string form = utf8(file.parent_path().filename());
+    uint32_t number = 0;
+    std::vector<ModelName> without_glow;
+    if (lower(utf8(file.parent_path().parent_path().filename())) != "forms" || form.size() < 3 || std::from_chars(form.data(), form.data() + 3, number).ptr != form.data() + 3)
+        throw std::runtime_error("it is not in a folder such as Forms/304_name");
+    const auto root = nlohmann::json::parse(read_file(file));
+    for (const auto& costume : root.at("no_glow")) {
+        const auto value = costume.get<int64_t>();
+        if (value < 1 || value > 8) throw std::runtime_error("no_glow is a list of costumes from 1 to 8");
+        without_glow.push_back({.file = file, .character = number, .costume = uint32_t(value)});
+    }
+    return without_glow;
+}
+
 }  // namespace
+
+bool ModelFiles::glows(const fs::path& folder, uint32_t character, uint32_t costume) const {
+    return std::ranges::none_of(without_glow, [&](const ModelName& m) { return m.character == character && m.costume == costume && (folder.empty() || is_inside(m.file, folder)); });
+}
 
 const ModelFace* ModelFiles::face(const fs::path& folder, uint32_t character, uint32_t costume, bool damaged) const {
     const ModelFace* best = nullptr;
@@ -95,9 +115,14 @@ ModelFiles find_model_files(const fs::path& modloader, std::vector<Diagnostic>& 
         for (const fs::path& file : files) {
             const std::string name = lower(utf8(file.filename())), kind = lower(utf8(file.extension()));
             const auto unused = kUnused.contains(name) ? kUnused.find(name) : kUnused.find(kind);
-            if ((unused == kUnused.end() && kind != ".xv2face" && kind != ".xv2char") || !is_own_file(file, characters)) continue;
+            if ((unused == kUnused.end() && kind != ".xv2face" && kind != ".xv2char" && name != "costume_glow.json") || !is_own_file(file, characters)) continue;
             try {
                 if (unused != kUnused.end()) throw std::runtime_error(unused->second);
+                if (name == "costume_glow.json") {
+                    const std::vector<ModelName> more = read_costume_glow(file);
+                    found.without_glow.insert(found.without_glow.end(), more.begin(), more.end());
+                    continue;
+                }
                 const ModelName model = name_of(file);
                 if (kind == ".xv2char") found.models.push_back(model);
                 else found.faces.push_back({model, read_face_poses(read_file(file))});

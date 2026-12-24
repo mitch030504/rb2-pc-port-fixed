@@ -44,6 +44,7 @@ int main(int argc, char** argv) {
     for (const auto& [name, file] : mods.replacements) std::printf("game's %s: %s\n", name.c_str(), file.path.filename().string().c_str());
     for (const AcceptedMod& mod : mods.mods)
         for (const LocalArchive& archive : mod.archives.archives) std::printf("mod's %u%s: %s\n", archive.name.number, archive.name.damaged ? " torn" : "", archive.path.filename().string().c_str());
+    for (const ModelName& name : files.without_glow) std::printf("no glow: %u_%up\n", name.character, name.costume);
     for (const ModelFace& face : files.faces) {
         std::printf("face %s\n", face.file.filename().string().c_str());
         for (const FaceRegion& region : face.poses.regions)

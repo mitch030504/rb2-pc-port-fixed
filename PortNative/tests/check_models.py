@@ -34,7 +34,7 @@ with tempfile.TemporaryDirectory() as temp:
     for name in ("Characters/a/CHARA_304_D_1P.XV2FACE", "Cache/Rb2Mods/b/Characters/b/chara_012_3p.xv2face", "Cache/Rb2Mods/b/Characters/b/chara_012_2p.xv2face"): put(name, face(["x"], [], []))
     for name, (data, _) in WRONG.items(): put(f"Characters/w/chara_{list(WRONG).index(name):03}_1p.xv2face", data)
     put("Characters/w/face.xv2face", FACE)
-    unused = ["a/chara_304_1p.szface", "a/Forms/304_x/costume_glow.json", "a/fur.utfur"]
+    unused = ["a/chara_304_1p.szface", "a/fur.utfur"]
     for name in unused: put(f"Characters/{name}")
     put("Characters/a/character.json", b"{}")
     lines = run("304_1p", "304_D_1p", "304_2p", "304_D_2p", "012_1p", "012_D_2p", "012_3p", "005_1p")
@@ -49,6 +49,14 @@ with tempfile.TemporaryDirectory() as temp:
     for i, (_, error) in enumerate(WRONG.values()): assert f"model_file_ignored w/chara_{i:03}_1p.xv2face: {error}" in ignored, (error, ignored)
     assert "model_file_ignored w/face.xv2face: its name does not say which model it is for, as chara_304_1p does" in ignored
     assert all(sum(line.startswith(f"model_file_ignored {name}: ") for line in ignored) == 1 for name in unused) and len(ignored) == len(WRONG) + 1 + len(unused), ignored
+
+    glow = {"b/Forms/304_x": b'{"no_glow": [1, 3]}', "b/forms/012": b'{"no_glow": []}', "b/Forms/x_304": b'{"no_glow": [1]}', "b/304_x": b'{"no_glow": [1]}', "b/Forms/305_x": b'{"no_glow": [2, 9]}',
+            "b/Forms/306_x": b'{"no_glow": ["2"]}', "b/Forms/307_x": b"{", "b/Forms/308_x": b"{}", "b/Forms/309_x": b"[1]"}
+    for name, data in glow.items(): put(f"Characters/{name}/costume_glow.json", data)
+    lines = run()
+    assert [line for line in lines if line.startswith("no glow")] == ["no glow: 304_1p", "no glow: 304_3p"], lines
+    assert sum("costume_glow.json: " in line for line in lines) == 7 and "model_file_ignored b/Forms/305_x/costume_glow.json: no_glow is a list of costumes from 1 to 8" in lines, lines
+    for name in glow: (root / f"Characters/{name}/costume_glow.json").unlink()
 
     # What a player took from Raging Blast 1 lies beside the folder Modloader, as for the original port.
     put("game/content/rb1/characters/r/chara_001_1p.xv2face", FACE)

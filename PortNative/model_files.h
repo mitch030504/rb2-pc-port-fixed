@@ -26,6 +26,9 @@ struct ModelFace : ModelName {
 struct ModelFiles {
     std::list<ModelFace> faces;
     std::vector<ModelName> models;  // .xv2char
+    std::vector<ModelName> without_glow;  // costume_glow.json
+
+    bool glows(const std::filesystem::path& folder, uint32_t character, uint32_t costume) const;  // `folder` as below
 
     // The face of a character's costume (from 1 up). Without one of its own it is that of the clothes when whole, then of another costume.
     // `folder` is the mod's; empty for a character of the base game, whose costumes may come from any mod.

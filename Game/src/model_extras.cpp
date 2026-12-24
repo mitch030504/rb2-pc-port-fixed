@@ -11,6 +11,7 @@
 #include <rex/logging/log_category.h>
 
 #include "../../PortNative/paths.h"
+#include "giants.h"
 #include "hook.h"
 #include "mods.h"
 
@@ -21,7 +22,7 @@ using namespace rb2::modloader;
 float get_float(const Memory& memory, uint32_t at) { return std::bit_cast<float>(memory.get(at)); }
 
 struct Model {
-    static constexpr uint32_t kSkeleton = 100, kBones = 104, kTurn = 272, kPoses = 176, kNextPoses = 80, kEyes = 708, kMouth = 712;
+    static constexpr uint32_t kSkeleton = 100, kBones = 104, kTurn = 272, kPoses = 176, kNextPoses = 80, kEyes = 708, kMouth = 712, kGlow = 1332;
 };
 // Who wears a model: a place of the fight, which begins with a copy of what the game sets it up with.
 struct Place {
@@ -41,11 +42,16 @@ Wearer wearer_of(const Memory& memory, uint32_t model) {
     return {};
 }
 
-const ModelFace* face_of(const Wearer& wearer) {
+// Calls (folder of the mod, number) with what the files beside a model call its character; the game's own has no folder.
+auto with_name_of(const Wearer& wearer, const auto& use) {
     if (const auto* const added = GetAddedCharacters())
         for (const auto& form : added->forms())
-            if (form.id == wearer.character) return GetModelFiles().face(form.form->mod->folder, form.form->number, wearer.costume, wearer.damaged);
-    return GetModelFiles().face({}, wearer.character, wearer.costume, wearer.damaged);
+            if (form.id == wearer.character) return use(form.form->mod->folder, form.form->number);
+    return use(std::filesystem::path(), wearer.character);
+}
+
+const ModelFace* face_of(const Wearer& wearer) {
+    return with_name_of(wearer, [&](const std::filesystem::path& folder, uint32_t number) { return GetModelFiles().face(folder, number, wearer.costume, wearer.damaged); });
 }
 
 // A model whose face is moved: where its bones are in the model, and what it shows.
@@ -181,10 +187,25 @@ void FinishBones(PPCContext& __restrict ctx, uint8_t* base) {
     finish_bones.game(ctx, base);
     if (!GetModelFiles().faces.empty()) move_face({base}, model);
     change_look({base}, model);
+    MeasureGiant({base}, model);
 }
 Hook finish_bones{0x8212ACC8, FinishBones};
 
-Hook* const all[] = {&finish_bones, &make_shaders, &take_object, &make_file, &open_file, &fill_table};
+// Draws a model: (model, a number for each view). How much it glows is a number in the model.
+extern Hook draw_model;
+void DrawModel(PPCContext& __restrict ctx, uint8_t* base) {
+    const Memory memory{base};
+    const uint32_t glow = ctx.r3.u32 + Model::kGlow;
+    const Wearer wearer = GetModelFiles().without_glow.empty() ? Wearer() : wearer_of(memory, ctx.r3.u32);
+    if (!wearer.costume || with_name_of(wearer, [&](const std::filesystem::path& folder, uint32_t number) { return GetModelFiles().glows(folder, number, wearer.costume); })) return draw_model.game(ctx, base);
+    const uint32_t before = memory.get(glow);
+    memory.set(glow, 0);
+    draw_model.game(ctx, base);
+    memory.set(glow, before);
+}
+Hook draw_model{0x8212C7C0, DrawModel};
+
+Hook* const all[] = {&finish_bones, &draw_model, &make_shaders, &take_object, &make_file, &open_file, &fill_table};
 
 }  // namespace
 

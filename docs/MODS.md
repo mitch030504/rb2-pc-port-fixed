@@ -10,7 +10,7 @@ that is not in the form folder is taken from the mod's folder, for all forms.
 | File | What it does |
 |---|---|
 | `CharacterSelect/SuperAttacks/Skill_<n>_US.txt` | Name of an attack, one line of UTF-8. `n` is the number of the attack, or form × 100 + attack for one form only |
-| parameters as `.json` | In `character.json`: `"parameters": "local:params.json"`. `schema_version` 1, then `source_id` (the character it starts from), `fields` with names such as `health`, `patches` with `offset` and `bytes`, or all 148 `bytes`. A `.bin` with the 148 bytes works too |
+| parameters as `.json` | In `character.json`: `"parameters": "local:params.json"`. `schema_version` 1, then `source_id` (the character it starts from), `fields` with names such as `health`, `patches` with `offset` and `bytes`, or all 148 `bytes`. A `.bin` with the 148 bytes works too. A `hit_box` of 2 or more makes a giant: blows land on its whole height, its own reach further, and the camera stands further back |
 | `CharacterSelect/<picture>_<id>.png` | Own pictures, for the form with the number `id`: `chara_up_chips_l_` and `chara_up_chips_r_` (large, left and right side, 1024 × 1024), `versus_chara_` (128 × 512), `sc_chara_` or `character_face_` (beside the health bar, 128 × 128). Other sizes are scaled. Not interlaced. In the form folder or the mod's folder. The game's pictures beside the health bar are round with clear corners; a square one shows its corners |
 | `sounds.json`, form folder | `"transformation_sound": n` uses the sounds of effect 0 to 10 when it transforms, 11 is silent. `"transformation_sounds": [...]` does that for each effect. `"interactions": {"intro": [[opponent, line, order]], "victory": [[opponent, line]]}` chooses the line said to this opponent; order 2 lets the opponent speak first. `"clips": {"<movement>": n}` plays sound `n` of the common bank when that movement begins |
 | `cancels.json`, form folder | `{"cancel": [32 numbers]}`: which action may break off which, as in the game's own table |
@@ -62,7 +62,8 @@ anywhere in the mod. This was made from the original's reader; it was not tried 
 |---|---|
 | `.xv2face` | Moves the bones of the face for each picture of the eyes and the mouth, in fights. A costume without one takes that of another costume, if its model has all the bones |
 | `.xv2char` | Is turned into a model of the game when the game starts, and shown in place of the normal one. Torn clothes without a file of their own show the whole ones. See below for what is lost |
-| `.szchar`, `.szshade`, `.szface`, `.xv2anim`, `.xv2pack`, `.utfur`, `costume_glow.json`, `tail_physics.json`, `sz_physics.json` | Nothing yet. The log says so for each file; the character is there with its normal model |
+| `Forms/304_name/costume_glow.json` | `{"no_glow": [1, 3]}`: costumes 1 and 3 of form 304 do not glow in fights |
+| `.szchar`, `.szshade`, `.szface`, `.xv2anim`, `.xv2pack`, `.utfur`, `tail_physics.json`, `sz_physics.json` | Nothing yet. The log says so for each file; the character is there with its normal model |
 
 The original draws an `.xv2char` with the shaders of Xenoverse 2 that are in it. This port cannot run those, so it draws the model like the game's own
 characters: with their light and shadow, their outlines, and the first picture of each material. What is different or lost:

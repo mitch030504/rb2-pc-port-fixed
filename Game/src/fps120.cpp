@@ -188,11 +188,14 @@ void PlayLists(PPCContext& __restrict ctx, uint8_t* base) {
     PPCContext again = ctx;
     moves.clear(), cameras_before.swap(cameras), cameras.clear(), lights.clear(), seen_cameras.clear();
     ++room.tick, room.used = 0;
-    if (!room.at) {
+    static uint32_t next_try = 0;
+    if (!room.at && room.tick >= next_try) {
+        next_try = room.tick + 600;
         auto* const heap = rex::kernel::ThreadState::Get()->GetAddressSpace();
         room.at = heap->SystemHeapAlloc(room.kTicks * room.kSize, 4096, rex::kernel::kSystemHeapPhysical);
         room.host = heap->TranslateVirtual<uint8_t*>(room.at);
     }
+    if (!room.at) return play_lists.game(ctx, base);  // no memory left
     std::map<Model, Matrix> now;
     std::unordered_map<uint32_t, uint32_t> numbers;
     for (uint32_t list = 0; list < 21; ++list) find_moves(memory, ctx.r4.u32 + list * 72, now, numbers);
