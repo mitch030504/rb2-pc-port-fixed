@@ -68,6 +68,23 @@ A mod can change two of the extras with files in `Features` (in `Modloader` or i
 
 Each line is `name = value`. Other names, and the original's pictures of the planet, are left out without a message.
 
+## Items for Ultimate Customize
+
+Folders in `UltimateCustomize` (in `Modloader` or in a `.rb2mod`), as in the original port, whose guide and schemas describe every field:
+
+- `Categories/<name>/category.json` and `Name_US.txt`. An `id` from 0 to 8 is one of the game's own lists: melee, ki, super, defense, special, ability down, accessory, CPU, galaxy.
+- `Items/<name>/item.json`, `Name_US.txt` (up to 40 letters fit) and `Description_US.txt` (up to 200, two lines). `activate_hidden` brings back an item 0 to 377 that the game has but does not show.
+- `Characters/<name>/rules.json`: `identity` (`retail:000` is Goku), `base_point_limit`, `allowed_categories`, `allowed_items` (both for added items), `blocked_items` (also the game's own, as `retail:123`).
+
+The effects `attribute_boost`, `raw_battle_aggregate` and `raw_status_operation` work. A package with one mistake in it is left out as a whole, and the log says why.
+
+What is different here:
+
+- The items stand in the game's own menu and lists. It has no room for more lists, so the items of an added category are in "Special Item", whatever `menu` says.
+- There is room for 24 added items at once. `Modloader/UltimateCustomize/rows.txt` remembers which item has which place, because the save file only has numbers. Keep it with your save.
+- The cost is always shown, and `icon` and `page_size` do nothing.
+- `aura_override` and `replace_bound_skill` are refused. The original knows their names, but refuses them as well.
+
 ## Events in movesets
 
 Beside the game's own kinds of events, these work, for either player:

@@ -10,6 +10,7 @@
 #include "../../PortNative/button_icons.h"
 #include "../../PortNative/features.h"
 #include "../../PortNative/stages.h"
+#include "../../PortNative/ultimate_items.h"
 
 // Goes through modloader/ and logs what it finds. Null when no mod changes a file of the game.
 std::shared_ptr<rex::filesystem::IFileSystemProvider> FindMods(const std::filesystem::path& game, const std::filesystem::path& modloader);
@@ -32,4 +33,5 @@ const std::vector<rb2::modloader::Stage>& GetStages();
 const std::vector<std::filesystem::path>& GetSongs();  // that mods add, the same way
 const std::vector<rb2::modloader::Aura>& GetAuras();
 const rb2::modloader::Features& GetFeatures();
+const rb2::modloader::UltimateItems& GetUltimateItems();
 std::string GetSoundName(uint32_t number);  // of a file in the archive of sounds

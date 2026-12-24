@@ -81,6 +81,24 @@ with tempfile.TemporaryDirectory() as temp:
         path = pathlib.Path(temp, name)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
+    # Items for Ultimate Customize: a package that works, where one row is taken by an item that is gone, and three where one mistake makes all of it count for nothing.
+    def ultimate(folder, items, rules=None):
+        files = {"Categories/a": {"category.json": {"schema_version": 1, "id": 10, "key": "t:cat"}, "Name_US.txt": "Powers"}, "Categories/b": {"category.json": {"schema_version": 1, "id": 6, "key": "t:accessory"}, "Name_US.txt": "Things"}}
+        for n, item in enumerate(items): files[f"Items/{n}"] = {"item.json": {"schema_version": 1, "category": "t:cat", "cost": 1, **item}, "Name_US.txt": f"Item {n}\r\n", "Description_US.txt": "What it does"}
+        if rules: files["Characters/x"] = {"rules.json": {"schema_version": 1, **rules}}
+        for name, parts in files.items():
+            pathlib.Path(temp, folder, "UltimateCustomize", name).mkdir(parents=True)
+            for part, data in parts.items(): pathlib.Path(temp, folder, "UltimateCustomize", name, part).write_text(data if isinstance(data, str) else json.dumps(data))
+    boost, none = {"type": "attribute_boost", "melee": 10, "power": -5, "defense": 60}, [0] * 12
+    ultimate("", [{"key": "t:late", "id": 384, "order": 2, "exclusive_groups": ["g"], "effects": [boost]},
+                  {"key": "t:early", "id": 385, "order": 1, "cost": -3, "exclusive_groups": ["g"], "conflicts_with": ["retail:007"], "display_values": [1, 2, 3, 4],
+                   "effects": [{"type": "raw_battle_aggregate", "score_components": [9, 9, 9, 9], "masks": [255] + none[1:]}, {"type": "raw_status_operation", "operation": 1, "group": 3, "condition": 65535, "stats": [{"index": 56, "amount": -7}, {"index": -1, "amount": 1}], "masks": none}]},
+                  {"key": "retail:364", "id": 364, "category": "t:accessory", "activate_hidden": True, "effects": []}, {"key": "t:unseen", "id": 386, "visible": False, "effects": [boost]}],
+             {"identity": "retail:005", "base_point_limit": 9, "allowed_items": ["t:early"], "blocked_items": ["retail:001"]})
+    ultimate("Cache/Rb2Mods/a", [{"key": "a:aura", "id": 390, "effects": [{"type": "aura_override", "selector": 0, "resource_key": "x", "exclusive_group": "x"}]}])
+    ultimate("Cache/Rb2Mods/b", [{"key": "b:fine", "id": 391, "effects": [boost]}, {"key": "b:reserved", "id": 380, "effects": [boost]}])
+    ultimate("Cache/Rb2Mods/c", [{"key": "t:late", "id": 392, "effects": [boost]}])
+    pathlib.Path(temp, "rows.txt").write_text("365 gone:item\n367 t:late\n5 not:free\nx\n")
     # Stages: one in Modloader/Maps, one of a .rb2mod, and three that cannot be used.
     small = b"STPK" + struct.pack(">III", 1, 1, 16) + struct.pack(">IIII", 64, 40, 0, 0) + b"map_03.spr".ljust(32, b"\0") + b"x" * 40
     for maps, rows in {"Maps": ["0\t3\tnight\tNight Plains\tnative", "1\t14\tnight\tToo High\tnative", "2\t3\t../Maps/none\tNo Folder\tnative", "3\t3\tempty\tNo Files\tnative"], "Cache/Rb2Mods/x/Maps": ["0\t3\tnight\tFrom a Package\tnative", "1\t7\tnight\tWrong Base\tnative", "2\t3\tlarge\tToo Large\tnative"]}.items():
@@ -112,6 +130,11 @@ features = [line for line in lines if line.startswith("feature")]
 assert features == ["features: speed 30, wind -1 2, colour 0.75 0.82 0.92 0.35, sound 8: 0.25 0.5 0.25, health 30, tint 0:10 0.8",
                     "feature_ignored raging_rain.ini: color must be 4 number(s) from 0 to 1", "feature_ignored rain.wav: must be a wave file with 16 bits and one or two channels"], features
 lines = [line for line in lines if line not in features]
+items = [line for line in lines if line.startswith("item")]
+assert items == ['item 366 t:early "Item 1" in 4, cost -3, scores 1 2 3 4, mask ff, against 7 367; 1.3.-1 56-7', 'item 367 t:late "Item 0" in 4, cost 1, scores 10 -5 60 0, mask 0, against 366; 0.0.-1 0+10 1+10 2+10 3+10 4+10; 0.0.-1 5-5 6-5 7-5 8-5; 0.28.15',
+                 'item 364 retail:364 "Item 2" in 6, cost 1, scores 0 0 0 0, mask 0, against', "item rules 5: points 9, without 1 367 364",
+                 "items_ignored a: Items/0: aura_override is not an effect that works", "items_ignored b: Items/1: item IDs 378..383 are reserved", "items_ignored c: t:late is there twice"], items
+lines = [line for line in lines if line not in items]
 stages = [line for line in lines if line.startswith("stage")]
 assert stages == [f"stage Night Plains like 3, picture map_000.png, {len(small)} bytes: map_03.zpak map_03_i.zpak map_03_v.pak", f"stage From a Package like 3, picture , {len(small)} bytes: map_03.zpak map_03_i.zpak map_03_v.pak",
                   "stage_ignored Too High: base_stage_id must be 0 through 13", "stage_ignored No Folder: its folder is missing or not inside Maps",

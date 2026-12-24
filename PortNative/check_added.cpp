@@ -9,6 +9,7 @@
 #include "features.h"
 #include "packed_file.h"
 #include "stages.h"
+#include "ultimate_items.h"
 
 using namespace rb2::modloader;
 
@@ -87,6 +88,24 @@ int main(int argc, char** argv) try {
                 look.sound.at(1)[0], look.sound.at(2)[0], look.sound.at(1)[1], look.hp_percent, look.tints.at(0).character, look.tints.at(0).attack, look.tints.at(0).color[1]);
     for (const Stage& stage : find_stages(argv[1], wrong_stages))
         std::printf("stage %s like %u, picture %s, %llu bytes: %s %s %s\n", stage.name.c_str(), stage.base, stage.picture.filename().string().c_str(), (unsigned long long)unpacked_size(stage.scene), stage.scene.filename().string().c_str(), stage.indices.filename().string().c_str(), stage.vertices.filename().string().c_str());
+    // Twice: the second time every item must have the row that the first time wrote down.
+    find_ultimate_items(argv[1], std::filesystem::path(argv[1]) / "rows.txt", wrong_stages);
+    std::vector<Diagnostic> again;
+    const UltimateItems ultimate = find_ultimate_items(argv[1], std::filesystem::path(argv[1]) / "rows.txt", again);
+    for (const UltimateItem& item : ultimate.items) {
+        std::printf("item %u %s \"%s\" in %u, cost %d, scores %d %d %d %d, mask %x, against", item.slot, item.key.c_str(), item.name.c_str(), item.category, item.cost, item.scores[0], item.scores[1], item.scores[2], item.scores[3], item.masks[0]);
+        for (const uint32_t slot : item.conflicts) std::printf(" %u", slot);
+        for (const StatusEffect& effect : item.effects) {
+            std::printf("; %u.%u.%d", effect.operation, effect.group, effect.condition ? int(*effect.condition) : -1);
+            for (const auto& change : effect.changes) std::printf(" %u%+d", change.value, change.amount);
+        }
+        std::printf("\n");
+    }
+    for (const UltimateRules& rules : ultimate.rules) {
+        std::printf("item rules %u: points %u, without", rules.character, rules.points.value_or(0));
+        for (const uint32_t slot : rules.blocked) std::printf(" %u", slot);
+        std::printf("\n");
+    }
     for (const auto& d : wrong_stages) std::printf("%s %s: %s\n", d.status.c_str(), d.mod.c_str(), d.message.c_str());
     // What the fight does differently for a form.
     const Bytes& cancels = after.parts.at(3).data;
