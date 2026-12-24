@@ -8,6 +8,7 @@
 #include "../../PortNative/added_characters.h"
 #include "../../PortNative/auras.h"
 #include "../../PortNative/button_icons.h"
+#include "../../PortNative/features.h"
 #include "../../PortNative/stages.h"
 
 // Goes through modloader/ and logs what it finds. Null when no mod changes a file of the game.
@@ -30,4 +31,5 @@ const AddedFilePlace* GetAddedFile(uint32_t number);
 const std::vector<rb2::modloader::Stage>& GetStages();
 const std::vector<std::filesystem::path>& GetSongs();  // that mods add, the same way
 const std::vector<rb2::modloader::Aura>& GetAuras();
+const rb2::modloader::Features& GetFeatures();
 std::string GetSoundName(uint32_t number);  // of a file in the archive of sounds

@@ -1,7 +1,9 @@
 #pragma once
 // A replaced function of the game, and the game's memory. For the files that hold hooks.
 #include <cstdint>
+#include <filesystem>
 #include <initializer_list>
+#include <string>
 
 #include "hooks.h"
 
@@ -19,6 +21,14 @@ struct Memory {
     void set16(uint32_t at, uint16_t value) const { *reinterpret_cast<uint16_t*>(base + at) = __builtin_bswap16(value); }
     uint16_t get16(uint32_t at) const { return __builtin_bswap16(*reinterpret_cast<uint16_t*>(base + at)); }
 };
+
+// Writes a text as the game keeps its own: UTF-16, little-endian, with its mark in front. Takes 2 * (longest + 2) bytes. A "%" would ask for a number.
+inline void write_text(uint8_t* base, uint32_t at, const std::string& utf8, size_t longest) {
+    const auto put = [&](char16_t letter) { base[at] = uint8_t(letter), base[at + 1] = uint8_t(letter >> 8), at += 2; };
+    put(0xFEFF);
+    for (const char16_t letter : std::filesystem::path(std::u8string(utf8.begin(), utf8.end())).u16string().substr(0, longest)) put(letter == u'%' ? u' ' : letter);
+    put(0);
+}
 
 // The kind of fight; 7 and 8 are online.
 inline uint32_t battle_mode(const Memory& memory) {

@@ -39,6 +39,7 @@ struct SongList {
     std::vector<std::string> titles;
     int row = 0;
     std::string heading = "Songs";
+    float right = 0;     // how far from its usual place
     std::string stages;  // the hint for the stages of mods, or empty
 };
 void ShowSongs(SongList list);

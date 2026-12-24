@@ -6,6 +6,7 @@
 #include <bit>
 #include <chrono>
 #include <cstring>
+#include <map>
 #include <regex>
 #include <vector>
 
@@ -20,7 +21,10 @@
 #include "photo_mode.h"
 #include "select_fighters.h"
 #include "unlock.h"
+#include "../../PortNative/paths.h"
+#include "../../PortNative/png.h"
 #include "auras.h"
+#include "world_draw.h"
 #include "world_effects.h"
 #include <rex/kernel/heap.h>
 #include <rex/kernel/thread_state.h>
@@ -539,7 +543,7 @@ Hook state_message{0x821B07E8, StateMessage};
 // Takes memory: (size). When the heap for small things is full, as with large mods, the main one has room. The game gives back only what carries
 // the small heap's name, so such a block gets that name and a mark, and goes back to the main heap when it is freed.
 // A block: its heap, in use (0 or 1), size, wanted size, where the contents begin.
-constexpr uint32_t kMainHeap = 0x8264C554, kSmallHeap = 0x8264C558, kFromMain = 2;
+constexpr uint32_t kMainHeap = 0x8264C554, kSmallHeap = 0x8264C558, kFromMain = 2, kOwn = 3;
 Hook take_memory{0x823B8908, nullptr};  // (heap, size, alignment, 0) gives the block
 extern Hook take_small, free_memory;
 void TakeSmall(PPCContext& __restrict ctx, uint8_t* base) {
@@ -556,13 +560,64 @@ Hook take_small{0x823B85E0, TakeSmall};
 // (heap, block)
 void FreeMemory(PPCContext& __restrict ctx, uint8_t* base) {
     const Memory memory{base};
-    if (const uint32_t block = ctx.r4.u32; block && memory.get(block + 4) == kFromMain) {
+    const uint32_t block = ctx.r4.u32, use = block ? memory.get(block + 4) : 0;
+    if (use == kOwn) return memory.set(block + 4, 0);
+    if (use == kFromMain) {
         ctx.r3.u64 = memory.get(kMainHeap);
         memory.set(block, ctx.r3.u32), memory.set(block + 4, 1);
     }
     free_memory.game(ctx, base);
 }
 Hook free_memory{0x823B8BE8, FreeMemory};
+
+// Makes the lists of effects: (their owner). With large attacks of mods they are full too soon and parts are missing, so they get four times the room, outside
+// of the game's memory. New records are all the same but for their number.
+extern Hook make_effects;
+void MakeEffects(PPCContext& __restrict ctx, uint8_t* base) {
+    struct List { uint32_t owner_at, count, size, number_at, first; };
+    constexpr List kLists[] = {{4, 256, 2464, 2196, 4}, {16, 512, 688, 28, 16}, {28, 1024, 1968, 168, 16}};
+    constexpr uint32_t kTimes = 4, kHead = 32;
+    static uint32_t rooms[std::size(kLists)];
+    const Memory memory{base};
+    const uint32_t owner = ctx.r3.u32;
+    make_effects.game(ctx, base);
+    for (size_t i = 0; i < std::size(kLists); ++i) {
+        const auto& [owner_at, count, size, number_at, first] = kLists[i];
+        const uint32_t old = memory.get(owner + owner_at), many = count * kTimes;
+        if (!old || memory.get(owner + owner_at + 4) != count) continue;
+        uint32_t& room = rooms[i];
+        if (!room) {
+            room = rex::kernel::ThreadState::Get()->GetAddressSpace()->SystemHeapAlloc(kHead + first + many * size, 16);
+            if (!room) continue;
+            memory.set(room + 4, 0);
+        }
+        if (memory.get(room + 4)) continue;  // another owner still has it
+        const uint32_t contents = room + kHead, records = contents + first;
+        memory.set(room, memory.get(kSmallHeap)), memory.set(room + 4, kOwn), memory.set(room + 16, contents), memory.set(contents - 4, room), memory.set(contents, many);
+        for (uint32_t n = 0; n < many; ++n) std::memcpy(base + records + n * size, base + old, size), memory.set(records + n * size + number_at, n);
+        memory.set(owner + owner_at, records), memory.set(owner + owner_at + 4, many);
+        PPCContext own = ctx;
+        own.r3.u64 = memory.get(kSmallHeap), own.r4.u64 = memory.get(old - first - 4);
+        FreeMemory(own, base);  // not the game's own: the old list may come from the main heap
+    }
+    ctx.r3.u64 = owner;
+}
+Hook make_effects{0x823A9000, MakeEffects};
+
+// Draws a layer of a menu: (layer). A picture that is not there, as in packages of mods with parts missing, ended the game.
+extern Hook draw_layer;
+void DrawLayer(PPCContext& __restrict ctx, uint8_t* base) {
+    const Memory memory{base};
+    const uint32_t layer = ctx.r3.u32, pictures = memory.get(layer + 176), list = memory.get(memory.get(memory.get(memory.get(pictures + 4) + 28) + 12) + memory.get16(layer + 180) * 4);
+    const uint32_t count = memory.get16(memory.get(list + 4) + 10), parts = memory.get(list + 12);
+    for (uint32_t i = 0; i < count; ++i) {
+        const auto number = int32_t(memory.get(memory.get(parts + i * 4)));
+        const uint32_t picture = number < 0 ? 0 : memory.get(memory.get(pictures + 8) + number * 4);
+        if (picture && !memory.get(picture + 52)) return;
+    }
+    draw_layer.game(ctx, base);
+}
+Hook draw_layer{0x8216CDF8, DrawLayer};
 
 // Close shots of attacks and intros cut into fighters: what is nearer than the near plane is not drawn. While a clip moves the camera, it is four times nearer.
 extern Hook clip_camera, projection;
@@ -616,7 +671,7 @@ void MaterialState(PPCContext& __restrict ctx, uint8_t* base) {
 Hook material_state{0x823C7F60, MaterialState};
 
 // Runs a function of the game with other values in some places of its memory.
-void with_values(const Hook& hook, PPCContext& ctx, uint8_t* base, std::initializer_list<std::pair<uint32_t, uint32_t>> values) {
+void with_values(const Hook& hook, PPCContext& ctx, uint8_t* base, const std::vector<std::pair<uint32_t, uint32_t>>& values) {
     const Memory memory{base};
     std::vector<std::pair<uint32_t, uint32_t>> before;
     for (const auto& [at, value] : values) before.emplace_back(at, memory.get(at)), memory.set(at, value);
@@ -762,7 +817,7 @@ bool ChooseStage(PPCContext& ctx, uint8_t* base, uint32_t menu, uint32_t input) 
         stage_list.open = !chosen && !back;
         if (moved || !stage_list.open) call(play_sound, ctx, base, {kCursorSound});
     }
-    SongList shown{{}, stage_list.row, "Stages"};
+    SongList shown{{}, stage_list.row, "Stages", 290};  // beside the picture
     if (stage_list.open) {
         shown.titles.push_back("The game's own");
         for (const auto& stage : stages) shown.titles.push_back(stage.name);
@@ -770,6 +825,58 @@ bool ChooseStage(PPCContext& ctx, uint8_t* base, uint32_t menu, uint32_t input) 
     ShowSongs(std::move(shown));
     return true;
 }
+
+// The stage from a mod that Map Select shows, or -1.
+int shown_stage() { return stage_list.open ? stage_list.row - 1 : own_stage.number; }
+
+// Puts the picture of a stage on one of the cards of Map Select: (menu, card, stage). Card 0 is the large one in front.
+extern Hook show_card;
+Hook get_picture{0x823BED78, nullptr};  // (package, number, "TX2D")
+void ShowCard(PPCContext& __restrict ctx, uint8_t* base) {
+    constexpr uint32_t kPictures = 64, kPackage = 72, kFront = 29;
+    const Memory memory{base};
+    const uint32_t menu = ctx.r3.u32, card = ctx.r4.u32;
+    const int number = shown_stage();
+    show_card.game(ctx, base);
+    if (card || number < 0) return;
+    uint32_t picture = call(get_picture, ctx, base, {memory.get(menu + kPackage), 31 - GetStages()[size_t(number)].base, 0x54583244});
+    if (!picture) return;
+
+    static std::map<int, uint32_t> textures;
+    const auto [own, is_new] = textures.try_emplace(number, 0);
+    const auto& file = GetStages()[size_t(number)].picture;
+    if (is_new && !file.empty()) try {
+            const uint32_t size = memory.get(picture + 52) + 16, width = memory.get16(size), height = memory.get16(size + 2);
+            const auto pixels = rb2::modloader::read_png(file, width, height);
+            const Texture texture = new_texture(base, width, height, false);
+            if (texture.at) std::ranges::copy(pixels, base + texture.pixels), own->second = texture.at;
+        } catch (const std::exception& problem) {
+            REXLOG_WARN("{}: {}", rb2::modloader::utf8(file), problem.what());
+        }
+    if (own->second) picture = own->second;
+    memory.set(memory.get(memory.get(menu + kPictures) + 8) + kFront * 4, picture);
+}
+Hook show_card{0x822BC2B0, ShowCard};
+
+// Writes the texts of Map Select and moves its pictures: (menu). For a stage from a mod its own name stands there, just for this call.
+extern Hook draw_map_select;
+void DrawMapSelect(PPCContext& __restrict ctx, uint8_t* base) {
+    constexpr uint32_t kStage = 192, kLongest = 64;
+    const Memory memory{base};
+    const uint32_t menu = ctx.r3.u32, state = memory.get(menu + 84), stage_number = memory.get(menu + kStage);
+    const int number = shown_stage();
+    if (number < 0 || state < 2 || state > 5 || stage_number >= 14) return draw_map_select.game(ctx, base);
+    const uint32_t files = memory.get(memory.get(menu + 20) + 80);  // the texts are in one of two
+    for (uint32_t i = 0; i < 2; ++i) {
+        if (memory.get(files + 368 + i * 4) != memory.get(menu + 48) || memory.get(files + 376 + i * 4)) continue;
+        const uint32_t file = memory.get(files + 108 + i * 40), texts = memory.get(memory.get(file + 68) + 64) + memory.get(file + 48);
+        static const uint32_t line = rex::kernel::ThreadState::Get()->GetAddressSpace()->SystemHeapAlloc(2 * (kLongest + 2), 16);
+        write_text(base, line, GetStages()[size_t(number)].name, kLongest);
+        return with_values(draw_map_select, ctx, base, {{texts + 16 + stage_number * 48, line - texts}});
+    }
+    draw_map_select.game(ctx, base);
+}
+Hook draw_map_select{0x822BB2D8, DrawMapSelect};
 
 extern Hook map_select;
 void MapSelect(PPCContext& __restrict ctx, uint8_t* base) {
@@ -853,7 +960,7 @@ void TexturesReady(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook textures_ready{0x823BF058, TexturesReady};
 
-Hook* const all[] = {&textures_ready, &save_checksum, &read_pad, &map_select, &song_title, &song_file, &clip_camera, &projection, &play_song, &play_sound, &draw_bloom, &shrink_scene, &lay_over_scene, &set_pixel_centre, &draw, &find_commands, &change_state, &take_memory, &take_small, &free_memory, &material_state, &state_message, &move_fighters, &find_file, &place_of_file, &make_room, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &find_forms, &strip_open, &strip_update, &strip_move, &strip_confirm, &enter_fight, &next_form, &next_fusion, &form_record, &loaded_record, &same_record, &find_display, &is_forbidden, &form_menu, &attack_names, &attack_bar, &skill_list, &find_rush, &remember_fighters};
+Hook* const all[] = {&textures_ready, &save_checksum, &read_pad, &map_select, &draw_map_select, &show_card, &get_picture, &song_title, &song_file, &clip_camera, &projection, &play_song, &play_sound, &draw_bloom, &shrink_scene, &lay_over_scene, &set_pixel_centre, &draw, &find_commands, &change_state, &take_memory, &take_small, &free_memory, &make_effects, &draw_layer, &material_state, &state_message, &move_fighters, &find_file, &place_of_file, &make_room, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &find_forms, &strip_open, &strip_update, &strip_move, &strip_confirm, &enter_fight, &next_form, &next_fusion, &form_record, &loaded_record, &same_record, &find_display, &is_forbidden, &form_menu, &attack_names, &attack_bar, &skill_list, &find_rush, &remember_fighters};
 
 }  // namespace
 

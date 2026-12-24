@@ -98,6 +98,8 @@ public:
 
     // Null if there is nothing.
     const FormExtras* extras(uint32_t id) const;
+    // What the mod calls a costume (from 1 up) of an added or changed character, or empty.
+    std::string costume_name(uint32_t id, uint32_t costume) const;
 
     // `path` as the game asks for it, "battle\\character\\common\\chara_101_common_m.pak". Both empty for other files.
     AddedFile find(const std::string& path) const;

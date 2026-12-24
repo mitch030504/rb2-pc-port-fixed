@@ -82,7 +82,6 @@ bool ready(uint8_t* base) {
 
 // The rules and times are the original port's. All in ticks of the fight, 60 a second.
 constexpr uint32_t kUltimate = 0xA9, kHasHit = 0x04000000;
-constexpr float kMostHealth = .45f, kFastEnd = 4;
 constexpr int kLength = 299, kFadeOut = 20;
 
 // Ultimates whose colour or course differs: character and attack as in the disc's file names, whether a beam flies, where in the clip it cuts.
@@ -141,7 +140,7 @@ public:
             own.f1.f64 = 1, own.f2.f64 = own.f3.f64 = 0;
             play_effect.game(own, base);
         }
-        if (phase_ == Phase::kEnds) set_speeds(memory, kFastEnd);
+        if (phase_ == Phase::kEnds) set_speeds(memory, GetFeatures().resume_speed);
     }
 
     // The attacks' own banks are behind those of the game and the fighters. The last sound before the cut is the attack's hit: the planet gets it again.
@@ -272,8 +271,10 @@ private:
             if (const auto form = std::ranges::find(added->forms(), character, &mods::AddedForm::id); form != added->forms().end()) character = form->attacks;
         for (const Ultimate& known : kUltimates)
             if (known.character == character && known.attack == memory.get(at + 0xD44)) beam_ = known.beam, tint_ = known.tint, cut_ = known.cut ? known.cut : beam_ ? 58 : 62;
+        for (const auto& own : GetFeatures().tints)
+            if (own.character == character && own.attack == memory.get(at + 0xD44)) tint_ = {own.color[0], own.color[1], own.color[2]};
         const uint32_t health = fight + victim * 0xB85C + member * 0x24DC + 0x4924;
-        return float(int32_t(memory.get(health + 0x2C))) < kMostHealth * float(int32_t(memory.get(health + 0x28)));
+        return float(int32_t(memory.get(health + 0x2C))) < GetFeatures().hp_percent / 100 * float(int32_t(memory.get(health + 0x28)));
     }
 } scene;
 

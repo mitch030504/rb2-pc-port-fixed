@@ -13,6 +13,7 @@ struct Stage {
     uint32_t base = 0;  // the game's stage whose rules, weather and picture it has, 0 to 13
     std::string name;
     std::filesystem::path scene, indices, vertices;  // map_03.zpak, map_03_i.zpak, map_03_v.zpak
+    std::filesystem::path picture;                   // Thumbnails/map_<slot_id, 3 digits>.png beside maps.tsv, or empty
 };
 
 // Looks in Modloader/Maps and in the unpacked .rb2mod files. What cannot be used is in `diagnostics`.

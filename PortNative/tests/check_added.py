@@ -26,9 +26,9 @@ WANT = {
     r"progress\chara_up_chips\chara_up_chips_l_101_v.pak": r"progress\chara_up_chips\chara_up_chips_l_012_v.pak|",  # its picture was broken
     r"sound\US\bgm\BTL_101_us.adx": "|",  # a number, but not of a character
 }
-def png(width, height, rows):
+def png(width, height, rows, bits=8):  # with 16 bits each pixel is written as the difference to the one at its left
     part = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
-    return b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)) + part(b"IDAT", zlib.compress(b"".join(b"\0" + row for row in rows))) + part(b"IEND", b"")
+    return b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", width, height, bits, 6, 0, 0, 0)) + part(b"IDAT", zlib.compress(b"".join((b"\1" + bytes((b - a) % 256 for a, b in zip(bytes(8) + row, row)) if bits == 16 else b"\0" + row) for row in rows))) + part(b"IEND", b"")
 with tempfile.TemporaryDirectory() as temp:
     folder = pathlib.Path(temp, "Characters/304_mixed_0")
     (folder / "voice").mkdir(parents=True)
@@ -50,7 +50,7 @@ with tempfile.TemporaryDirectory() as temp:
     # Pictures, stored in tiles of 32 x 32, so the 65th pixel is still at the left: red over half clear blue, 2 x 2. One of the form, one for the game's name of the picture, one that is broken.
     (form / "CharacterSelect").mkdir()
     (form / "CharacterSelect/versus_chara_306.png").write_bytes(png(2, 2, [bytes([255, 0, 0, 255] * 2), bytes([0, 0, 255, 128] * 2)]))
-    (folder / "CharacterSelect/sc_chara_304.png").write_bytes(png(2, 2, [bytes([1, 2, 3, 255, 9, 9, 9, 255])] * 2))
+    (folder / "CharacterSelect/sc_chara_304.png").write_bytes(png(2, 2, [bytes([1, 77, 2, 77, 3, 77, 255, 77, 9, 0, 9, 0, 9, 0, 255, 0])] * 2, 16))
     (folder / "CharacterSelect/chara_up_chips_l_304.png").write_bytes(b"\x89PNG")
     other = pathlib.Path(temp, "Characters/005_changed_0")
     other.mkdir()
@@ -73,6 +73,14 @@ with tempfile.TemporaryDirectory() as temp:
     auras.mkdir()
     for name, look in {"red": {"Name": "Red", "Shape": "Spikes", "Heart": "Flame", "Edge": [1, 0.2, 0], "Tips": 0.5, "RagingSize": 2, "Unknown": "x"}, "word": {"Speed": "fast"}, "shape": {"Shape": "Round"}}.items():
         (auras / f"{name}.json").write_text(json.dumps({"characters": [304, 5], "look": look}))
+    # Looks of the rain and the planet: a file at half the rate of the game, and in a later mod one line that is wrong, so its whole file counts for nothing.
+    wave = struct.pack("<4sI4s4sIHHIIHH4sI", b"RIFF", 0, b"WAVE", b"fmt ", 16, 1, 1, 24000, 48000, 2, 16, b"data", 8) + struct.pack("<4h", 0, 16384, 0, -16384)
+    for name, data in {"Features/raging_rain/raging_rain.ini": b"\xef\xbb\xbfspeed = 30\r\nwind=-1, 2\r\nunknown = x\r\n", "Features/raging_rain/rain.wav": wave,
+                       "Features/planet_destruction/planet_destruction.ini": b"hp_percent = 30\nimpact_tint = 0:10=0.5,0.8,1.0 34:5=0,0,0\n[beam]\nhp_percent = 1\n",
+                       "Cache/Rb2Mods/x/Features/raging_rain/raging_rain.ini": b"speed = 50\ncolor = 1, 2\n", "Cache/Rb2Mods/x/Features/raging_rain/rain.wav": b"RIFF"}.items():
+        path = pathlib.Path(temp, name)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
     # Stages: one in Modloader/Maps, one of a .rb2mod, and three that cannot be used.
     small = b"STPK" + struct.pack(">III", 1, 1, 16) + struct.pack(">IIII", 64, 40, 0, 0) + b"map_03.spr".ljust(32, b"\0") + b"x" * 40
     for maps, rows in {"Maps": ["0\t3\tnight\tNight Plains\tnative", "1\t14\tnight\tToo High\tnative", "2\t3\t../Maps/none\tNo Folder\tnative", "3\t3\tempty\tNo Files\tnative"], "Cache/Rb2Mods/x/Maps": ["0\t3\tnight\tFrom a Package\tnative", "1\t7\tnight\tWrong Base\tnative", "2\t3\tlarge\tToo Large\tnative"]}.items():
@@ -84,6 +92,8 @@ with tempfile.TemporaryDirectory() as temp:
         shutil.copytree(pathlib.Path(temp, maps, "night"), pathlib.Path(temp, maps, "large"))
         pathlib.Path(temp, maps, "large/map_03_i.zpak").write_bytes(b"STPZ" + bytes(12) + b"SCD0" + struct.pack(">I", 0x99F001) + bytes(8))
         pathlib.Path(temp, maps, "maps.tsv").write_text("slot_id\tbase_stage_id\tdirectory\tdisplay_name\timport_mode\r\n" + "\r\n".join(rows) + "\r\n")
+    (pathlib.Path(temp, "Maps/Thumbnails")).mkdir()
+    (pathlib.Path(temp, "Maps/Thumbnails/map_000.png")).write_bytes(b"x")
     done = subprocess.run([sys.argv[1], temp, *WANT], capture_output=True, text=True)
 assert done.returncode == 0, done.stdout
 lines = done.stdout.splitlines()
@@ -98,8 +108,12 @@ auras = [line for line in lines if line.startswith("aura")]
 assert auras == ["aura Red for 2, first 304: shape 1, heart 1, edge 1 0.2 0, speed 2.5, tips 0.5, raging size 2",
                  "aura_ignored shape.json: Shape Round is unknown", "aura_ignored word.json: Speed must be a number from 0 to 16"], auras
 lines = [line for line in lines if line not in auras]
+features = [line for line in lines if line.startswith("feature")]
+assert features == ["features: speed 30, wind -1 2, colour 0.75 0.82 0.92 0.35, sound 8: 0.25 0.5 0.25, health 30, tint 0:10 0.8",
+                    "feature_ignored raging_rain.ini: color must be 4 number(s) from 0 to 1", "feature_ignored rain.wav: must be a wave file with 16 bits and one or two channels"], features
+lines = [line for line in lines if line not in features]
 stages = [line for line in lines if line.startswith("stage")]
-assert stages == [f"stage Night Plains like 3, {len(small)} bytes: map_03.zpak map_03_i.zpak map_03_v.pak", f"stage From a Package like 3, {len(small)} bytes: map_03.zpak map_03_i.zpak map_03_v.pak",
+assert stages == [f"stage Night Plains like 3, picture map_000.png, {len(small)} bytes: map_03.zpak map_03_i.zpak map_03_v.pak", f"stage From a Package like 3, picture , {len(small)} bytes: map_03.zpak map_03_i.zpak map_03_v.pak",
                   "stage_ignored Too High: base_stage_id must be 0 through 13", "stage_ignored No Folder: its folder is missing or not inside Maps",
                   "stage_ignored No Files: it needs map_NN, map_NN_i and map_NN_v (.zpak or .pak)", "stage_ignored Wrong Base: map_03.zpak has no map_07.spr, so it does not fit base_stage_id 7",
                   "stage_ignored Too Large: map_03_i.zpak is too large: 10088449 bytes, and the game has room for 10088448"], stages

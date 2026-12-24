@@ -18,6 +18,7 @@ that is not in the form folder is taken from the mod's folder, for all forms.
 | `start_voice`, `arrival_voice`, `start_face`, `arrival_face` | In a branch of `transformer` in `character.json`. `false` leaves out the game's own line or expression |
 | `transformer.fusion` in `character.json` | Fusions with and into characters of mods; the partner has to be in the team, in any of its forms |
 | `presets`, `selection_rules` in `character.json` | Attacks and items of the four sets, items 0 to 377; sets 2 to 4 are used when the player chose one for the character it is based on. `category_mask` limits in which restricted selections it may be chosen |
+| `costume_names` in `character.json` | In a form: `{"1": "Turtle Gi"}` shows that name in place of "Costume 1" on the select screen, up to 64 characters |
 | `Modloader/Overrides/<archive>/<number>__<name>.zpak` | Not a character: single files of the game, which win over every mod. `<archive>` is `Boot`, `Progress`, `BattleCharacter`, `BattleMap` or `BattleOthers` |
 
 ## New stages
@@ -30,8 +31,8 @@ slot_id	base_stage_id	directory	display_name	import_mode
 ```
 
 `directory` is a folder beside `maps.tsv` with `map_NN`, `map_NN_i` and `map_NN_v` (`.zpak` or `.pak`), where NN is `base_stage_id`, 00 to 13. The stage
-keeps the rules, sounds, effects and menu picture of that stage of the game. The parts inside must have its number, too (`map_03.spr`). Unpacked, the
-three files have room for 5.9 MB, 10 MB (`_i`) and 40.6 MB (`_v`). X on Map Select opens the list. `slot_id` and `import_mode` are not looked at.
+keeps the rules, sounds and effects of that stage of the game, and its menu picture unless there is `Maps/Thumbnails/map_<slot_id>.png` (three digits, as in `map_000.png`). It is shown as it is: 1024 × 512, with the slant and the transparent edge that the game's own pictures have. The parts inside must have its number, too (`map_03.spr`). Unpacked, the
+three files have room for 5.9 MB, 10 MB (`_i`) and 40.6 MB (`_v`). X on Map Select opens the list. `import_mode` is not looked at.
 
 ## Music
 
@@ -56,6 +57,16 @@ the title. One or two channels, not encrypted.
 - `"game": {"SpeedBlur": 0.22}`: how much is left of the game's own haze.
 
 This port draws them in its own way, so they resemble the original's but are not the same picture. The editor's other fields are left out without a message.
+
+## Rain and planet
+
+A mod can change two of the extras with files in `Features` (in `Modloader` or in a `.rb2mod`). The original's own files work, too: with a copy of its folder `content/features` as `Modloader/Features`, the rain has its sound.
+
+- `raging_rain/raging_rain.ini`: `rise_seconds`, `fall_seconds`, `speed`, `wind` (two numbers), `density` (0 to 1), `brightness`, `color` (red, green, blue, opacity), `splashes`, `splash_size`, `splash_color`, `volume`.
+- `raging_rain/rain.wav`: the sound, as a loop. 16 bits, one or two channels.
+- `planet_destruction/planet_destruction.ini`: `hp_percent` (health below which it happens), `resume_speed`, `impact_tint` (`character:attack=red,green,blue`, with spaces between them).
+
+Each line is `name = value`. Other names, and the original's pictures of the planet, are left out without a message.
 
 ## Events in movesets
 

@@ -46,17 +46,17 @@ Bytes read_png(const std::filesystem::path& path, uint32_t width, uint32_t heigh
         if (kind == "IDAT") packed += data;
         rest.remove_prefix(length + 12);
     }
-    if (head.size() != 13 || packed.size() < 6 || head[8] != 8 || head[12]) fail();
+    if (head.size() != 13 || packed.size() < 6 || (head[8] != 8 && head[8] != 16) || head[12]) fail();
     const uint32_t wide = number(head), high = number(head.substr(4)), kind = uint8_t(head[9]);
-    const uint32_t channels = kind == 0 || kind == 3 ? 1 : kind == 4 ? 2 : kind == 2 ? 3 : kind == 6 ? 4 : 0, row = wide * channels;
-    if (!channels || !wide || !high || wide > kMostPixels || high > kMostPixels) fail();
+    const uint32_t channels = kind == 0 || kind == 3 ? 1 : kind == 4 ? 2 : kind == 2 ? 3 : kind == 6 ? 4 : 0, size = uint8_t(head[8]) / 8, step = channels * size, row = wide * step;  // of 16 bits the first 8 are enough
+    if (!channels || (kind == 3 && size != 1) || !wide || !high || wide > kMostPixels || high > kMostPixels) fail();
     std::string pixels = zip::inflate(std::string_view(packed).substr(2, packed.size() - 6), uint64_t(row + 1) * high);
     const auto at = [&](uint32_t x, uint32_t y) -> char& { return pixels[size_t(y) * (row + 1) + 1 + x]; };
     for (uint32_t y = 0; y < high; ++y) {
         const int filter = pixels[size_t(y) * (row + 1)];
         for (uint32_t x = 0; filter && x < row; ++x) {
-            const bool left = x >= channels;
-            at(x, y) = char(at(x, y) + guess(filter, left ? uint8_t(at(x - channels, y)) : 0, y ? uint8_t(at(x, y - 1)) : 0, left && y ? uint8_t(at(x - channels, y - 1)) : 0));
+            const bool left = x >= step;
+            at(x, y) = char(at(x, y) + guess(filter, left ? uint8_t(at(x - step, y)) : 0, y ? uint8_t(at(x, y - 1)) : 0, left && y ? uint8_t(at(x - step, y - 1)) : 0));
         }
     }
     Bytes picture(size_t(width) * height * 4);
@@ -66,15 +66,15 @@ Bytes read_png(const std::filesystem::path& path, uint32_t width, uint32_t heigh
         uint32_t sum[4]{};
         for (uint32_t y = top; y < bottom; ++y)
             for (uint32_t x = left; x < right; ++x) {
-                const uint32_t first = uint8_t(at(x * channels, y));
+                const uint32_t first = uint8_t(at(x * step, y));
                 uint32_t alpha = 255, color[3]{first, first, first};
                 if (kind == 3) {
                     if (first * 3 + 2 >= colors.size()) fail();
                     for (uint32_t c = 0; c < 3; ++c) color[c] = uint8_t(colors[first * 3 + c]);
                     if (first < clear.size()) alpha = uint8_t(clear[first]);
                 } else {
-                    if (channels >= 3) color[1] = uint8_t(at(x * channels + 1, y)), color[2] = uint8_t(at(x * channels + 2, y));
-                    if (channels % 2 == 0) alpha = uint8_t(at(x * channels + channels - 1, y));
+                    if (channels >= 3) color[1] = uint8_t(at(x * step + size, y)), color[2] = uint8_t(at(x * step + 2 * size, y));
+                    if (channels % 2 == 0) alpha = uint8_t(at(x * step + step - size, y));
                 }
                 sum[0] += alpha;
                 for (uint32_t c = 0; c < 3; ++c) sum[c + 1] += color[c] * alpha;

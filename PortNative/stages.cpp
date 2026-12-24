@@ -36,6 +36,8 @@ Stage read_stage(const std::map<std::string, std::string>& row, const fs::path& 
     stage.name = name.empty() ? "Stage" : name.substr(0, 64);
     const fs::path folder = maps / from_utf8(directory);
     if (directory.empty() || !is_own_folder(folder, maps)) throw std::runtime_error("its folder is missing or not inside Maps");
+    const std::string& slot = row.at("slot_id");
+    if (const fs::path picture = maps / "Thumbnails" / from_utf8("map_" + std::string(3 - std::min<size_t>(slot.size(), 3), '0') + slot + ".png"); is_own_file(picture, maps)) stage.picture = picture;
     std::error_code failed;
     for (const auto& entry : fs::directory_iterator(folder, failed)) {
         const std::string file = lower(utf8(entry.path().filename())), stem = file.substr(0, file.rfind('.'));
@@ -103,7 +105,7 @@ std::vector<Stage> find_stages(const fs::path& modloader, std::vector<Diagnostic
         while (std::getline(stream, line)) {
             const auto fields = fields_of(line);
             if (line.empty() || line == "\r" || line[0] == '#') continue;
-            std::map<std::string, std::string> row{{"base_stage_id", ""}, {"directory", ""}, {"display_name", ""}};
+            std::map<std::string, std::string> row{{"slot_id", ""}, {"base_stage_id", ""}, {"directory", ""}, {"display_name", ""}};
             for (size_t i = 0; i < std::min(names.size(), fields.size()); ++i) row[names[i]] = fields[i];
             try {
                 stages.push_back(read_stage(row, maps));

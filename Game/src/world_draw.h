@@ -112,6 +112,11 @@ inline void draw(PPCContext& ctx, uint8_t* base, uint32_t list, uint32_t texture
     call(pop_state, ctx, base, {});
 }
 
+// A place on the ground.
+struct Ground {
+    Vec point, normal;
+};
+
 // A texture for draw and the place of its pixels, which the caller fills: ARGB, or the compressed ones of the disc's files (DXT5, tiled). Never freed.
 struct Texture {
     uint32_t at = 0, pixels = 0;

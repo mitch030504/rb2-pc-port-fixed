@@ -203,7 +203,7 @@ public:
             if (now() - songs_time > 200) return false;
             list = songs;
         }
-        const float unit = io.DisplaySize.y / 720, left = io.DisplaySize.x / 2 - 640 * unit;
+        const float unit = io.DisplaySize.y / 720, left = io.DisplaySize.x / 2 - (640 - list.right) * unit;
         ImDrawList& draw = *ImGui::GetBackgroundDrawList();
         ImFont* const font = ImGui::GetFont();
         const auto text = [&](float x, float y, float size, ImU32 color, const std::string& what) {

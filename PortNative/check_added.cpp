@@ -6,6 +6,7 @@
 
 #include "added_characters.h"
 #include "auras.h"
+#include "features.h"
 #include "packed_file.h"
 #include "stages.h"
 
@@ -81,8 +82,11 @@ int main(int argc, char** argv) try {
     for (const Aura& aura : find_auras(argv[1], wrong_stages))
         std::printf("aura %s for %zu, first %u: shape %d, heart %d, edge %g %g %g, speed %g, tips %g, raging size %g\n", aura.name.c_str(), aura.characters.size(), aura.characters.at(0), int(aura.shape), int(aura.heart),
                     aura.edge[0], aura.edge[1], aura.edge[2], aura.speed, aura.tips, aura.raging.size);
+    const Features look = find_features(argv[1], wrong_stages);
+    std::printf("features: speed %g, wind %g %g, colour %g %g %g %g, sound %zu: %g %g %g, health %g, tint %u:%u %g\n", look.speed, look.wind[0], look.wind[1], look.color[0], look.color[1], look.color[2], look.color[3], look.sound.size(),
+                look.sound.at(1)[0], look.sound.at(2)[0], look.sound.at(1)[1], look.hp_percent, look.tints.at(0).character, look.tints.at(0).attack, look.tints.at(0).color[1]);
     for (const Stage& stage : find_stages(argv[1], wrong_stages))
-        std::printf("stage %s like %u, %llu bytes: %s %s %s\n", stage.name.c_str(), stage.base, (unsigned long long)unpacked_size(stage.scene), stage.scene.filename().string().c_str(), stage.indices.filename().string().c_str(), stage.vertices.filename().string().c_str());
+        std::printf("stage %s like %u, picture %s, %llu bytes: %s %s %s\n", stage.name.c_str(), stage.base, stage.picture.filename().string().c_str(), (unsigned long long)unpacked_size(stage.scene), stage.scene.filename().string().c_str(), stage.indices.filename().string().c_str(), stage.vertices.filename().string().c_str());
     for (const auto& d : wrong_stages) std::printf("%s %s: %s\n", d.status.c_str(), d.mod.c_str(), d.message.c_str());
     // What the fight does differently for a form.
     const Bytes& cancels = after.parts.at(3).data;

@@ -126,6 +126,7 @@ struct Added {
     std::vector<mods::Stage> stages;
     std::vector<fs::path> songs;
     std::vector<mods::Aura> auras;
+    mods::Features features;
     std::vector<fs::path> files;          // go behind the others in the archive of characters
     std::vector<AddedFilePlace> places;   // of these
 };
@@ -183,6 +184,7 @@ const mods::AddedCharacters* GetAddedCharacters() { return added.characters.get(
 const std::vector<mods::Stage>& GetStages() { return added.stages; }
 const std::vector<fs::path>& GetSongs() { return added.songs; }
 const std::vector<mods::Aura>& GetAuras() { return added.auras; }
+const mods::Features& GetFeatures() { return added.features; }
 const AddedFilePlace* GetAddedFile(const fs::path& file) {
     const size_t place = size_t(std::ranges::find(added.files, file) - added.files.begin());
     return place < added.places.size() ? &added.places[place] : nullptr;
@@ -251,6 +253,8 @@ std::shared_ptr<IFileSystemProvider> FindMods(const fs::path& game, const fs::pa
     added.stages = mods::find_stages(modloader, stage_diagnostics);
     added.songs = mods::find_songs(modloader, stage_diagnostics);
     added.auras = mods::find_auras(modloader, stage_diagnostics);
+    added.features = mods::find_features(modloader, stage_diagnostics);
+    if (!added.features.sound.empty()) REXLOG_INFO("mods: the rain has a sound");
     added.files.insert(added.files.end(), added.songs.begin(), added.songs.end());
     for (const auto& d : stage_diagnostics) REXLOG_INFO("mods: {} {}: {}", d.status, d.mod, d.message);
     for (const auto& stage : added.stages) {

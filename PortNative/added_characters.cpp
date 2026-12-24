@@ -180,6 +180,14 @@ uint8_t AddedCharacters::number_in_game(uint32_t in_mod) const {
     return in_mod < kBaseCharacters ? uint8_t(in_mod) : kNobody;
 }
 
+std::string AddedCharacters::costume_name(uint32_t id, uint32_t costume) const {
+    for (const auto* list : {&forms_, &edited_})
+        for (const AddedForm& added : *list)
+            if (const Form* const form = added.id == id && added.form ? config_of(added) : nullptr)
+                if (const auto name = form->costume_names.find(costume); name != form->costume_names.end()) return name->second;
+    return {};
+}
+
 const FormExtras* AddedCharacters::extras(uint32_t id) const {
     const auto found = std::ranges::find(extras_, id, &FormExtras::id);
     return found == extras_.end() ? nullptr : &*found;

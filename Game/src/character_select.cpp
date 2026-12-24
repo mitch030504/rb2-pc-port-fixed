@@ -292,6 +292,26 @@ void CostumeBack(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook costume_back{0x822B0928, CostumeBack};
 
+// Writes the lines of the menu of costumes: (menu). "Costume %d" comes from the game's table of texts; a mod's own name takes its place meanwhile.
+extern Hook costume_lines;
+Hook menu_texts{0x822AB088, nullptr};  // (what the menus share)
+void CostumeLines(PPCContext& __restrict ctx, uint8_t* base) {
+    constexpr uint32_t kMenuShared = 48, kCostume = 132, kTextPlace = 0x3A0, kLongest = 64;
+    const Memory memory{base};
+    const uint32_t menu = ctx.r3.u32, player = memory.get(menu + Grid::kPlayer), row = player < 2 ? choice_row(memory, player) : 0, added = row ? GetAddedChoice(base, row) : 0;
+    const std::string name = GetAddedCharacters() && row ? GetAddedCharacters()->costume_name(added ? added : memory.get16(row + 4), memory.get(menu + kCostume) + 1) : "";
+    const uint32_t texts = name.empty() ? 0 : call(menu_texts, ctx, base, {memory.get(menu + kMenuShared)});
+    if (!texts) return costume_lines.game(ctx, base);
+    static const uint32_t room = rex::kernel::ThreadState::Get()->GetAddressSpace()->SystemHeapAlloc(2 * 2 * (kLongest + 2), 16);
+    const uint32_t line = room + player * 2 * (kLongest + 2);
+    write_text(base, line, name, kLongest);
+    const uint32_t before = memory.get(texts + kTextPlace);
+    memory.set(texts + kTextPlace, line - texts);
+    costume_lines.game(ctx, base);
+    memory.set(texts + kTextPlace, before);
+}
+Hook costume_lines{0x822B0128, CostumeLines};
+
 // Whether somebody is in the team already: (rows, character, player). The game would take an added character for the one whose place it has.
 extern Hook in_team;
 void InTeam(PPCContext& __restrict ctx, uint8_t* base) {
@@ -358,7 +378,7 @@ void MakeFighters(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook make_fighters{0x822BFC98, MakeFighters};
 
-Hook* const all[] = {&make_fighters, &team_size, &same_fighter, &in_team, &team_card, &team_choice, &team_chosen, &tournament_choice, &tournament_chosen, &play_animation, &get_picture, &back_sound, &show_cell, &grid_tick, &costume_back};
+Hook* const all[] = {&make_fighters, &team_size, &same_fighter, &in_team, &team_card, &team_choice, &team_chosen, &tournament_choice, &tournament_chosen, &play_animation, &get_picture, &back_sound, &show_cell, &grid_tick, &costume_back, &costume_lines, &menu_texts};
 
 }  // namespace
 

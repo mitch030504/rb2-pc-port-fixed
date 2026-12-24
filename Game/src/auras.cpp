@@ -34,7 +34,7 @@ constexpr struct { float count, length, bend, torn; } kShapes[] = {{13, .5f, 1, 
 // because the original draws it with programs for the graphics card that exist only compiled.
 class FighterAura {
 public:
-    void tick(PPCContext& ctx, uint8_t* base, uint32_t player, std::optional<float> ground) {
+    void tick(PPCContext& ctx, uint8_t* base, uint32_t player, std::optional<Ground> ground) {
         const Memory memory{base};
         const uint32_t at = fighter(memory, player);
         const Aura* const look = at ? look_of(memory.get(at + 0x24)) : nullptr;
@@ -92,7 +92,7 @@ public:
         const float tall = (1.35f + 1.35f * size) * body * look.height * powered(&Aura::Power::height) * (1 + .6f * dash_ * look.dash_tail * look.trail) * std::max(seen_from_side, .45f);
         const float wide = (.36f + .42f * size) * body * look.width;
         Vec foot = hips - up * (1.02f * body);
-        if (ground_) foot.y = std::max(foot.y, *ground_ + .02f);
+        if (ground_) foot.y = std::max(foot.y, ground_->point.y + .02f);
 
         const auto& kind = kShapes[size_t(look.shape)];
         const float more = std::lerp(std::lerp(1.f, 1 + .4f * look.charge_count, charge_), 1 + .3f * look.dash_count, dash_) * powered(&Aura::Power::count);
@@ -150,8 +150,11 @@ public:
         const float halo = .16f * glow + .3f * look.outer_glow;
         add_square(lights, center, side * (wide * 2.3f * look.outer_glow_size), up * (tall * .8f * look.outer_glow_size), color(edge, halo * alpha));
         if (ground_ && look.ground_light > 0) {
-            const float near = 1 - clamp01((hips.y - *ground_ - .9f) / 1.5f), wide_light = wide * 2.2f;
-            add_square(lights, {hips.x, *ground_ + .03f, hips.z}, {wide_light, 0, 0}, {0, 0, wide_light}, color(edge, .4f * near * look.ground_light * light * alpha));
+            const float near = 1 - clamp01((hips.y - ground_->point.y - .9f) / 1.5f), wide_light = wide * 2.2f;
+            const Vec one = normalized(cross(ground_->normal, {0, 0, 1})) * wide_light, other = normalized(cross(one, ground_->normal)) * wide_light;
+            add_square(lights, {hips.x, ground_->point.y, hips.z}, one, other, color(edge, .4f * near * look.ground_light * light * alpha));
+            // Nearer to the eye, at the same place on the screen: the ground is not quite flat and would cut into it.
+            for (auto corner = lights.end() - 4; corner != lights.end(); ++corner) corner->at = mix(corner->at, camera.eye, .06f);
         }
         if (look.heart != Aura::Heart::kNone) {
             const bool cloud = look.heart == Aura::Heart::kCloud;
@@ -255,7 +258,7 @@ private:
     uint32_t at_ = 0;
     bool seen_ = false, hides_ = false;
     Vec place_, way_{0, -1, 0};
-    std::optional<float> ground_;
+    std::optional<Ground> ground_;
     float shown_ = 0, ki_ = 0, charge_ = 0, dash_ = 0, full_ = 0, raging_ = 0, rise_ = 0, beat_ = 0, time_ = 0;
 };
 std::array<FighterAura, 2> auras;
@@ -278,6 +281,6 @@ Hook* const all[] = {&model_of, &place_of_bone, &finish_picture};
 
 }  // namespace
 
-void AuraTick(PPCContext& ctx, uint8_t* base, uint32_t player, std::optional<float> ground) { auras[player].tick(ctx, base, player, ground); }
+void AuraTick(PPCContext& ctx, uint8_t* base, uint32_t player, std::optional<Ground> ground) { auras[player].tick(ctx, base, player, ground); }
 void DrawAura(PPCContext& ctx, uint8_t* base, uint32_t list, const Camera& camera, uint32_t player) { auras[player].draw(ctx, base, list, camera, player); }
 std::span<Hook* const> AuraHooks() { return all; }

@@ -12,14 +12,13 @@
 #include "photo_mode.h"
 #include "planet_destruction.h"
 #include "world_draw.h"
+#include <rex/apu/audio_system.h>
+#include <rex/logging/log_category.h>
 
 namespace {
 
 // The ground: a ray straight down through the stage, from half above the middle to half below it.
 Hook ray_down{0x82192398, nullptr};
-struct Ground {
-    Vec point, normal;
-};
 std::optional<Ground> find_ground(PPCContext& ctx, uint8_t* base, const Vec& middle, float half, float least_flat) {
     const Memory memory{base};
     PPCContext own = ctx;
@@ -62,21 +61,55 @@ private:
     float half_, least_flat_;
 };
 
-// Raging Rain: it rains while a fighter is in Raging Soul. The numbers are the original port's.
+// The sound of the rain, when a mod has one: a loop that goes on by itself beside the game's sound. Its queue holds about 40 ms and is filled in every tick.
+// shortcut: it stops at once in the pause menu, where no ticks come; the original fades it out in 0.3 s.
+void play_rain(float volume) {
+    const auto& sound = GetFeatures().sound;
+    static std::optional<rex::apu::AudioStreamID> stream;
+    static size_t at;
+    static float loud;
+    auto* const audio = sound.empty() || (volume <= 0 && loud == 0) || loud < 0 ? nullptr : REX_AUDIO();
+    if (!audio) return;
+    if (!stream) {
+        auto opened = audio->OpenStream([] {});
+        if (!opened) {
+            REXLOG_WARN("the sound of the rain has no place in the sound system");
+            loud = -1;
+            return;
+        }
+        stream = *opened;
+    }
+    constexpr size_t kSamples = rex::apu::kAudioChannelSamples;
+    for (std::array<float, rex::apu::kAudioFrameSamples> frame{};;) {  // the channels one after another, left and right first
+        const size_t before = at;
+        const float was = loud;
+        for (size_t i = 0; i < kSamples; ++i, at = (at + 1) % sound.size()) {
+            loud += std::clamp(volume - loud, -1 / 14400.f, 1 / 14400.f);  // all of it in 0.3 s
+            frame[i] = sound[at][0] * loud, frame[kSamples + i] = sound[at][1] * loud;
+        }
+        if (audio->Submit(*stream, frame)) continue;
+        at = before, loud = was;  // the queue is full
+        return;
+    }
+}
+
+// Raging Rain: it rains while a fighter is in Raging Soul. The numbers are the original port's, or a mod's.
 class Rain {
 public:
     void tick(PPCContext& ctx, uint8_t* base, bool raging, const Vec& eye, const Vec& forward) {
         const Memory memory{base};
+        const auto& look = GetFeatures();
         if (const uint32_t now = battle(memory); now != battle_) *this = {}, battle_ = now;
         if (!RagingRain()) raging = false, strength_ = 0;
-        strength_ = clamp01(strength_ + (raging ? kTick / 2.5f : -kTick / 3));
+        strength_ = clamp01(strength_ + (raging ? kTick / std::max(kTick, look.rise_seconds) : -kTick / std::max(kTick, look.fall_seconds)));
+        play_rain(strength_ * look.volume);
         if (strength_ == 0) return splashes_.clear(), ground_.clear(), void(clock_ = 0);
         clock_ += kTick;
         sea_age_ += kTick;
         ground_.next_tick();
         for (auto& splash : splashes_) splash.age += kTick / kSplashSeconds;
         std::erase_if(splashes_, [](const Splash& splash) { return splash.age >= 1; });
-        for (int wanted = int(random01() + 12.8f * strength_ / kSplashSeconds); wanted > 0 && splashes_.size() < 768; --wanted) {
+        for (int wanted = int(random01() + 12.8f * strength_ * look.splashes / kSplashSeconds); wanted > 0 && splashes_.size() < 768; --wanted) {
             const uint32_t near_player = random01() < .6f ? 0 : uint32_t(random01() * 3);
             const uint32_t at = near_player ? fighter(memory, near_player - 1) : 0;
             const Vec middle = at ? get_vec(memory, at + 0x30) : eye + Vec{forward.x, 0, forward.z} * 10;
@@ -84,7 +117,7 @@ public:
             auto ground = ground_.at(ctx, base, middle.x + std::cos(angle) * distance, middle.z + std::sin(angle) * distance, 60);
             if (!ground) continue;
             if (sea_age_ < .5 && ground->point.y < sea_) ground->point.y = sea_, ground->normal = {0, 1, 0};
-            splashes_.push_back({*ground, .09f * (.7f + .7f * random01()), 0, random01()});
+            splashes_.push_back({*ground, look.splash_size * (.7f + .7f * random01()), 0, random01()});
         }
     }
 
@@ -93,30 +126,31 @@ public:
         const bool sea = sea_age_ < .5;
         if (sea && camera.eye.y < sea_) return;
         corners_.clear();
-        const Vec fall = normalized(kSpeed);
+        const auto& look = GetFeatures();
+        const Vec speed{look.wind[0], -look.speed, look.wind[1]}, fall = normalized(speed), light = Vec{look.color[0], look.color[1], look.color[2]} * look.brightness;
         float before = 1.3f;  // the box of the layer before
         for (size_t i = 0; const auto& layer : kLayers) {
             const Vec corner = camera.eye + camera.forward * (.35f * layer.box) - Vec{.5f, .5f, .5f} * layer.box;
             for (const size_t last = i + layer.drops; i < last; ++i) {
                 const Drop& drop = drops()[i];
-                const float seen = clamp01((strength_ - .85f * drop.order) / .15f);
+                const float seen = clamp01((strength_ * look.density - .85f * drop.order) / .15f);
                 if (seen == 0) continue;
                 const float moved = float(std::fmod(clock_ * drop.speed, double(layer.box)));
-                const auto place = [&](float at, float speed, float from) {
-                    const float along = at * layer.box + speed * moved - from;
+                const auto place = [&](float at, float along_axis, float from) {
+                    const float along = at * layer.box + along_axis * moved - from;
                     return along - layer.box * std::floor(along / layer.box);
                 };
-                const Vec in{place(drop.at.x, kSpeed.x, corner.x), place(drop.at.y, kSpeed.y, corner.y), place(drop.at.z, kSpeed.z, corner.z)};
+                const Vec in{place(drop.at.x, speed.x, corner.x), place(drop.at.y, speed.y, corner.y), place(drop.at.z, speed.z, corner.z)};
                 const Vec head = corner + in, tail = head - fall * (layer.length * drop.length);
                 if (!camera.sees(head, layer.length) || (sea && head.y < sea_)) continue;
                 const Vec to_eye = camera.eye - head;
                 const float distance = length(to_eye), pixel = camera.pixel * std::max(camera.depth(head), .1f);
                 const float edge = std::min({in.x, in.y, in.z, layer.box - in.x, layer.box - in.y, layer.box - in.z}) / (.12f * layer.box);
                 const float width = std::clamp(layer.width, 1.1f * pixel, 3.5f * pixel);
-                const float alpha = .35f * seen * clamp01(edge) * clamp01(distance / (.3f * before) - .5f) * std::min(1.f, layer.width / width);
+                const float alpha = look.color[3] * seen * clamp01(edge) * clamp01(distance / (.3f * before) - .5f) * std::min(1.f, layer.width / width);
                 if (alpha < .01f) continue;
                 const Vec side = normalized(cross(fall, to_eye)) * (width / 2);
-                const uint32_t bright = color(kColor, alpha), clear = color(kColor, 0);
+                const uint32_t bright = color(light, alpha), clear = color(light, 0);
                 corners_.insert(corners_.end(), {{tail - side, clear}, {tail + side, clear}, {head + side, bright}, {head - side, bright}});
             }
             before = layer.box;
@@ -129,7 +163,6 @@ public:
 
 private:
     static constexpr float kTick = 1 / 60.f, kSplashSeconds = .28f;
-    static constexpr Vec kSpeed{5, -24, 2}, kColor{.75f, .82f, .92f}, kSplashColor{.78f, .85f, .95f};
     struct Layer {
         float box;
         size_t drops;
@@ -166,6 +199,8 @@ private:
     // A ring that grows on the ground, and six droplets that jump up.
     void draw_splashes(PPCContext& ctx, uint8_t* base, uint32_t list, const Camera& camera) {
         static const uint32_t ring = make_texture(base, [](float x, float y) { return color({1, 1, 1}, 1 - std::abs(std::hypot(x, y) - .8f) / .16f); });
+        const auto& [red, green, blue, solid] = GetFeatures().splash_color;
+        const Vec tone{red, green, blue};
         std::vector<Corner> rings;
         corners_.clear();
         const Vec right = normalized(cross(camera.forward, {0, 1, 0})), up = cross(right, camera.forward);
@@ -177,7 +212,7 @@ private:
             const Vec middle = ground.point + normalized(to_eye) * std::min(.02f * distance, .06f);
             const float radius = 1.3f * size * (.15f + .8f * std::sqrt(age)) / .8f;
             const Vec one = normalized(cross(ground.normal, {0, 0, 1})) * radius, other = normalized(cross(one, ground.normal)) * radius;
-            const uint32_t faint = color(kSplashColor, .6f * (1 - age) * seen);
+            const uint32_t faint = color(tone, 1.09f * solid * (1 - age) * seen);
             rings.insert(rings.end(), {{middle - one - other, faint, 0, 0}, {middle + one - other, faint, 1, 0}, {middle + one + other, faint, 1, 1}, {middle - one + other, faint, 0, 1}});
             for (int i = 0; i < 6; ++i) {
                 const float number = seed * 97 + float(i) * .618034f, r = number - std::floor(number), angle = float(i) * 1.0471976f + seed * 6;
@@ -185,7 +220,7 @@ private:
                 if (height < 0) continue;
                 const Vec at = middle + Vec{std::cos(angle), 0, std::sin(angle)} * (.9f * size * age * (.5f + r)) + Vec{0, height, 0};
                 const Vec across = right * half, along = up * half;
-                const uint32_t tint = color(kSplashColor, .55f * (1 - age * age) * seen);
+                const uint32_t tint = color(tone, solid * (1 - age * age) * seen);
                 corners_.insert(corners_.end(), {{at - across - along, tint}, {at + across - along, tint}, {at + across + along, tint}, {at - across + along, tint}});
             }
         }
@@ -513,7 +548,7 @@ void ViewTick(PPCContext& __restrict ctx, uint8_t* base) {
         for (uint32_t player = 0; player < 2; ++player) {
             const uint32_t at = fighter(memory, player);
             const auto below = at ? find_ground(ctx, base, get_vec(memory, at + 0x30) - Vec{0, .85f, 0}, 1.65f, .55f) : std::nullopt;
-            AuraTick(ctx, base, player, below ? std::optional(below->point.y) : std::nullopt);
+            AuraTick(ctx, base, player, below);
         }
 }
 Hook view_tick{0x8219B6C0, ViewTick};
