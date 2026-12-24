@@ -59,6 +59,9 @@ slot_id	base_stage_id	directory	display_name	import_mode
 keeps the rules, sounds and effects of that stage of the game, and its menu picture unless there is `Maps/Thumbnails/map_<slot_id>.png` (three digits, as in `map_000.png`). It is shown as it is: 1024 × 512, with the slant and the transparent edge that the game's own pictures have. The parts inside must have its number, too (`map_03.spr`). Unpacked, the
 three files have room for 6 MB, 10 MB (`_i`) and 40.6 MB (`_v`). X on Map Select opens the list.
 
+The files may be larger than the game's own. All files of a stage that are larger than what the game keeps for them (scene 5.6 MB, `_i` 9.6 MB, `_v`
+38.7 MB) can have 64 MB together, unpacked.
+
 The three files can be from the PS3 game. They are converted once, when the game starts, into `Modloader/Cache/PS3Maps`. The disc's own stage with that number
 gives the shaders and every part that the mod leaves out; parts and shaders that the disc does not have are refused with a message in the log. For such a stage
 `import_mode` `paired` takes the light (`.dat`) from the disc, too; `native` and `converted` keep the mod's. For others `import_mode` is not looked at.

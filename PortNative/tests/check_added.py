@@ -109,7 +109,7 @@ with tempfile.TemporaryDirectory() as temp:
             path.write_bytes(small)
         pathlib.Path(temp, maps, "empty").mkdir()
         shutil.copytree(pathlib.Path(temp, maps, "night"), pathlib.Path(temp, maps, "large"))
-        pathlib.Path(temp, maps, "large/map_03_i.zpak").write_bytes(b"STPZ" + bytes(12) + b"SCD0" + struct.pack(">I", 0x99F001) + bytes(8))
+        pathlib.Path(temp, maps, "large/map_03_i.zpak").write_bytes(b"STPZ" + bytes(12) + b"SCD0" + struct.pack(">I", 0x4000001) + bytes(8))
         pathlib.Path(temp, maps, "maps.tsv").write_text("slot_id\tbase_stage_id\tdirectory\tdisplay_name\timport_mode\r\n" + "\r\n".join(rows) + "\r\n")
     (pathlib.Path(temp, "Maps/Thumbnails")).mkdir()
     (pathlib.Path(temp, "Maps/Thumbnails/map_000.png")).write_bytes(b"x")
@@ -140,7 +140,7 @@ stages = [line for line in lines if line.startswith("stage")]
 assert stages == [f"stage Night Plains like 3, picture map_000.png, {len(small)} bytes: map_03.zpak map_03_i.zpak map_03_v.pak", f"stage From a Package like 3, picture , {len(small)} bytes: map_03.zpak map_03_i.zpak map_03_v.pak",
                   "stage_ignored Too High: base_stage_id must be 0 through 13", "stage_ignored No Folder: its folder is missing or not inside Maps",
                   "stage_ignored No Files: it needs map_NN, map_NN_i and map_NN_v (.zpak or .pak)", "stage_ignored Wrong Base: map_03.zpak has no map_07.spr, so it does not fit base_stage_id 7",
-                  "stage_ignored Too Large: map_03_i.zpak is too large: 10088449 bytes, and the game has room for 10088448"], stages
+                  "stage_ignored Too Large: it is too large: the game has room for 64 MB of files larger than its own, and this has 65 MB"], stages
 lines = [line for line in lines if line not in stages]
 pictures = [line for line in lines if line.startswith("picture")]
 assert pictures == ["picture 101 chara_up_chips_l_304.png", "picture 101 sc_chara_304.png 65536 bytes: ff010203 ff010203 ff090909", "picture 102 versus_chara_306.png 262144 bytes: ffff0000 ffff0000 800000ff"], pictures

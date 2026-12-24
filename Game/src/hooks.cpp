@@ -115,14 +115,70 @@ void PlaceOfFile(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook place_of_file{0x82465BE0, PlaceOfFile};
 
+// The game takes a file for one of the graphics card's if it lies between the ends of the heap for these. For files elsewhere the ends move apart. The
+// heap itself needs the right ones: it finds its first and last block by them.
+constexpr uint32_t kHeaps = 0x8264C554;  // main, small, and those for files of kinds 2 and 3
+struct Ends { uint32_t heap, start, end; };
+std::array<Ends, 2> right_ends{};
+
+void widen_heap(const Memory& memory, uint32_t kind, uint32_t start, uint32_t size) {
+    const uint32_t heap = memory.get(kHeaps + kind * 4), first = memory.get(heap + 12), last = memory.get(heap + 16);
+    if (!right_ends[kind - 2].heap) right_ends[kind - 2] = {heap, first, last};
+    memory.set(heap + 12, std::min(first, start)), memory.set(heap + 16, std::max(last, start + size));
+}
+void with_right_ends(PPCContext& ctx, uint8_t* base, uint32_t heap, const Hook& function) {
+    const auto ends = std::ranges::find(right_ends, heap, &Ends::heap);
+    if (!heap || ends == right_ends.end()) return function.game(ctx, base);
+    const Memory memory{base};
+    const uint32_t first = memory.get(heap + 12), last = memory.get(heap + 16);
+    memory.set(heap + 12, ends->start), memory.set(heap + 16, ends->end);
+    function.game(ctx, base);
+    memory.set(heap + 12, first), memory.set(heap + 16, last);
+}
+// Puts a free block into its heap's list: (heap, block)
+extern Hook list_block;
+void ListBlock(PPCContext& __restrict ctx, uint8_t* base) { with_right_ends(ctx, base, ctx.r3.u32, list_block); }
+Hook list_block{0x823B8740, ListBlock};
+
+// Makes a heap: (number, start, size, ...). The game leaves 54 MB of the console's memory alone and needs a third of them. For large stages the main
+// heap gets a part of the rest, right in front of it.
+extern Hook make_heap;
+void MakeHeap(PPCContext& __restrict ctx, uint8_t* base) {
+    constexpr uint32_t kMore = 32u << 20;
+    if (ctx.r3.u32 == 0 && std::ranges::any_of(GetStages(), &rb2::modloader::Stage::large)) {
+        const bool done = rex::kernel::ThreadState::Get()->GetAddressSpace()->LookupHeapByType(true, 0x10000)->AllocFixed(ctx.r4.u32 - kMore, kMore, 0x10000,
+            rex::kernel::kMemoryAllocationReserve | rex::kernel::kMemoryAllocationCommit, rex::kernel::kMemoryProtectRead | rex::kernel::kMemoryProtectWrite);
+        if (done) ctx.r4.u64 = ctx.r4.u32 - kMore, ctx.r5.u64 = ctx.r5.u32 + kMore;
+        else REXLOG_WARN("The main heap cannot grow: large stages may not fit");
+    }
+    make_heap.game(ctx, base);
+}
+Hook make_heap{0x823B97F8, MakeHeap};
+
 // Gives a file (the object in r3) its memory. Many files have a fixed place, made for the size of the game's own file, and the
-// game does not look whether they fit. A mod's bigger file gets memory of its own then, as files without a place do.
+// game does not look whether they fit. A mod's bigger file gets memory of its own then, as files without a place do. All of it comes from the main
+// heap: the two for the graphics card's files have to keep room for what the game loads later.
+Hook take_memory{0x823B8908, nullptr};  // (heap, size, alignment, 0) gives the block
 extern Hook make_room;
 void MakeRoom(PPCContext& __restrict ctx, uint8_t* base) {
     const Memory memory{base};
-    const uint32_t file = ctx.r3.u32, place = file + 48, room = memory.get(file + 52);
+    const uint32_t file = ctx.r3.u32, place = file + 48, room = memory.get(file + 52), at = memory.get(place);
     const uint32_t size = std::max(memory.get(file + 44), memory.get(file + 84) ? memory.get(file + 92) : 0);
-    if (memory.get(place) && room && size > room) memory.set(place, 0);
+    if (!at || !room || size <= room) return make_room.game(ctx, base);
+    memory.set(place, 0);
+    for (const uint32_t kind : {2u, 3u}) {
+        // Files with a place do not say their kind: it is that of the heap around the place.
+        const uint32_t heap = memory.get(kHeaps + kind * 4), start = right_ends[kind - 2].heap ? right_ends[kind - 2].start : memory.get(heap + 12);
+        if (at < start || at - start >= memory.get(heap + 20)) continue;
+        const uint32_t block = call(take_memory, ctx, base, {memory.get(kHeaps), size, 4096, 0});
+        if (!block) {
+            REXLOG_WARN("No memory for a file of {} bytes for the graphics card", size);
+            break;
+        }
+        const uint32_t contents = memory.get(block + 16);
+        for (const auto& [to, value] : {std::pair{48u, contents}, {52u, size}, {56u, 1u}, {68u, contents}}) memory.set(file + to, value);
+        return widen_heap(memory, kind, contents, size);
+    }
     make_room.game(ctx, base);
 }
 Hook make_room{0x823BD978, MakeRoom};
@@ -547,8 +603,7 @@ Hook state_message{0x821B07E8, StateMessage};
 // Takes memory: (size). When the heap for small things is full, as with large mods, the main one has room. The game gives back only what carries
 // the small heap's name, so such a block gets that name and a mark, and goes back to the main heap when it is freed.
 // A block: its heap, in use (0 or 1), size, wanted size, where the contents begin.
-constexpr uint32_t kMainHeap = 0x8264C554, kSmallHeap = 0x8264C558, kFromMain = 2, kOwn = 3;
-Hook take_memory{0x823B8908, nullptr};  // (heap, size, alignment, 0) gives the block
+constexpr uint32_t kMainHeap = kHeaps, kSmallHeap = kHeaps + 4, kFromMain = 2, kOwn = 3;
 extern Hook take_small, free_memory;
 void TakeSmall(PPCContext& __restrict ctx, uint8_t* base) {
     const uint32_t size = ctx.r3.u32;
@@ -570,7 +625,7 @@ void FreeMemory(PPCContext& __restrict ctx, uint8_t* base) {
         ctx.r3.u64 = memory.get(kMainHeap);
         memory.set(block, ctx.r3.u32), memory.set(block + 4, 1);
     }
-    free_memory.game(ctx, base);
+    with_right_ends(ctx, base, block ? memory.get(block) : 0, free_memory);
 }
 Hook free_memory{0x823B8BE8, FreeMemory};
 
@@ -964,7 +1019,7 @@ void TexturesReady(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook textures_ready{0x823BF058, TexturesReady};
 
-Hook* const all[] = {&textures_ready, &save_checksum, &read_pad, &map_select, &draw_map_select, &show_card, &get_picture, &song_title, &song_file, &clip_camera, &projection, &play_song, &play_sound, &draw_bloom, &shrink_scene, &lay_over_scene, &set_pixel_centre, &draw, &find_commands, &change_state, &take_memory, &take_small, &free_memory, &make_effects, &draw_layer, &material_state, &state_message, &move_fighters, &find_file, &place_of_file, &make_room, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &find_forms, &strip_open, &strip_update, &strip_move, &strip_confirm, &enter_fight, &next_form, &next_fusion, &form_record, &loaded_record, &same_record, &find_display, &is_forbidden, &form_menu, &attack_names, &attack_bar, &skill_list, &find_rush, &remember_fighters};
+Hook* const all[] = {&textures_ready, &save_checksum, &read_pad, &map_select, &draw_map_select, &show_card, &get_picture, &song_title, &song_file, &clip_camera, &projection, &play_song, &play_sound, &draw_bloom, &shrink_scene, &lay_over_scene, &set_pixel_centre, &draw, &find_commands, &change_state, &take_memory, &take_small, &free_memory, &make_effects, &draw_layer, &material_state, &state_message, &move_fighters, &find_file, &place_of_file, &make_room, &list_block, &make_heap, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &find_forms, &strip_open, &strip_update, &strip_move, &strip_confirm, &enter_fight, &next_form, &next_fusion, &form_record, &loaded_record, &same_record, &find_display, &is_forbidden, &form_menu, &attack_names, &attack_bar, &skill_list, &find_rush, &remember_fighters};
 
 }  // namespace
 

@@ -53,12 +53,14 @@ Stage read_stage(const std::map<std::string, std::string>& row, const fs::path& 
     std::string cache_name = maps.parent_path().parent_path().filename() == "Rb2Mods" ? utf8(maps.parent_path().filename()) + "-" + directory : directory;
     std::ranges::replace_if(cache_name, [](char c) { return c == '/' || c == '\\'; }, '-');
     convert_ps3_stage(stage.scene, stage.indices, stage.vertices, stage.base, row.at("import_mode") == "paired", disc, cache / from_utf8(cache_name));
-    // The game keeps places in memory as large as its own largest stage needs. A larger scene gets memory of its own (MakeRoom in hooks.cpp). That is
-    // enough for 128 KB more, as converted stages have it: the PS3's longer shaders leave gaps in them.
-    // shortcut: larger stages are refused; for these the game's memory for graphics has to grow, as Tag Team needs it, too.
-    for (const auto& [file, room] : {std::pair{&stage.scene, 0x5C2800u}, {&stage.indices, 0x99F000u}, {&stage.vertices, 0x26B9000u}})
-        if (const uint64_t size = unpacked_size(*file); size > room)
-            throw std::runtime_error(utf8(file->filename()) + " is too large: " + std::to_string(size) + " bytes, and the game has room for " + std::to_string(room));
+    // The game keeps places in memory as large as its own largest stage needs. A larger file gets memory of its own (MakeRoom in hooks.cpp), of which
+    // there is this much for all three.
+    constexpr uint64_t kRoom = 64u << 20;
+    uint64_t larger = 0;
+    for (const auto& [file, room] : {std::pair{&stage.scene, 0x5A2800u}, {&stage.indices, 0x99F000u}, {&stage.vertices, 0x26B9000u}})
+        if (const uint64_t size = unpacked_size(*file); size > room) larger += size;
+    if (larger > kRoom) throw std::runtime_error("it is too large: the game has room for " + std::to_string(kRoom >> 20) + " MB of files larger than its own, and this has " + std::to_string((larger + (1 << 20) - 1) >> 20) + " MB");
+    stage.large = larger;
     const std::string landscape = std::string("map_") + char('0' + stage.base / 10) + char('0' + stage.base % 10) + ".spr";  // without it the game stops
     if (!std::ranges::contains(read_packed_file(stage.scene).parts, landscape, [](const auto& part) { return lower(part.name); }))
         throw std::runtime_error(utf8(stage.scene.filename()) + " has no " + landscape + ", so it does not fit base_stage_id " + base);
