@@ -27,6 +27,7 @@ inline float clamp01(float value) { return std::clamp(value, 0.f, 1.f); }
 inline float get_float(const Memory& memory, uint32_t at) { return std::bit_cast<float>(memory.get(at)); }
 inline void set_float(const Memory& memory, uint32_t at, float value) { memory.set(at, std::bit_cast<uint32_t>(value)); }
 inline Vec get_vec(const Memory& memory, uint32_t at) { return {get_float(memory, at), get_float(memory, at + 4), get_float(memory, at + 8)}; }
+inline void set_vec(const Memory& memory, uint32_t at, Vec value) { set_float(memory, at, value.x), set_float(memory, at + 4, value.y), set_float(memory, at + 8, value.z); }
 
 inline float smooth(float value) { return clamp01(value) * clamp01(value) * (3 - 2 * clamp01(value)); }
 
@@ -67,6 +68,7 @@ struct Look {
     bool solid = false;  // hides what is behind it and drawn later
     bool over = false;   // is seen in front of everything that is there
     bool glow = false;   // adds its light instead of covering
+    bool flat = false;   // the coordinates are pixels of a 1280 x 720 screen
 };
 
 // Triangles or quads into a draw list of the view that is being drawn, blended by alpha and hidden by what is nearer.
@@ -94,7 +96,7 @@ inline void draw(PPCContext& ctx, uint8_t* base, uint32_t list, uint32_t texture
     memory.set(state + 284, (memory.get(state + 284) & ~0x023FFFFFu) | 0x02000000 | (look.glow ? 0x4141 : 0x4545));
     memory.set(state + 116, memory.get(state + 116) | 0x100 | 0x200 | 0x400 | 0x1000);          // these have changed
     if (texture) call(use_texture, ctx, base, {texture, 0, 1});
-    const uint32_t matrix = call(view_projection, ctx, base, {state});
+    const uint32_t matrix = look.flat ? 0 : call(view_projection, ctx, base, {state});
     PPCContext own = ctx;
     own.r3.u64 = renderer, own.r4.u64 = renderer + 32 + list * 72, own.r5.u64 = 96, own.f1.f64 = 0;
     queue_draw.game(own, base);
@@ -104,7 +106,9 @@ inline void draw(PPCContext& ctx, uint8_t* base, uint32_t list, uint32_t texture
     memory.set(data + 8, uint32_t(corners.size()));
     memory.set(data + 12, 1);
     memory.set(data + 16, vertices);
-    std::memcpy(base + data + 32, base + matrix, 64);
+    constexpr float kFlat[16] = {1 / 640.f, 0, 0, 0, 0, -1 / 360.f, 0, 0, 0, 0, 0, 0, -1, 1, .5f, 1};
+    if (look.flat) for (uint32_t i = 0; i < 16; ++i) set_float(memory, data + 32 + i * 4, kFlat[i]);
+    else std::memcpy(base + data + 32, base + matrix, 64);
     call(pop_state, ctx, base, {});
 }
 
@@ -120,6 +124,7 @@ inline Texture new_texture(uint8_t* base, uint32_t width, uint32_t height, bool 
     std::memset(base + texture, 0, 256);
     memory.set(texture, 0x820DEDA0);          // the game's class for a texture
     memory.set(texture + 52, texture + 128);  // how it is read, as the game's effects do it
+    memory.set(texture + 144, width << 16 | height);                                 // for the game's menus
     memory.set(texture + 156, from_disc ? 0xA72D4A80 : 0xA7280A80), memory.set(texture + 160, 0x18000000);
     memory.set(texture + 56, 3), memory.set(texture + 60, 1), memory.set(texture + 76, 0xFFFF0000), memory.set(texture + 80, 0xFFFF0000);  // Direct3D's texture
     memory.set(texture + 84, (from_disc ? 1u << 31 : 0) | (width / 32) << 22 | 2);

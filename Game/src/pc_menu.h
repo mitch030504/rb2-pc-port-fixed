@@ -24,6 +24,15 @@ bool RagingRain();
 bool RisingRocks();
 // Whether an ultimate attack on a weakened opponent is seen from space.
 bool PlanetDestruction();
+// Whether the select screen shows a list and fighters in 3D.
+bool SparkingSelect();
+// The stage behind the fighters there and how they stand. `keep` writes it to the disk.
+struct SelectView {
+    int stage;
+    bool at_ease;
+};
+SelectView GetSelectView();
+void SetSelectView(SelectView view, bool keep);
 // Draws a list over Map Select, of songs or stages, or without titles the hint that there is one. To be told every frame.
 struct SongList {
     static constexpr int kPage = 11, kHintX = 560, kHintY = 143;

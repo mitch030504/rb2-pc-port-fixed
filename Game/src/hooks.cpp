@@ -9,6 +9,8 @@
 #include <regex>
 #include <vector>
 
+#include "character_list.h"
+#include "character_select.h"
 #include "form_extras.h"
 #include "fps120.h"
 #include "hook.h"
@@ -16,6 +18,7 @@
 #include "moveset_events.h"
 #include "pc_menu.h"
 #include "photo_mode.h"
+#include "select_fighters.h"
 #include "unlock.h"
 #include "auras.h"
 #include "world_effects.h"
@@ -120,7 +123,7 @@ Hook make_room{0x823BD978, MakeRoom};
 struct Strip {
     static constexpr uint32_t kSelection = 48, kInput = 52, kPlayer = 56, kState = 60, kScreen = 20, kOpen = 92, kCursor = 96, kForms = 132;
 };
-Hook form_under_cursor{0x822B43B0, nullptr}, show_name{0x82377DE8, nullptr}, move_sound{0x822AC328, nullptr};
+Hook form_under_cursor{0x822B43B0, nullptr}, show_name{0x82377DE8, nullptr};
 std::array<uint32_t, 2> chosen{};  // by both players: the number of an added form, or 0
 
 void show(PPCContext& ctx, uint8_t* base, uint32_t strip, uint32_t character) {
@@ -148,6 +151,8 @@ void TakePicture(PPCContext& __restrict ctx, uint8_t* base) {
     const Memory memory{base};
     const uint32_t picture = ctx.r3.u32, wanted = memory.get(picture + 4), current = memory.get(picture + 8);
     const auto* form = added_form(wanted);
+    constexpr uint32_t kLoading = 2;
+    if (form && wanted == current && memory.get(picture + 16) - 1 < kLoading) return memory.set(picture + 4, uint32_t(-1)), memory.set(picture + 20, uint32_t(-1));  // on its way
     if (!form || wanted == current) return take_picture.game(ctx, base);
     memory.set(picture + 4, form->donor);
     memory.set(picture + 8, uint32_t(-1));  // the character it starts from may be the current one, that is not enough here
@@ -189,6 +194,7 @@ extern Hook find_forms;
 void FindForms(PPCContext& __restrict ctx, uint8_t* base) {
     const Memory memory{base};
     const uint32_t character = ctx.r4.u32;
+    if (const uint32_t one = OneForm(base, character)) return void(ctx.r3.u64 = one);
     find_forms.game(ctx, base);
     const uint32_t record = ctx.r3.u32;
     const auto* added = GetAddedCharacters();
@@ -851,9 +857,16 @@ Hook* const all[] = {&textures_ready, &save_checksum, &read_pad, &map_select, &s
 
 }  // namespace
 
+void ShowCharacter(PPCContext& ctx, uint8_t* base, uint32_t menu, uint32_t character) { show(ctx, base, menu, character); }
+uint32_t GetAddedChoice(uint8_t* base, uint32_t row) {
+    const uint32_t form = (Memory{base}.get(row) & kAddedMask) >> kAddedShift;
+    return added_form(form) ? form : 0;
+}
+void SetAddedChoice(uint8_t* base, uint32_t row, uint32_t form) { Memory{base}.set(row, (Memory{base}.get(row) & ~kAddedMask) | form << kAddedShift); }
+
 bool InstallHooks(const GameCode& code) {
     std::vector<Hook*> hooks(std::begin(all), std::end(all));
-    for (const auto more : {WorldEffectHooks(), PhotoModeHooks(), Fps120Hooks(), FormExtrasHooks(), MovesetEventHooks(), AuraHooks()}) hooks.insert(hooks.end(), more.begin(), more.end());
+    for (const auto more : {WorldEffectHooks(), PhotoModeHooks(), Fps120Hooks(), FormExtrasHooks(), MovesetEventHooks(), AuraHooks(), CharacterSelectHooks(), SelectFightersHooks(), CharacterListHooks()}) hooks.insert(hooks.end(), more.begin(), more.end());
     for (Hook* hook : hooks) {
         const GameHook* place = code.hooks;
         while (place->address && place->address != hook->address) place++;

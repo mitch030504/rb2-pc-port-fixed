@@ -23,11 +23,13 @@ On Windows you need Microsoft's [Visual C++ runtime](https://aka.ms/vs/17/releas
 |---|---|
 | Game (`Game`) | Runs natively on Linux and Windows: videos, menus, saves, sound, and Galaxy Mode with whole fights, results and unlocks. Other modes were not played yet |
 | Mods that replace game files | Work: Xbox 360 files (`.zpak` or `.pak`) and character models from the PS3 game, which are converted by themselves |
-| Mods that add characters | Work in 1P battles. On the select screen choose the character the mod is based on; its list of forms opens, and up or down switches to the added one. |
+| Mods that add characters | Work in 1P battles. On the select screen LB and RB turn to the pages with added characters. They are also among the forms of the character that the mod is based on. |
 | Mods that change a character of the game | Work: files, parameters (`.bin` or `.json`), attacks on the buttons, Power Battle costs and transformations. Forms that such a mod adds are chosen like added characters |
 | Small files of a mod | Pictures for the menus and the health bar, names of attacks, sounds and lines, cancels and more: see [Files a mod can have](docs/MODS.md) |
 | Mods that only add a transformation or costume to another character | Skipped, as in the original port. Transformations between the forms of an added character do work |
 | PC Settings menu | Press F1, or Back and Start on a controller, at any moment: texture filtering, internal resolution, VSync without tearing, the buttons of Budokai Tenkaichi 3 in fights, instant triggers, Super Rise by pressing Ascend and Descend together, a sharper picture without the outline around fighters, softer bloom, and PlayStation button pictures (after a restart). |
+| Character select | PC Settings has two looks: the game's own grid, and one like Sparking! ZERO, with a list at the side and the fighters in 3D on a stage of your disc. Y (or Triangle) changes the stage and how they stand. Online keeps the game's own. What moves on the stages stands still there or is missing |
+| Auras from mods | Files of the original's aura editor work: see [Auras](docs/MODS.md#auras). They are drawn in this port's own way, so they look similar, not the same |
 | Song list | On Map Select, Y (or Triangle) opens a list of all unlocked songs. Stay on one to hear it. Your own `.adx` files in `Modloader/Music` are at its end. |
 | Stages from mods | On Map Select, X (or Square) opens a list of them. See [New stages](docs/MODS.md#new-stages) for making one. A stage cannot be larger than the largest of the game |
 | Rising Rocks and Raging Rain | Off until you switch them on in PC Settings or on the launcher's EXTRAS page. Stones and dust rise round a fighter who charges ki, and it rains during Raging Soul. The rain has no sound yet, and the stones have the same brown on every stage. |
@@ -37,7 +39,7 @@ On Windows you need Microsoft's [Visual C++ runtime](https://aka.ms/vs/17/releas
 | Everything unlocked | The launcher asks before the first start, and has the button Unlock All. It adds all characters, attacks, stages and extras to your own save and keeps a copy of the old one. Galaxy Mode stays yours to play. |
 | Launcher | Builds the game from your disc, starts it, sets the picture and keys, and says when there is a new version. To give a controller's buttons other tasks, use Options, Controller in the game's main menu |
 | Mod manager | Runs natively on Linux and Windows |
-| Not here, but in the original port | Leaving out pictures on weak graphics cards, the hidden Tag Team mode, and the other looks of the character select screen |
+| Not here, but in the original port | Leaving out pictures on weak graphics cards, and the hidden Tag Team mode |
 
 The Windows version was tried in GE-Proton only, not on Windows itself.
 
