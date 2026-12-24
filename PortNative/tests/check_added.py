@@ -4,8 +4,11 @@ import json, pathlib, shutil, struct, subprocess, sys, tempfile, zlib
 
 MOD = {"schema_version": 4, "id": 304, "name": "Mixed Fighter", "extends": "rb2:characters/007", "forms": [
     {"id": 304, "name": "Base", "model": "rb2:characters/012", "audio": {"voice": "local:voice", "voice_layout": "rb2:voices/012"}}, {"id": 306, "name": "Second Form", "model": "rb2:characters/005"}]}
-MOD["forms"][0]["transformer"] = {"branches": [{"destination_id": 306, "ki_cost": 30, "animation": 0, "state": 0, "start_voice": False, "arrival_face": False}]}
+MOD["forms"][0]["transformer"] = {"branches": [{"destination_id": 306, "ki_cost": 30, "animation": 0, "state": 0, "start_voice": False, "arrival_face": False}],
+    "fusion": {"trigger_partner_id": 306, "visual_partner_id": 306, "branches": [{"destination_id": 17, "ki_cost": 0, "animation": 0}]}}
 MOD["forms"][0].update(power_battle={"default": 17}, selection_rules={"category_mask": 5}, presets=[{"name": "P", "items": [3, *[None] * 8, 377], "skills": [2, 6, 3, 7, 9]}] * 4)
+MOD["forms"][1]["transformer"] = {"branches": [{"destination_id": 304, "ki_cost": 0, "animation": 0, "state": 7}],
+    "fusion": {"trigger_partner_id": 999, "visual_partner_id": 999, "branches": [{"destination_id": 17, "ki_cost": 0, "animation": 0}]}}  # not installed
 # A changed base game character with a form more: its own rows get the mod's values, the new form is added.
 EDIT = {"schema_version": 4, "id": 5, "name": "Changed", "extends": "rb2:characters/005", "parameters": "local:p.json", "forms": [{"id": 5, "name": "Base", "model": "rb2:characters/005", "power_battle": {"default": 4}}, {"id": 310, "name": "New Form", "model": "rb2:characters/011", "parameters": "local:bad.json"}]}
 TOML = 'schema_version = 1\nid = "own.{id}"\nname = "x"\nkind = "override"\n[character]\nname = "c"\nrequested_id = {id}\n'
@@ -96,9 +99,10 @@ assert lines[:3] == ["101 from 7: Mixed Fighter/Base", "102 from 7: Mixed Fighte
 assert lines[3:5] == ["5: 0=1 1=2 2=3 3=4 4=63 5=192 6=0 7=0 140=9 146=1 147=2", "9: 147=77"], lines[3:5]
 assert lines[5:8] == ["7 " * 19] * 2 + ["5 " * 19], lines[5:8]
 # Transformations. The first form: effect, partner, four forms to turn into, their ki, animations and states: on to the second, and back.
+# Then the partner of a fusion by its first form (67: nobody), how that one looks, and into whom.
 assert lines[8:10] == ["5:", "9:"], lines[8:10]
-assert lines[10] == "101 0 100 102 100 100 100 30 0 0 0 0 0 0 0 0 8 8 8 ", lines[10]
-assert lines[11] == "101 0 100 101 100 100 100 0 0 0 0 0 0 0 0 7 8 8 8 ", lines[11]
+assert lines[10] == "101 0 100 102 100 100 100 30 0 0 0 0 0 0 0 0 8 8 8 101 102 17 ", lines[10]
+assert lines[11] == "101 0 100 101 100 100 100 0 0 0 0 0 0 0 0 7 8 8 8 67 100 17 ", lines[11]
 assert lines[13:18].count("parameters_ignored the bytes do not fit") == 1, lines[13:18]
 # The menus' words: the five attacks behind the aura, and the cost in Power Battle.
 assert lines[18:23] == ["5: 10=4", "9:", "101: 1=2 2=6 3=3 4=7 5=9 10=17", "102:", "103:"], lines[18:23]

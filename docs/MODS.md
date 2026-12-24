@@ -16,6 +16,7 @@ that is not in the form folder is taken from the mod's folder, for all forms.
 | `cancels.json`, form folder | `{"cancel": [32 numbers]}`: which action may break off which, as in the game's own table |
 | `transformation.json`, form folder | `{"whole_loop": true}`: the waiting part of a transformation plays its animation to the end |
 | `start_voice`, `arrival_voice`, `start_face`, `arrival_face` | In a branch of `transformer` in `character.json`. `false` leaves out the game's own line or expression |
+| `transformer.fusion` in `character.json` | Fusions with and into characters of mods; the partner has to be in the team, in any of its forms |
 | `presets`, `selection_rules` in `character.json` | Attacks and items of the four sets, items 0 to 377; sets 2 to 4 are used when the player chose one for the character it is based on. `category_mask` limits in which restricted selections it may be chosen |
 | `Modloader/Overrides/<archive>/<number>__<name>.zpak` | Not a character: single files of the game, which win over every mod. `<archive>` is `Boot`, `Progress`, `BattleCharacter`, `BattleMap` or `BattleOthers` |
 

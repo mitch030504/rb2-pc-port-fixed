@@ -41,7 +41,7 @@ int main(int argc, char** argv) try {
             std::printf("\n");
         }
         for (const auto& form : added.forms()) {
-            for (size_t i = 0; i < std::min<size_t>(row, 19); ++i) std::printf("%u ", to[form.id * row + i]);
+            for (size_t i = 0; i < (row == 33 ? 22u : 19u); ++i) std::printf("%u ", to[form.id * row + i]);
             std::printf("\n");
         }
     }

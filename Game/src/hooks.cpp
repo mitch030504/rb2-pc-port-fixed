@@ -269,10 +269,10 @@ uint32_t of_side(const Memory& memory, uint32_t first, uint32_t side) { return m
 
 // The list of what a fighter can turn into. The game leaves out all numbers from 100 up, so they are filled in behind it.
 // Whether a form is unlocked is not asked: the save file does not know them.
-Hook next_form{0x82193C78, nullptr}, form_record{0x82193988, nullptr}, loaded_record{0x821937E0, nullptr}, same_record{0x821938A0, nullptr},
+Hook next_form{0x82193C78, nullptr}, next_fusion{0x82193D80, nullptr}, form_record{0x82193988, nullptr}, loaded_record{0x821937E0, nullptr}, same_record{0x821938A0, nullptr},
     find_display{0x82193788, nullptr}, is_forbidden{0x821FD518, nullptr};
 struct FormMenu {
-    static constexpr uint32_t kSide = 0, kForms = 108, kLoaded = 224;
+    static constexpr uint32_t kSide = 0, kTeam = 92, kForms = 108, kFusions = 124, kMates = 140, kMateOf = 156, kHasFusion = 208, kLoaded = 224;
 };
 extern Hook form_menu;
 void FormMenuBuilt(PPCContext& __restrict ctx, uint8_t* base) {
@@ -289,6 +289,13 @@ void FormMenuBuilt(PPCContext& __restrict ctx, uint8_t* base) {
     own.r1.u64 = record - 512;
     const uint32_t display = call(find_display, own, base, {}), icons = display ? memory.get(display + (side + 17) * 4) : 0;
     const bool shown = icons && !call(is_forbidden, own, base, {side, 374});
+    if (icons && !call(is_forbidden, own, base, {side, 375}))
+        for (uint32_t slot = 0; slot < 4; ++slot) {  // the page of the team
+            const auto* const added = added_form(memory.get(menu + FormMenu::kTeam + slot * 4));
+            if (!added) continue;
+            memory.set(icons + 7456 + slot * 4, added->icon);
+            memory.set(display + 184 + side * 48 + slot * 4, added->icon);
+        }
     for (uint32_t slot = 0; slot < 4; ++slot) {
         const uint32_t form = call(next_form, own, base, {member, slot});
         const auto* const added = added_form(form);
@@ -305,6 +312,24 @@ void FormMenuBuilt(PPCContext& __restrict ctx, uint8_t* base) {
         with_flag.r7.u64 = 1;
         call(form_record, with_flag, base, {side, record, member, form});
         if (call(same_record, own, base, {call(loaded_record, own, base, {side}), record})) memory.set(menu + FormMenu::kLoaded, slot);
+    }
+    // The page of fusions: into whom, and with which member of the team. The game knows the partner by the first number in its row, that of its family.
+    for (uint32_t slot = 0; slot < 4; ++slot) {
+        const uint32_t into = call(next_fusion, own, base, {member, slot});
+        const auto* const added = added_form(into);
+        if (!added) continue;
+        for (uint32_t i = 0; i < 4; ++i) {
+            const uint32_t place = memory.get(menu + FormMenu::kMates + i * 4), mate = fight + 18724 + side * 47196 + place * 9436;
+            if (place > 4 || base[mate + 61] & 0x20 || base[row - character * 33 + memory.get(mate) * 33] != base[row + 19]) continue;
+            memory.set(menu + FormMenu::kFusions + slot * 4, into);
+            memory.set(menu + FormMenu::kMateOf + slot * 4, place);
+            memory.set(menu + FormMenu::kHasFusion, 1);
+            if (shown) {
+                memory.set(icons + 7488 + slot * 4, added->icon);
+                memory.set(display + 184 + side * 48 + 32 + slot * 4, added->icon);
+            }
+            break;
+        }
     }
 }
 Hook form_menu{0x821AF5F0, FormMenuBuilt};
@@ -740,7 +765,7 @@ void TexturesReady(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook textures_ready{0x823BF058, TexturesReady};
 
-Hook* const all[] = {&textures_ready, &save_checksum, &read_pad, &map_select, &song_title, &play_song, &play_sound, &draw_bloom, &shrink_scene, &lay_over_scene, &set_pixel_centre, &draw, &find_commands, &change_state, &take_memory, &take_small, &free_memory, &material_state, &state_message, &move_fighters, &find_file, &place_of_file, &make_room, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &find_forms, &strip_open, &strip_update, &strip_move, &strip_confirm, &enter_fight, &next_form, &form_record, &loaded_record, &same_record, &find_display, &is_forbidden, &form_menu, &attack_names, &attack_bar, &skill_list, &find_rush, &remember_fighters};
+Hook* const all[] = {&textures_ready, &save_checksum, &read_pad, &map_select, &song_title, &play_song, &play_sound, &draw_bloom, &shrink_scene, &lay_over_scene, &set_pixel_centre, &draw, &find_commands, &change_state, &take_memory, &take_small, &free_memory, &material_state, &state_message, &move_fighters, &find_file, &place_of_file, &make_room, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &find_forms, &strip_open, &strip_update, &strip_move, &strip_confirm, &enter_fight, &next_form, &next_fusion, &form_record, &loaded_record, &same_record, &find_display, &is_forbidden, &form_menu, &attack_names, &attack_bar, &skill_list, &find_rush, &remember_fighters};
 
 }  // namespace
 

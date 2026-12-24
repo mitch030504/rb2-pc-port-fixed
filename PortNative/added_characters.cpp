@@ -414,6 +414,12 @@ void AddedCharacters::add_transformers(Bytes& table) const {
     for (const AddedForm& added : forms_) set_row(table, kTransformerRow, added.id, transformer_row(added), 0);
     for (const AddedForm& edited : edited_)
         if (edited.form->transformer) set_row(table, kTransformerRow, edited.id, transformer_row(edited), 0);
+    // The game compares the partner of a fusion with the first number in the row of who is in the team, which is the first form's.
+    for (const auto* list : {&forms_, &edited_})
+        for (const AddedForm& form : *list) {
+            uint8_t& partner = table[form.id * kTransformerRow + 19];
+            partner = partner == kNobody ? 67 : table[partner * kTransformerRow];
+        }
 }
 
 void AddedCharacters::extend_menu_file(PackedFile& file) {
