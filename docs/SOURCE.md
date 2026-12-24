@@ -19,7 +19,7 @@ Not recovered as source:
   independent rewrite with the same behaviour. `native-map/DumpC.java` regenerates Ghidra's pseudo-C of the original.
 - Most of the port's C++ in `Raging Blast 2.exe` (all but `PortNative/`): optimized, no PDB. `native-map/port_functions.tsv`
   lists the functions that reference a first-party string. It is a lower bound.
-- Protected `.rb2mod` files: the original opens them with a built-in key, which is not included. `PortNative/` refuses them.
+- The key of protected `.rb2mod` files: `PortNative/mod_file.cpp` reads it from the player's copy of the original program.
 - The recompiled retail game in the same exe: left out on purpose. It is the game, not the mod.
 
 ## Linux
@@ -87,23 +87,7 @@ Parts of the exe rewritten as standalone C++20. `Game/` uses them; each also has
 | `stages`, `png` | Reads `maps.tsv` and the stages of mods; reads and scales the pictures of a mod | `check_added.py`; a fight on such a stage; the pictures on character select, the versus screen and in a fight |
 | `character_registry` | Which mod gets which character ID, form number and costume when several want the same one | as above, with the number of characters, transformations and costumes accepted |
 
-    cd PortNative
-    g++ -std=c++20 -O2 install_main.cpp rb2mod_install.cpp zip.cpp -o rb2mod_install
-    g++ -std=c++20 -O2 check_mod_file.cpp character_config.cpp mod_manifest.cpp -o check_mod_file
-    g++ -std=c++20 -O2 scan_main.cpp character_folders.cpp character_registry.cpp character_sources.cpp character_archives.cpp asset_name.cpp \
-        container.cpp packed_file.cpp ps3_files.cpp ps3_convert.cpp ps3_effects.cpp character_config.cpp mod_manifest.cpp rb2mod_install.cpp zip.cpp -o scan_mods
-    g++ -std=c++20 -O2 check_archive.cpp patched_archive.cpp character_folders.cpp character_registry.cpp character_sources.cpp character_archives.cpp asset_name.cpp \
-        container.cpp packed_file.cpp ps3_files.cpp ps3_convert.cpp ps3_effects.cpp character_config.cpp mod_manifest.cpp rb2mod_install.cpp zip.cpp -o check_archive
-    g++ -std=c++20 -O2 check_added.cpp added_characters.cpp character_folders.cpp character_registry.cpp character_sources.cpp character_archives.cpp asset_name.cpp \
-        container.cpp packed_file.cpp ps3_files.cpp ps3_convert.cpp ps3_effects.cpp character_config.cpp mod_manifest.cpp rb2mod_install.cpp zip.cpp -o check_added
-    python3 tests/check.py ./rb2mod_install
-    python3 tests/check_mod_files.py ./check_mod_file
-    python3 tests/check_scan.py ./scan_mods ./rb2mod_install
-    python3 tests/check_ps3.py ./scan_mods
-    python3 tests/check_archive.py ./check_archive
-    python3 tests/check_added.py ./check_added
-    g++ -std=c++20 check_pad.cpp -o check_pad && ./check_pad
-    g++ -std=c++23 check_fps120.cpp -o check_fps120 && ./check_fps120
+    PortNative/tests/all.sh
 
 For Windows use `x86_64-w64-mingw32-g++ -static`. `scan_mods GAME_FOLDER` is useful by itself: it says which mod folders
 are fine and what is wrong with the others. Like the game, it puts converted PS3 files in `Modloader/Cache`.
