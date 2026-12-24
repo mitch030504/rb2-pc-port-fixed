@@ -11,6 +11,7 @@
 #include "fps120.h"
 #include "hook.h"
 #include "mods.h"
+#include "moveset_events.h"
 #include "pc_menu.h"
 #include "photo_mode.h"
 #include "unlock.h"
@@ -192,6 +193,13 @@ void StripOpen(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook strip_open{0x822B3B30, StripOpen};
 
+// Some fights only allow a group of characters. The game asks that for the character an added form is based on; the mod can say more.
+bool allowed(const Memory& memory, uint32_t id) {
+    const uint32_t rows = selection_rows(memory), rule = memory.get(rows + 392);
+    const auto* const own = GetAddedCharacters()->extras(id);
+    return !own || !(memory.get(rows) & 0x4000) || rule > 10 || own->rules >> rule & 1;
+}
+
 extern Hook strip_update;
 void StripUpdate(PPCContext& __restrict ctx, uint8_t* base) {
     const Memory memory{base};
@@ -206,7 +214,7 @@ void StripUpdate(PPCContext& __restrict ctx, uint8_t* base) {
         if (up != down && !other && character >= 0) {
             std::vector<uint32_t> choices{uint32_t(character)};
             for (const auto& form : added->forms())
-                if (form.donor == uint32_t(character)) choices.push_back(form.id);
+                if (form.donor == uint32_t(character) && allowed(memory, form.id)) choices.push_back(form.id);
             if (choices.size() > 1) {
                 const size_t now = chosen[player] ? size_t(std::ranges::find(choices, chosen[player]) - choices.begin()) % choices.size() : 0;
                 const size_t next = (now + (down ? 1 : choices.size() - 1)) % choices.size();
@@ -738,7 +746,7 @@ Hook* const all[] = {&textures_ready, &save_checksum, &read_pad, &map_select, &s
 
 bool InstallHooks(const GameCode& code) {
     std::vector<Hook*> hooks(std::begin(all), std::end(all));
-    for (const auto more : {WorldEffectHooks(), PhotoModeHooks(), Fps120Hooks(), FormExtrasHooks()}) hooks.insert(hooks.end(), more.begin(), more.end());
+    for (const auto more : {WorldEffectHooks(), PhotoModeHooks(), Fps120Hooks(), FormExtrasHooks(), MovesetEventHooks()}) hooks.insert(hooks.end(), more.begin(), more.end());
     for (Hook* hook : hooks) {
         const GameHook* place = code.hooks;
         while (place->address && place->address != hook->address) place++;

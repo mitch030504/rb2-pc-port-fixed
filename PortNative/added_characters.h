@@ -1,8 +1,10 @@
 // Characters that mods add: the numbers they get in the game, their rows in the game's tables and where their files are.
 #pragma once
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <list>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -48,12 +50,20 @@ struct FormExtras {
         uint32_t destination = 0;
         bool start_voice = false, arrival_voice = false, start_face = false, arrival_face = false;
     };
+    // From character.json: the attacks and items of the game's own set and of the three that the player can choose.
+    struct Preset {
+        std::array<uint32_t, 5> skills{};
+        std::array<uint32_t, 12> items{};  // bits
+    };
     uint32_t id = 0;
+    std::vector<Preset> presets;  // none or 4
+    uint32_t rules = ~0u;         // bits: the limited selections in which it may be chosen
     std::vector<Quiet> quiet;
     std::vector<int32_t> transformation_sounds;  // for each effect of a transformation: whose sounds it has. 11 is none, below 0 its own
     std::vector<Line> intro, victory;
     std::vector<uint16_t> cancels;  // which action may break off which: 32 sets of bits
     uint32_t cancel_row = 0;        // where these are in the game's table
+    std::map<uint32_t, uint32_t> clip_sounds;  // a sound of the common bank for a movement
     bool whole_loop = false;        // the waiting part of a transformation plays to its end
 };
 

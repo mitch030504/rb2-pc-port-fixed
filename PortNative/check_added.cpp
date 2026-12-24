@@ -90,6 +90,9 @@ int main(int argc, char** argv) try {
             for (const auto& [name, lines] : {std::pair{"intro", &own->intro}, {"victory", &own->victory}})
                 for (const auto& line : *lines) std::printf(", %s %u %u %u", name, line.opponent, line.line, line.order);
             for (const auto& q : own->quiet) std::printf(", to %u quiet %d%d%d%d", q.destination, q.start_voice, q.arrival_voice, q.start_face, q.arrival_face);
+            for (const auto& [clip, sound] : own->clip_sounds) std::printf(", clip %u sound %u", clip, sound);
+            for (const auto& preset : own->presets) std::printf(", preset %u items %x %x", preset.skills[0], preset.items[0], preset.items[11]);
+            if (own->rules != ~0u) std::printf(", rules %x", own->rules);
             std::printf(", loop %d, cancels %u", own->whole_loop, own->cancel_row);
             if (own->cancel_row) std::printf(" of %zu: %u %u", cancels.size() / 64, cancels.at(own->cancel_row * 64) << 8 | cancels.at(own->cancel_row * 64 + 1), cancels.at(own->cancel_row * 64 + 63));
             std::printf("\n");

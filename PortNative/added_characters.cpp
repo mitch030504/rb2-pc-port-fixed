@@ -273,6 +273,11 @@ void AddedCharacters::read_extras(const AddedForm& added) {
                 if (opponent != kNobody) lines.push_back(read);
             }
         };
+        if (root.contains("clips"))
+            for (const auto& [clip, sound] : root["clips"].items()) {
+                if (clip.empty() || clip.size() > 4 || clip.find_first_not_of("0123456789") != std::string::npos) throw std::runtime_error("clips has a name that is not a number");
+                to.clip_sounds[uint32_t(std::stoul(clip))] = uint32_t(whole(sound, 0, UINT16_MAX));
+            }
         if (!root.contains("interactions")) return;
         const json& interactions = root["interactions"];
         if (interactions.contains("intro")) lines(interactions["intro"], to.intro);
@@ -290,6 +295,15 @@ void AddedCharacters::read_extras(const AddedForm& added) {
             const FormExtras::Quiet quiet{number_in_game(branch.destination_id), off(branch.start_voice), off(branch.arrival_voice), off(branch.start_face), off(branch.arrival_face)};
             if (quiet.start_voice || quiet.arrival_voice || quiet.start_face || quiet.arrival_face) extras.quiet.push_back(quiet), any = true;
         }
+    if (const Form* const form = config_of(added)) {
+        if (form->category_mask) extras.rules = *form->category_mask, any = true;
+        for (const Preset& preset : form->presets) {
+            FormExtras::Preset own{preset.skills};
+            for (const auto& item : preset.items)
+                if (item && *item < own.items.size() * 32) own.items[*item / 32] |= 1u << (*item % 32);  // more are not the game's
+            extras.presets.push_back(own), any = true;
+        }
+    }
     if (any) extras_.push_back(std::move(extras));
 }
 

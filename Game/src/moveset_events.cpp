@@ -1,0 +1,222 @@
+#include "moveset_events.h"
+
+#include <algorithm>
+
+#include "hook.h"
+#include "mods.h"
+#include "world_draw.h"
+
+namespace {
+
+// What stands in a moveset at a time of a movement: the time, the kind (16 bits), a value (16 bits) and where the rest is.
+enum Kind : uint32_t { kFirstTrigger = 5, kLastTrigger = 14, kOwnEffect = 20, kSignal = 21, kTeleport = 29, kIntroSound = 33 };
+constexpr uint32_t kSkillEffects = 0xFF, kWithBone = 0x100;  // values of kSignal: the effects of the attack itself, and at another bone
+
+// One side's part of the screen; the events of this tick are in here.
+struct View {
+    static constexpr uint32_t kSeen = 4, kValues = 16;
+};
+struct Fighter {
+    static constexpr uint32_t kSide = 0x18, kPhase = 0x9BC, kClips = 0x408, kAction = 0xB90, kPursuit = 0xD40, kPursuitState = 0xD5C;
+};
+struct Effect {
+    static constexpr uint32_t kSize = 0x710, kFlags = 0x2C4, kBank = 0x2C8, kOf = 0x2D0, kNumber = 0x2D4, kSide = 0x2D8, kSource = 0x2DC, kBone = 0x2E4;
+};
+
+Hook model_of{0x82191310, nullptr};        // (side)
+Hook sounds_of{0x82191488, nullptr};       // (side)
+Hook place_of_bone{0x823C5A58, nullptr};   // (model, bone, result, 0)
+Hook turn_of_bone{0x8218F9D0, nullptr};    // (result, side, bone)
+Hook start_effect{0x82242548, nullptr};    // (bank, description, 0)
+Hook signal_effect{0x82242460, nullptr};   // (effects, number, bit); bit 2 ends it
+Hook pursue{0x821C7300, nullptr};          // (pursuit, start, distance, 0, 0, 0): puts a fighter beside the opponent within some frames
+
+constexpr struct { uint32_t bank, number; } kEffects[8] = {{17, 0}, {17, 1}, {17, 2}, {18, 0}, {18, 1}, {19, 0}, {19, 1}, {19, 2}};
+
+struct Side {
+    uint32_t triggers = 0;  // of this tick, for the effects of the attack
+    int32_t trigger_bone = -1;
+    bool moving = false;
+    float distance = 0;
+    uint32_t ticks = 0, vanishing = 0;
+    uint32_t clip = 0, phase = 0;
+    struct {
+        int32_t effect = -1;
+        uint32_t action = 0;  // ends when the fighter does something else; 0: goes on
+    } own[8];
+};
+Side sides[2];
+
+bool in_attack(uint32_t action) { return action - 0xA5 < 7; }
+
+// The place of a running effect of a moveset, or 0.
+uint32_t running(const Memory& memory, uint32_t side, uint32_t slot) {
+    const int32_t number = sides[side].own[slot].effect;
+    const uint32_t effects = memory.get(0x8264C37C), list = effects ? memory.get(effects) : 0;
+    if (number < 0 || number >= 128 || !list) return 0;
+    const uint32_t at = list + uint32_t(number) * Effect::kSize;
+    const bool same = (memory.get(at + Effect::kFlags) & 1) && memory.get(at + Effect::kBank) == kEffects[slot].bank &&
+                      memory.get(at + Effect::kNumber) == kEffects[slot].number && memory.get(at + Effect::kSide) == side;
+    return same ? at : 0;
+}
+
+void signal(const PPCContext& ctx, uint8_t* base, uint32_t side, uint32_t slot, uint32_t bit) {
+    if (running({base}, side, slot)) call(signal_effect, ctx, base, {Memory{base}.get(0x8264C37C), uint32_t(sides[side].own[slot].effect), bit});
+}
+
+void begin_effect(const PPCContext& ctx, uint8_t* base, uint32_t side, uint32_t bone, uint32_t data, uint32_t action) {
+    const Memory memory{base};
+    const uint32_t slot = data ? memory.get(data) : 0, flags = data ? memory.get(data + 4) : 0;
+    const uint32_t model = call(model_of, ctx, base, {side});
+    if (slot >= 8 || !model) return;
+    PPCContext own = ctx;
+    own.r1.u64 -= 768;  // room on the game's stack
+    const uint32_t room = own.r1.u32 + 256, place = room + 0x20, turn = room + 0x30;
+    std::fill_n(base + room, 0x100, uint8_t(0));
+    call(place_of_bone, own, base, {model, bone, place, 0});
+    if (const float up = data ? get_float(memory, data + 12) : 0; std::abs(up) < 1000) set_float(memory, place + 4, get_float(memory, place + 4) + up);
+    call(turn_of_bone, own, base, {turn, side, bone});
+    memory.set(room, flags & 1);  // goes on until it gets a signal
+    memory.set(room + 4, kEffects[slot].number);
+    memory.set(room + 8, side);
+    memory.set(room + 12, side);
+    memory.set(room + 16, ~0u);
+    memory.set(room + 20, bone);
+    const float size = data ? get_float(memory, data + 8) : 1;
+    set_float(memory, room + 0x44, size > 0 && size < 1000 ? size : 1);
+    memory.set(room + 0x50, memory.get(0x820C56E4));  // as the game does it for its own
+    sides[side].own[slot] = {int32_t(call(start_effect, own, base, {kEffects[slot].bank, room, 0})), flags & 2 ? action : 0};
+}
+
+void move(const PPCContext& ctx, uint8_t* base, uint32_t fighter, float distance, bool start) {
+    PPCContext own = ctx;
+    own.f1.f64 = distance;
+    call(pursue, own, base, {fighter + Fighter::kPursuit, start, 0, 0, 0});
+}
+
+void teleport(const PPCContext& ctx, uint8_t* base, uint32_t side, uint32_t fighter, uint32_t value, uint32_t data) {
+    const Memory memory{base};
+    const uint32_t state = memory.get(fighter + Fighter::kPursuitState);
+    if (!in_attack(memory.get(fighter + Fighter::kAction)) || !state) return;
+    Side& of = sides[side];
+    const float given = data ? get_float(memory, data) : 0;
+    if ((value & ~1u) == 2) {  // the game's effect of vanishing, for some ticks
+        of.vanishing = value == 3 && given > 0 && given < 60 ? std::max(1u, uint32_t(given * 60 + .5f)) : 20;
+        return;
+    }
+    of.distance = given > .01f && given < 100 ? given : 3;
+    if (value == 1) of.distance = -of.distance;  // in front of the opponent
+    of.moving = true, of.ticks = 0;
+    memory.set(state + 80, 0);
+    move(ctx, base, fighter, of.distance, true);
+}
+
+// A sound that the game plays with those of the movement: 0 of the common bank, 1 of the character's own.
+void add_sound(const PPCContext& ctx, uint8_t* base, uint32_t side, uint32_t bank, uint32_t sound) {
+    const Memory memory{base};
+    const uint32_t sounds = call(sounds_of, ctx, base, {side}), of_fighter = sounds ? memory.get(sounds + 4) : 0, list = of_fighter ? memory.get(of_fighter + 12) : 0;
+    const uint32_t count = list ? memory.get(list + 0x224) : 16;
+    if (count >= 16) return;
+    const uint32_t row = list + 0x228 + count * 16;
+    memory.set(row, bank), memory.set(row + 4, sound), memory.set(row + 8, 0), memory.set(row + 12, 0);
+    memory.set(list + 0x224, count + 1);
+}
+
+// An effect that an attack brought itself takes the signals of the events 5 to 14; ours are added to them.
+extern Hook triggers;
+void Triggers(PPCContext& __restrict ctx, uint8_t* base) {
+    const uint32_t side = ctx.r3.u32, bits = ctx.r4.u32;
+    triggers.game(ctx, base);
+    if (side < 2 && sides[side].triggers) Memory{base}.set(bits, Memory{base}.get(bits) | sides[side].triggers);
+}
+Hook triggers{0x8223F450, Triggers};
+
+extern Hook effect_tick;
+void EffectTick(PPCContext& __restrict ctx, uint8_t* base) {
+    const Memory memory{base};
+    const uint32_t at = ctx.r3.u32, side = memory.get(at + Effect::kSource);
+    if (side < 2 && sides[side].trigger_bone >= 0 && (memory.get(at + Effect::kOf) & 3) == 1) {
+        memory.set(at + Effect::kBone, uint32_t(sides[side].trigger_bone));
+        memory.set(at + Effect::kFlags, memory.get(at + Effect::kFlags) | 0x10000);
+    }
+    effect_tick.game(ctx, base);
+}
+Hook effect_tick{0x8224BA00, EffectTick};
+
+// Whether the effects of a bank go on and are drawn: (side, bank) and (side, bank, fighter). The game stops these two banks for its own use of them.
+bool of_moveset(const Memory& memory, uint32_t side, uint32_t bank) {
+    if (side > 1 || (bank != 18 && bank != 19)) return false;
+    for (uint32_t slot = 0; slot < 8; ++slot)
+        if (kEffects[slot].bank == bank && running(memory, side, slot)) return true;
+    return false;
+}
+extern Hook goes_on, is_drawn;
+void GoesOn(PPCContext& __restrict ctx, uint8_t* base) {
+    const uint32_t side = ctx.r3.u32, bank = ctx.r4.u32;
+    goes_on.game(ctx, base);
+    if (!ctx.r3.u32 && of_moveset({base}, side, bank)) ctx.r3.u64 = 1;
+}
+Hook goes_on{0x8223F060, GoesOn};
+void IsDrawn(PPCContext& __restrict ctx, uint8_t* base) {
+    const uint32_t side = ctx.r3.u32, bank = ctx.r4.u32;
+    is_drawn.game(ctx, base);
+    if (!ctx.r3.u32 && of_moveset({base}, side, bank)) ctx.r3.u64 = 1;
+}
+Hook is_drawn{0x8223F180, IsDrawn};
+
+Hook* const all[] = {&model_of, &sounds_of, &place_of_bone, &turn_of_bone, &start_effect, &signal_effect, &pursue, &triggers, &effect_tick, &goes_on, &is_drawn};
+
+}  // namespace
+
+void MovesetEvents(const PPCContext& ctx, uint8_t* base, uint32_t view) {
+    const Memory memory{base};
+    const uint32_t side = memory.get(view), at = side < 2 ? fighter(memory, side) : 0;
+    if (side > 1) return;
+    Side& of = sides[side];
+    if (!at) return void(of = {});
+    const uint32_t action = memory.get(at + Fighter::kAction);
+    of.triggers = 0, of.trigger_bone = -1;
+    for (uint32_t slot = 0; slot < 8; ++slot)
+        if (of.own[slot].action && of.own[slot].action != action) signal(ctx, base, side, slot, 2), of.own[slot] = {};
+
+    if (of.moving) {
+        const uint32_t state = memory.get(at + Fighter::kPursuitState);
+        of.moving = in_attack(action) && state && of.ticks++ < 600 && memory.get(state + 80) < 6;
+        if (of.moving) move(ctx, base, at, of.distance, false);
+    }
+
+    const uint32_t phase = memory.get(at + Fighter::kPhase), clip = memory.get(at + Fighter::kClips + std::min(phase, 15u) * 4);
+    if (const auto* const added = GetAddedCharacters(); added && (clip != of.clip || phase != of.phase))
+        if (const auto* const own = added->extras(memory.get(at + 36)))
+            if (const auto sound = own->clip_sounds.find(clip); sound != own->clip_sounds.end()) add_sound(ctx, base, side, 0, sound->second);
+    of.clip = clip, of.phase = phase;
+
+    const auto seen = [&](uint32_t kind) { return base[view + View::kSeen + kind / 8] >> (kind % 8) & 1; };
+    for (uint32_t kind = kFirstTrigger; kind <= kLastTrigger; ++kind)
+        if (const uint32_t value = seen(kind) ? memory.get(view + View::kValues + kind * 4) : 0; value & kWithBone) of.trigger_bone = value & 0xFF;
+    if (seen(kOwnEffect) || seen(kSignal) || seen(kTeleport) || seen(kIntroSound)) {
+        const uint32_t model = call(model_of, ctx, base, {side});
+        const uint32_t movement = !model ? 0 : memory.get(model + 0x5C) ? memory.get(model + 0x5C) : memory.get(model + 0x58);
+        const uint32_t list = movement ? memory.get(movement + 0x40) : 0;
+        for (uint32_t i = 0, count = list ? memory.get(list + 0x14) : 0; i < count; ++i) {
+            const uint32_t event = memory.get(list + 0x18 + i * 4), kind = memory.get16(event + 4), value = memory.get16(event + 6), data = memory.get(event + 8);
+            if (kind == kOwnEffect) begin_effect(ctx, base, side, value < 0x8000 ? value : 0, data, action);
+            if (kind == kTeleport) teleport(ctx, base, side, at, value, data);
+            if (!data) continue;
+            const uint32_t number = memory.get(data);
+            if (kind == kIntroSound && clip >= 336 && clip < 346) add_sound(ctx, base, side, 1, number);  // in a fight the game does it
+            if (kind != kSignal || number >= 32) continue;
+            if (value < 8) signal(ctx, base, side, value, number);
+            if (value == kSkillEffects || value & kWithBone) of.triggers |= 1u << number;
+            if (value & kWithBone) of.trigger_bone = value & 0xFF;
+        }
+    }
+
+    if (of.vanishing && in_attack(action)) {
+        const uint32_t fight = memory.get(battle(memory) + 0x3C), looks = memory.get(fight + 0x487C + side * 4) + 0xA40;
+        base[looks + 0x58] |= 0x80, base[looks + 0x61] &= 0x7F;  // starts that effect
+        --of.vanishing;
+    }
+}
+
+std::span<Hook* const> MovesetEventHooks() { return all; }

@@ -171,7 +171,33 @@ void FindCancels(PPCContext& __restrict ctx, uint8_t* base) {  // for the comput
 }
 Hook find_cancels{0x8225A390, FindCancels};
 
-Hook* const all[] = {&transform, &play_shared, &say_line, &set_face, &talk_before, &talk_after, &moveset_values, &take_command, &find_cancels};
+// The attacks and items a fighter begins with: (result, setup of the fight, character, -1 or the player's set 0 to 2).
+// The player's sets are in the save file, which has none for added characters; they take the mod's.
+Hook add_items{0x82257D70, nullptr}, use_items{0x82257F58, nullptr};  // (values, bits), (result, values, character)
+extern Hook fighter_values;
+void FighterValues(PPCContext& __restrict ctx, uint8_t* base) {
+    constexpr uint32_t kSkills = 0x1C, kItems = 0x30, kNoItems = 4;
+    const Memory memory{base};
+    const uint32_t result = ctx.r3.u32, character = ctx.r5.u32, chosen = ctx.r6.u32 + 1;
+    const auto* const own = GetAddedCharacters() ? extras(character) : nullptr;
+    const bool added = character >= rb2::modloader::AddedCharacters::kFirst;
+    if (added) ctx.r6.u64 = ~0ull;
+    PPCContext before = ctx;
+    fighter_values.game(ctx, base);
+    if (!own || own->presets.empty() || (chosen && !added)) return;
+    const auto& preset = own->presets.at(chosen < own->presets.size() ? chosen : 0);
+    for (uint32_t i = 0; i < 5; ++i) memory.set(result + kSkills + i * 4, preset.skills[i]);
+    const uint32_t setup = memory.get(0x8264C384), fight = setup ? memory.get(setup) : 0;
+    if ((fight && memory.get(fight + 8) & kNoItems) || std::ranges::all_of(preset.items, [](uint32_t bits) { return !bits; })) return;
+    before.r1.u64 -= 256;  // room on the game's stack
+    const uint32_t bits = before.r1.u32 + 128;
+    for (uint32_t i = 0; i < preset.items.size(); ++i) memory.set(bits + i * 4, preset.items[i]);
+    call(add_items, before, base, {result + kItems, bits});
+    call(use_items, before, base, {result, result + kItems, character});
+}
+Hook fighter_values{0x82257630, FighterValues};
+
+Hook* const all[] = {&add_items, &use_items, &fighter_values, &transform, &play_shared, &say_line, &set_face, &talk_before, &talk_after, &moveset_values, &take_command, &find_cancels};
 
 }  // namespace
 

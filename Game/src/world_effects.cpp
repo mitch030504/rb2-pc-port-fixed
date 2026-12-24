@@ -5,6 +5,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "moveset_events.h"
 #include "pc_menu.h"
 #include "photo_mode.h"
 #include "planet_destruction.h"
@@ -493,8 +494,10 @@ struct View {
 // Once per view and tick of a fight, not during a pause.
 extern Hook view_tick;
 void ViewTick(PPCContext& __restrict ctx, uint8_t* base) {
-    const bool first = Memory{base}.get(ctx.r3.u32) == 0;
+    const uint32_t view = ctx.r3.u32;
+    const bool first = Memory{base}.get(view) == 0;
     view_tick.game(ctx, base);
+    MovesetEvents(ctx, base, view);
     if (!first) return;
     const Memory memory{base};
     TickPlanetDestruction(ctx, base);
