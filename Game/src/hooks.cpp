@@ -76,11 +76,20 @@ const std::filesystem::path* file_of_song(std::string_view wanted) {
     return number < GetSongs().size() ? &GetSongs()[number] : nullptr;
 }
 
+// "battle\\character\\model\\chara_508_1p_model_m.pak" is a part of prop 108.
+const std::filesystem::path* file_of_prop(const std::string& path) {
+    static const std::regex pattern(R"(.*chara_([56]\d\d)_\dp_model_([miv])\.pak)");
+    std::smatch part;
+    if (GetProps().empty() || !std::regex_match(path, part, pattern)) return nullptr;
+    const auto prop = GetProps().find(uint32_t(std::stoi(part.str(1))) - 400);
+    return prop == GetProps().end() ? nullptr : &prop->second[std::string_view("miv").find(part.str(2))];
+}
+
 // The number of the archive and the file in it, by name.
 extern Hook find_file;
 void FindFile(PPCContext& __restrict ctx, uint8_t* base) {
     const auto* added = GetAddedCharacters();
-    if (!added && GetStages().empty() && GetSongs().empty()) return find_file.game(ctx, base);
+    if (!added && GetStages().empty() && GetSongs().empty() && GetProps().empty()) return find_file.game(ctx, base);
     char* const path = reinterpret_cast<char*>(base + ctx.r5.u32);
     char* const minus = std::strstr(path, "_-");  // see LoadPicture
     if (minus) std::memmove(minus + 1, minus + 2, std::strlen(minus + 1));
@@ -94,6 +103,7 @@ void FindFile(PPCContext& __restrict ctx, uint8_t* base) {
     const std::string wanted = path;
     if (const auto* const stage = file_of_stage(memory, wanted); stage && use(*stage)) return;
     if (const auto* const song = file_of_song(wanted); song && use(*song)) return;
+    if (const auto* const prop = file_of_prop(wanted); prop && use(*prop)) return;
     if (!added || (!minus && wanted.find("chara_up_chips_") != std::string::npos)) return find_file.game(ctx, base);
     const auto file = added->find(wanted);
     if (use(file.mod)) return;

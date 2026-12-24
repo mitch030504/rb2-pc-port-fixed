@@ -118,6 +118,13 @@ Beside its three files the folder of a stage can have:
 | `vertex_streams.bin`, `vertex_streams.tsv` | Vertices for a stage larger than the console allowed. The table starts with the line `vbuf_name`, `offset`, `size`, then has a line for each list of vertices. Only with `converted`; a list whose size is not that in the stage is left out |
 | `water_region.txt` | `center_x`, `center_z` and `radius`, each with a number behind it: the middle of the sea and how far it goes |
 
+## Props
+
+The things that attacks use beside the fighters, such as Gotenks' ghosts, are models with a number of their own. The game has 100 to 107: chocolate, rock,
+two ghosts, tree trunk, capsule, ring and spear. A mod adds others up to 255, or replaces these, with a folder `Props/<number>_<any name>`, such as
+`Props/108_sword`, that holds the three files of the model: `<name>_s.zpak`, `<name>_i.zpak` and `<name>_v.zpak`. `Props` can be in `Modloader`, in a
+`.rb2mod` or in the folder of a character. If two mods use the same number, the first one counts, and the log names the other.
+
 ## Music
 
 `.adx` files in `Modloader/Music`, or in `Music` of a `.rb2mod`, are at the end of the list of songs on Map Select (Y); the name of the file is

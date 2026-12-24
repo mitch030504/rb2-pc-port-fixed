@@ -34,6 +34,7 @@ const AddedFilePlace* GetAddedFile(uint32_t number);
 // After FindMods. The stages that mods add; their files are among the added ones, too.
 const std::vector<rb2::modloader::Stage>& GetStages();
 const rb2::modloader::Stage* CurrentStage(uint8_t* base);  // the one that is played, or null for the game's own
+const rb2::modloader::Props& GetProps();
 const std::vector<std::filesystem::path>& GetSongs();  // that mods add, the same way
 const std::vector<rb2::modloader::Aura>& GetAuras();
 const rb2::modloader::Features& GetFeatures();

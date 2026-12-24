@@ -118,6 +118,47 @@ std::vector<fs::path> find_songs(const fs::path& modloader, std::vector<Diagnost
     return songs;
 }
 
+Props find_props(const fs::path& modloader, std::vector<Diagnostic>& diagnostics) {
+    constexpr uint32_t kFirst = 100, kLast = 255;
+    std::vector<fs::path> folders = folders_of(modloader, "Props");
+    std::error_code error;
+    for (const fs::path& characters : folders_of(modloader, "Characters"))
+        for (const auto& character : fs::directory_iterator(characters, error))
+            if (character.is_directory(error)) folders.push_back(character.path() / "Props");
+    std::vector<fs::path> found;
+    for (const fs::path& folder : folders) {
+        if (is_link(folder)) continue;
+        const size_t first = found.size();
+        for (const auto& entry : fs::directory_iterator(folder, error))
+            if (entry.is_directory(error) && !is_link(entry.path())) found.push_back(entry.path());
+        std::sort(found.begin() + ptrdiff_t(first), found.end());
+    }
+    Props props;
+    for (const fs::path& folder : found) {
+        const std::string name = utf8(folder.filename());
+        const auto ignore = [&](const std::string& why) { diagnostics.push_back({"prop_ignored", name, why, folder}); };
+        uint32_t number = 0;
+        const auto [stop, wrong] = std::from_chars(name.data(), name.data() + name.size(), number);
+        if (wrong != std::errc() || stop != name.data() + 3 || !name.substr(3).starts_with('_') || number < kFirst || number > kLast) {
+            ignore("its folder must begin with a number from 100 to 255 and _");
+            continue;
+        }
+        std::array<fs::path, 3> files;
+        std::string reason;
+        for (const auto& entry : fs::directory_iterator(folder, error)) {
+            const std::string file = lower(utf8(entry.path().stem()));
+            const size_t which = file.size() < 2 || file[file.size() - 2] != '_' ? 3 : std::string_view("siv").find(file.back());
+            if (which > 2 || !is_packed_name(utf8(entry.path().filename())) || !is_own_file(entry.path(), folder)) continue;
+            if (const Container container = inspect_container(entry.path()); !container.packed || container.platform == Platform::Ps3) reason = utf8(entry.path().filename()) + " cannot be used: " + (container.packed ? "it is a file of the PS3 game" : container.reason);
+            files[which] = entry.path();
+        }
+        if (reason.empty() && std::ranges::any_of(files, &fs::path::empty)) reason = "it needs three files that end in _s, _i and _v (.zpak)";
+        if (!reason.empty()) ignore(reason);
+        else if (!props.emplace(number, files).second) ignore("another mod has a prop with this number");
+    }
+    return props;
+}
+
 std::vector<Stage> find_stages(const fs::path& modloader, std::vector<Diagnostic>& diagnostics, const DiscFile& disc) {
     std::vector<Stage> stages;
     for (const fs::path& maps : folders_of(modloader, "Maps")) {

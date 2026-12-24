@@ -125,6 +125,7 @@ struct Added {
     std::unique_ptr<mods::AddedCharacters> characters;
     std::vector<mods::Stage> stages;
     std::vector<fs::path> songs;
+    mods::Props props;
     std::vector<mods::Aura> auras;
     mods::Features features;
     mods::ModelFiles model_files;
@@ -187,6 +188,7 @@ mods::Bytes ReadProgressFile(uint32_t number) { return mods::read_archived_file(
 const mods::AddedCharacters* GetAddedCharacters() { return added.characters.get(); }
 const std::vector<mods::Stage>& GetStages() { return added.stages; }
 const std::vector<fs::path>& GetSongs() { return added.songs; }
+const mods::Props& GetProps() { return added.props; }
 const std::vector<mods::Aura>& GetAuras() { return added.auras; }
 const mods::Features& GetFeatures() { return added.features; }
 const mods::Bytes& GetFirstGameShaders() { return added.first_game_shaders; }
@@ -267,6 +269,7 @@ std::shared_ptr<IFileSystemProvider> FindMods(const fs::path& game, const fs::pa
         return mods::read_archived_file(locate(game, "st_pack_battle_map_pt_x360.afs"), uint32_t(std::ranges::count(names.substr(0, names.find(name + '\n')), '\n')));
     });
     added.songs = mods::find_songs(modloader, stage_diagnostics);
+    added.props = mods::find_props(modloader, stage_diagnostics);
     added.auras = mods::find_auras(modloader, stage_diagnostics);
     added.features = mods::find_features(modloader, stage_diagnostics);
     added.ultimate_items = mods::find_ultimate_items(modloader, GetUltimateFile("rows.txt"), stage_diagnostics);
@@ -277,6 +280,10 @@ std::shared_ptr<IFileSystemProvider> FindMods(const fs::path& game, const fs::pa
     }
     if (!added.features.sound.empty()) REXLOG_INFO("mods: the rain has a sound");
     added.files.insert(added.files.end(), added.songs.begin(), added.songs.end());
+    for (const auto& [number, prop] : added.props) {
+        added.files.insert(added.files.end(), prop.begin(), prop.end());
+        REXLOG_INFO("mods: prop {} is {}", number, mods::utf8(prop[0].parent_path().filename()));
+    }
     for (const auto& d : stage_diagnostics) REXLOG_INFO("mods: {} {}: {}", d.status, d.mod, d.message);
     for (const auto& stage : added.stages) {
         REXLOG_INFO("mods: {} is a stage, like the game's number {}", stage.name, stage.base);

@@ -113,6 +113,11 @@ with tempfile.TemporaryDirectory() as temp:
     pathlib.Path(temp, "rows.txt").write_text("365 gone:item\n367 t:late\n5 not:free\nx\n")
     # Stages: one in Modloader/Maps, one of a .rb2mod, and three that cannot be used.
     small = b"STPK" + struct.pack(">III", 1, 1, 16) + struct.pack(">IIII", 64, 40, 0, 0) + b"map_03.spr".ljust(32, b"\0") + b"x" * 40
+    # Props: two that work, one in a character's folder; then the same number again, a file missing, not a packed file, a number out of range.
+    for folder, files in {"Props/108_sword": "siv", "Props/200_half": "si", "Props/99_low": "siv", "Characters/005_changed_0/Props/110_staff": "siv", "Cache/Rb2Mods/x/Props/108_again": "siv", "Props/201_text": "sivx"}.items():
+        folder = pathlib.Path(temp, folder)
+        folder.mkdir(parents=True)
+        for letter in files: (folder / f"thing_{letter if letter != 'x' else 's'}.zpak").write_bytes(b"text" if letter == "x" else small)
     for maps, rows in {"Maps": ["0\t3\tnight\tNight Plains\tnative", "1\t14\tnight\tToo High\tnative", "2\t3\t../Maps/none\tNo Folder\tnative", "3\t3\tempty\tNo Files\tnative"], "Cache/Rb2Mods/x/Maps": ["0\t3\tnight\tFrom a Package\tnative", "1\t7\tnight\tWrong Base\tnative", "2\t3\tlarge\tToo Large\tnative"]}.items():
         for name in ("map_03.zpak", "map_03_i.zpak", "map_03_v.pak", "map_03_2p.zpak"):
             path = pathlib.Path(temp, maps, "night", name)
@@ -130,6 +135,10 @@ lines = done.stdout.splitlines()
 ignored = [line for line in lines if line.startswith("attack_name_ignored")]
 assert len(ignored) == 2, done.stdout
 lines = [line for line in lines if line not in ignored]
+props = [line for line in lines if line.startswith("prop")]
+assert props[:2] == ["prop 108: thing_s.zpak thing_i.zpak thing_v.zpak", "prop 110: thing_s.zpak thing_i.zpak thing_v.zpak"], props
+assert [line.split(":")[0] for line in sorted(props[2:])] == ["prop_ignored 108_again", "prop_ignored 200_half", "prop_ignored 201_text", "prop_ignored 99_low"], props
+lines = [line for line in lines if line not in props]
 songs = [line for line in lines if line.startswith("song")]
 assert songs[:2] == ["song A.ADX", "song b.adx"], songs
 assert sorted(songs[2:]) == ["song_ignored locked.adx: it is encrypted", "song_ignored three.adx: it has more than two channels", "song_ignored wave.adx: it is not an ADX sound"], songs

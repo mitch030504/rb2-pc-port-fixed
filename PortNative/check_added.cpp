@@ -103,6 +103,7 @@ int main(int argc, char** argv) try {
         std::printf("\n");
     }
     std::vector<Diagnostic> wrong_stages;
+    for (const auto& [number, files] : find_props(argv[1], wrong_stages)) std::printf("prop %u: %s %s %s\n", number, files[0].filename().string().c_str(), files[1].filename().string().c_str(), files[2].filename().string().c_str());
     for (const auto& song : find_songs(argv[1], wrong_stages)) std::printf("song %s\n", song.filename().string().c_str());
     for (const Aura& aura : find_auras(argv[1], wrong_stages))
         std::printf("aura %s for %zu, first %u: shape %d, heart %d, edge %g %g %g, speed %g, tips %g, raging size %g\n", aura.name.c_str(), aura.characters.size(), aura.characters.at(0), int(aura.shape), int(aura.heart),

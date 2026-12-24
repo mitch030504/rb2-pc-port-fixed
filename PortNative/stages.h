@@ -1,8 +1,10 @@
-// Stages that mods add: Maps/maps.tsv with one line for each, and a folder with its three files. And songs: Music/<title>.adx.
+// Stages that mods add: Maps/maps.tsv with one line for each, and a folder with its three files. And songs: Music/<title>.adx,
+// and props, the things that attacks use beside the fighters: Props/<number>_<any name> with the three files of a model.
 #pragma once
 #include <array>
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -27,5 +29,10 @@ std::vector<Stage> find_stages(const std::filesystem::path& modloader, std::vect
 
 // In Modloader/Music and in the unpacked .rb2mod files, by title.
 std::vector<std::filesystem::path> find_songs(const std::filesystem::path& modloader, std::vector<Diagnostic>& diagnostics);
+
+// By number: the _s, _i and _v file. The game has 100 to 107: chocolate, rock, two ghosts, trunk, capsule, ring, spear. In Modloader/Props, in the
+// unpacked .rb2mod files, and in the folders of characters.
+using Props = std::map<uint32_t, std::array<std::filesystem::path, 3>>;
+Props find_props(const std::filesystem::path& modloader, std::vector<Diagnostic>& diagnostics);
 
 }  // namespace rb2::modloader

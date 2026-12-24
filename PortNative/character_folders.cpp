@@ -322,7 +322,9 @@ private:
         for (fs::directory_iterator it(folder, error), end; !error && it != end; it.increment(error)) {
             const fs::path& path = it->path();
             if (is_link(path)) report("unsafe_reparse_point", mod.manifest.id, "reparse points are not loaded", path);
-            else if (is_folder(path)) add_packed_files(mod, path, files);
+            else if (is_folder(path)) {
+                if (lower(utf8(path.filename())) != "props") add_packed_files(mod, path, files);  // see find_props
+            }
             else if (is_file(path) && is_packed_name(utf8(path.filename()))) files.push_back(path);
         }
     }
