@@ -330,12 +330,28 @@ void ReadPad(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook read_pad{0x8248EBD0, ReadPad};
 
+Hook change_state{0x821B0790, nullptr};  // (fighter, action, 0)
+
 // Moves the fighters. The game calls it during a pause too, where it does nothing.
 extern Hook move_fighters;
 void MoveFighters(PPCContext& __restrict ctx, uint8_t* base) {
     const Memory memory{base};
     constexpr uint32_t kPaused = 1;
-    if (!(memory.get(memory.get(0x8264C320) + 44) & kPaused)) last_fight_frame = frame;
+    const bool runs = !(memory.get(memory.get(0x8264C320) + 44) & kPaused);
+    if (runs) last_fight_frame = frame;
+    // A team member who comes in falls until there is ground. Who never finds any stands after three seconds.
+    static struct { uint32_t fighter, frames; } falls[2]{};
+    const uint32_t fight = memory.get(memory.get(0x8264C31C) + 60);
+    for (uint32_t side = 0; runs && fight && side < 2; ++side) {
+        const uint32_t fighter = memory.get(fight + 18556 + side * 4);
+        constexpr uint32_t kComesIn = 159, kFalls = 2;
+        const bool falling = fighter && memory.get(fighter + 2960) == kComesIn && memory.get(fighter + 2492) == kFalls;
+        if (!falling || falls[side].fighter != fighter) falls[side] = {fighter, 0};
+        if (!falling || ++falls[side].frames < 180) continue;
+        base[fighter + 5212] = uint8_t((base[fighter + 5212] & ~1) | (memory.get(fighter + 6624) != 0));
+        call(change_state, ctx, base, {fighter, 0, 0});
+        falls[side] = {};
+    }
     move_fighters.game(ctx, base);
 }
 Hook move_fighters{0x82251AD8, MoveFighters};
@@ -377,7 +393,6 @@ void FindCommands(PPCContext& __restrict ctx, uint8_t* base) {
 Hook find_commands{0x821AC170, FindCommands};
 
 // Sends a message to a fighter's state: (fighter, state, message). Standing knows the command itself, these states do not.
-Hook change_state{0x821B0790, nullptr};
 extern Hook state_message;
 void StateMessage(PPCContext& __restrict ctx, uint8_t* base) {
     const uint32_t fighter = ctx.r3.u32, state = ctx.r4.u32;
@@ -397,6 +412,63 @@ void StateMessage(PPCContext& __restrict ctx, uint8_t* base) {
     state_message.game(ctx, base);
 }
 Hook state_message{0x821B07E8, StateMessage};
+
+// Takes memory: (size). When the heap for small things is full, as with large mods, the main one has room. The game gives back only what carries
+// the small heap's name, so such a block gets that name and a mark, and goes back to the main heap when it is freed.
+// A block: its heap, in use (0 or 1), size, wanted size, where the contents begin.
+constexpr uint32_t kMainHeap = 0x8264C554, kSmallHeap = 0x8264C558, kFromMain = 2;
+Hook take_memory{0x823B8908, nullptr};  // (heap, size, alignment, 0) gives the block
+extern Hook take_small, free_memory;
+void TakeSmall(PPCContext& __restrict ctx, uint8_t* base) {
+    const uint32_t size = ctx.r3.u32;
+    take_small.game(ctx, base);
+    if (ctx.r3.u32 || !size) return;
+    const Memory memory{base};
+    const uint32_t block = call(take_memory, ctx, base, {memory.get(kMainHeap), size, 16, 0});
+    if (block) memory.set(block, memory.get(kSmallHeap)), memory.set(block + 4, kFromMain);
+    ctx.r3.u64 = block ? memory.get(block + 16) : 0;
+}
+Hook take_small{0x823B85E0, TakeSmall};
+
+// (heap, block)
+void FreeMemory(PPCContext& __restrict ctx, uint8_t* base) {
+    const Memory memory{base};
+    if (const uint32_t block = ctx.r4.u32; block && memory.get(block + 4) == kFromMain) {
+        ctx.r3.u64 = memory.get(kMainHeap);
+        memory.set(block, ctx.r3.u32), memory.set(block + 4, 1);
+    }
+    free_memory.game(ctx, base);
+}
+Hook free_memory{0x823B8BE8, FreeMemory};
+
+// How a material is drawn: (state before, ?, material) gives another state, or 0 to keep it. Mods call a material "...twosided" when its
+// back is to be seen too, such as a cape or hair.
+extern Hook material_state;
+void MaterialState(PPCContext& __restrict ctx, uint8_t* base) {
+    const uint32_t before = ctx.r4.u32, material = ctx.r6.u32;
+    material_state.game(ctx, base);
+    const Memory memory{base};
+    const uint32_t name = material ? memory.get(material + 16) : 0;
+    if (!name) return;
+    constexpr std::string_view kEnd = "twosided";
+    const std::string_view text(reinterpret_cast<const char*>(base + name), strnlen(reinterpret_cast<const char*>(base + name), 128));
+    if (text.size() < kEnd.size() || !std::ranges::equal(text.substr(text.size() - kEnd.size()), kEnd, {}, [](char c) { return char(c | 0x20); })) return;
+    const uint32_t device = memory.get(0x8264C9D0);
+    uint32_t state = ctx.r3.u32;
+    if (!state) {  // room for one, as the function itself takes it
+        const uint32_t room = memory.get(device + 20);
+        state = memory.get(room + 16);
+        memory.set(room + 44, 0), memory.set(room + 20, state), memory.set(room + 16, (state + 28 + 15) & ~15u);
+        std::memmove(base + state, base + before, 28);
+    }
+    constexpr uint32_t kHiddenSide = 0x30000000;
+    if (memory.get(state + 4) & kHiddenSide) {
+        memory.set(state + 4, memory.get(state + 4) & ~kHiddenSide);
+        if (state == device + 0x734) memory.set(device + 0x694, memory.get(device + 0x694) | 0x1000);  // it is in use: send it again
+    }
+    ctx.r3.u64 = state;
+}
+Hook material_state{0x823C7F60, MaterialState};
 
 // Runs a function of the game with other values in some places of its memory.
 void with_values(const Hook& hook, PPCContext& ctx, uint8_t* base, std::initializer_list<std::pair<uint32_t, uint32_t>> values) {
@@ -544,7 +616,7 @@ void TexturesReady(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook textures_ready{0x823BF058, TexturesReady};
 
-Hook* const all[] = {&textures_ready, &save_checksum, &read_pad, &map_select, &song_title, &play_song, &play_sound, &draw_bloom, &shrink_scene, &lay_over_scene, &set_pixel_centre, &draw, &find_commands, &change_state, &state_message, &move_fighters, &find_file, &place_of_file, &make_room, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &find_forms, &strip_open, &strip_update, &strip_move, &strip_confirm, &enter_fight, &next_form, &form_record, &loaded_record, &same_record, &find_display, &is_forbidden, &form_menu, &attack_names, &find_rush, &remember_fighters};
+Hook* const all[] = {&textures_ready, &save_checksum, &read_pad, &map_select, &song_title, &play_song, &play_sound, &draw_bloom, &shrink_scene, &lay_over_scene, &set_pixel_centre, &draw, &find_commands, &change_state, &take_memory, &take_small, &free_memory, &material_state, &state_message, &move_fighters, &find_file, &place_of_file, &make_room, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &find_forms, &strip_open, &strip_update, &strip_move, &strip_confirm, &enter_fight, &next_form, &form_record, &loaded_record, &same_record, &find_display, &is_forbidden, &form_menu, &attack_names, &find_rush, &remember_fighters};
 
 }  // namespace
 

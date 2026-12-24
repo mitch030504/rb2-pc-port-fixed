@@ -281,6 +281,8 @@ private:
 
 void PlayEffect(PPCContext& __restrict ctx, uint8_t* base) {
     scene.remember(ctx.r4.u32, ctx.r5.u32);
+    // A mod may lack a bank of sounds; the game would read from nothing.
+    if (ctx.r4.u32 < 39 && !Memory{base}.get(ctx.r3.u32 + 16 + ctx.r4.u32 * 4)) return void(ctx.r3.s64 = -1);
     play_effect.game(ctx, base);
 }
 void TickPlanetDestruction(PPCContext& ctx, uint8_t* base) { scene.tick(ctx, base); }
