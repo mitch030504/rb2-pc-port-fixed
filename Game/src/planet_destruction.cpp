@@ -82,9 +82,22 @@ bool ready(uint8_t* base) {
 
 // The rules and times are the original port's. All in ticks of the fight, 60 a second.
 constexpr uint32_t kUltimate = 0xA9, kHasHit = 0x04000000;
-constexpr float kMostHealth = .45f, kCutAt = 60, kFastEnd = 4;
+constexpr float kMostHealth = .45f, kFastEnd = 4;
 constexpr int kLength = 299, kFadeOut = 20;
-// shortcut: one place to cut for all ultimates, the original has a list for some; add one when an attack looks wrong.
+
+// Ultimates whose colour or course differs: character and attack as in the disc's file names, whether a beam flies, where in the clip it cuts.
+struct Ultimate {
+    uint32_t character, attack;
+    bool beam;
+    Vec tint;
+    float cut = 0;  // percent, 0 as for the others
+};
+constexpr Vec kBlue{.45f, .75f, 1}, kPale{.55f, .85f, 1}, kGold{1, .82f, .3f}, kOrange{1, .55f, .15f};
+constexpr Ultimate kUltimates[] = {
+    {0, 10, false, kPale, 47}, {0, 11, false, kPale}, {0, 12, false, kPale}, {1, 7, true, kBlue}, {2, 7, true, kBlue}, {3, 7, true, kBlue}, {7, 7, true, kBlue}, {8, 6, true, kBlue}, {9, 6, true, kBlue},
+    {10, 6, true, kBlue}, {11, 7, false, {.85f, 1, .5f}}, {13, 6, false, {1, .85f, .4f}}, {16, 6, true, {.55f, .6f, 1}}, {19, 6, true, kGold, 31}, {20, 6, true, kGold, 31}, {24, 7, false, kBlue},
+    {34, 5, true, {.35f, .7f, 1}}, {37, 6, false, kBlue}, {51, 9, false, {1, .2f, .12f}}, {61, 6, true, kBlue}, {64, 7, true, kBlue}, {66, 9, false, {1, .45f, .75f}}, {75, 8, false, kOrange},
+    {80, 6, false, kOrange}, {81, 7, false, kOrange}, {86, 7, true, {.6f, .9f, .4f}}, {92, 6, true, {1, .45f, .15f}}, {99, 6, false, {.6f, 1, .5f}}};
 
 class Scene {
 public:
@@ -99,6 +112,7 @@ public:
             const uint32_t mode = memory.get(memory.get(0x8264C384) + 16);
             if (!PlanetDestruction() || mode == 7 || mode == 8 || !ready(base)) return;  // not online: it changes how long the attack takes
             attacker_ = action(0) == kUltimate ? 0 : 1;
+            sound_ = {};
             if (action(attacker_) == kUltimate) phase_ = wanted(memory) ? Phase::kWaits : Phase::kNot;
             return;
         }
@@ -112,7 +126,7 @@ public:
             PPCContext own = ctx;
             own.r3.u64 = at + 0x280;
             clip_percent.game(own, base);
-            if (!(memory.get(at + 0xD64) & kHasHit) && own.f1.f64 < kCutAt) return;
+            if (!(memory.get(at + 0xD64) & kHasHit) && own.f1.f64 < cut_) return;
             for (uint32_t player = 0; player < 2; ++player) {
                 const float speed = get_float(memory, fighter(memory, player) + kSpeed);
                 speeds_[player] = speed > 0 ? speed : 1;
@@ -121,7 +135,18 @@ public:
         }
         if (phase_ == Phase::kScene && time_ >= kLength) phase_ = Phase::kEnds;
         if (phase_ == Phase::kScene) set_speeds(memory, 0);
+        if (phase_ == Phase::kScene && time_ == int(impact()) && sound_.first) {
+            PPCContext own = ctx;
+            own.r3.u64 = memory.get(memory.get(0x8264C318) + 4), own.r4.u64 = sound_.first, own.r5.u64 = sound_.second, own.r9.u64 = own.r10.u64 = 0;
+            own.f1.f64 = 1, own.f2.f64 = own.f3.f64 = 0;
+            play_effect.game(own, base);
+        }
         if (phase_ == Phase::kEnds) set_speeds(memory, kFastEnd);
+    }
+
+    // The attacks' own banks are behind those of the game and the fighters. The last sound before the cut is the attack's hit: the planet gets it again.
+    void remember(uint32_t bank, uint32_t id) {
+        if (phase_ == Phase::kWaits && bank > 4) sound_ = {bank, id};
     }
 
     bool draw(PPCContext& ctx, uint8_t* base, uint32_t list, const Camera& camera) const {
@@ -170,19 +195,25 @@ public:
             const float reach = smooth(clamp01(t / kImpact)), gone = clamp01((t - 230) / 30);
             const Vec along = to - from;
             const float thick = tall * (.95f + .1f * std::sin(t * 1.9f)) * (1 - gone);
+            float width = 1;
+            uint32_t tint = ~0u;
             const auto rib = [&](float at, float u, size_t side) {
-                const Vec middle = from + along * at, half = normalized(cross(along, camera.eye - middle)) * (side ? thick : -thick);
-                corners.push_back({middle + half, ~0u, u, float(side)});
+                const Vec middle = from + along * at, half = normalized(cross(along, camera.eye - middle)) * (side ? thick : -thick) * width;
+                corners.push_back({middle + half, tint, u, float(side)});
             };
             constexpr int kParts = 24;
             const float tip = std::max(0.f, reach - .08f);
-            for (int i = 0; i < kParts; ++i) {
-                const float a = tip * float(i) / kParts, b = tip * float(i + 1) / kParts;
-                rib(a, 0, 0), rib(b, 1, 0), rib(b, 1, 1), rib(a, 0, 1);
+            // A white one in a wider one of the attack's colour.
+            for (const bool core : {false, true}) {
+                width = core ? .7f : 1.7f, tint = core ? ~0u : color(tint_, 1);
+                for (int i = 0; i < kParts; ++i) {
+                    const float a = tip * float(i) / kParts, b = tip * float(i + 1) / kParts;
+                    rib(a, 0, 0), rib(b, 1, 0), rib(b, 1, 1), rib(a, 0, 1);
+                }
+                if (gone < 1) show(textures[kBeam], {.glow = true});
+                rib(tip, 1, 0), rib(reach, 0, 0), rib(reach, 0, 1), rib(tip, 1, 1);
+                if (gone < 1) show(textures[kBeamTip], {.glow = true});
             }
-            if (gone < 1) show(textures[kBeam], {.glow = true});
-            rib(tip, 1, 0), rib(reach, 0, 0), rib(reach, 0, 1), rib(tip, 1, 1);
-            if (gone < 1) show(textures[kBeamTip], {.glow = true});
         }
 
         if (const float power = power_at(t); power > 0) {
@@ -192,14 +223,15 @@ public:
                 if (age > 0 && age < 1) add(hit_x, hit_y, .1f + 2.2f * age, float(i), color({1, 1, 1}, .8f * (1 - age)));
             }
             show(textures[kWave], {.glow = true});
-            for (int i = 0; i < 3; ++i) add(hit_x, hit_y, radius * (.35f + .3f * float(i)) * (.6f + .6f * power), float((time_ / 3 * 7 + i * 5) % 13), color({.7f, .9f, 1}, .9f));
+            for (int i = 0; i < 3; ++i) add(hit_x, hit_y, radius * (.35f + .3f * float(i)) * (.6f + .6f * power), float((time_ / 3 * 7 + i * 5) % 13), color(tint_ * .5f + Vec{.5f, .5f, .5f}, .9f));
             show(textures[kLightning], {.glow = true});
             // 4 x 4 pictures of flying sparks.
             const int frame = int(since / 3) % 16;
             add(hit_x, hit_y, .5f + .5f * power, 0, ~0u);
             for (auto& corner : corners) corner.u = (corner.u + float(frame % 4)) / 4, corner.v = (corner.v + float(frame / 4)) / 4;
             show(textures[kSparks], {.glow = true});
-            add(hit_x, hit_y, .25f + .75f * power + 3 * smooth((t - 215) / 70) + .03f * std::sin(t * 1.7f), 0, ~0u);
+            const float size = .25f + .75f * power + 3 * smooth((t - 215) / 70) + .03f * std::sin(t * 1.7f);
+            add(hit_x, hit_y, size * 1.7f, 0, color(tint_, 1)), add(hit_x, hit_y, size, 0, ~0u);
             show(textures[kFlash], {.glow = true});
         }
         if (const float white = std::max({1 - t / 24, clamp01((t - 240) / 50), 0.f}); white > 0) cover({1, 1, 1}, white);
@@ -216,6 +248,9 @@ private:
     int time_ = 0;  // in the phase; kEnds goes on from kScene
     float speeds_[2] = {1, 1};
     bool beam_ = true;
+    float cut_ = 0;
+    std::pair<uint32_t, uint32_t> sound_;  // bank and number
+    Vec tint_;
 
     float impact() const { return beam_ ? kImpact : 20; }
     float power_at(float t) const { return clamp01((t - impact()) / 180); }
@@ -231,7 +266,12 @@ private:
         if (memory.get(at + 0xD40) != 4 || !kind || member > 4) return false;
         const uint8_t type = memory.base[kind], part = memory.base[kind + 1];
         if ((type == 4 && part != 11) || type == 10) return false;
-        beam_ = type != 4;
+        beam_ = type != 4, cut_ = beam_ ? 58 : 62, tint_ = {1, .55f, .2f};
+        uint32_t character = memory.get(at + 0x24);
+        if (const auto* added = GetAddedCharacters())
+            if (const auto form = std::ranges::find(added->forms(), character, &mods::AddedForm::id); form != added->forms().end()) character = form->attacks;
+        for (const Ultimate& known : kUltimates)
+            if (known.character == character && known.attack == memory.get(at + 0xD44)) beam_ = known.beam, tint_ = known.tint, cut_ = known.cut ? known.cut : beam_ ? 58 : 62;
         const uint32_t health = fight + victim * 0xB85C + member * 0x24DC + 0x4924;
         return float(int32_t(memory.get(health + 0x2C))) < kMostHealth * float(int32_t(memory.get(health + 0x28)));
     }
@@ -239,5 +279,9 @@ private:
 
 }  // namespace
 
+void PlayEffect(PPCContext& __restrict ctx, uint8_t* base) {
+    scene.remember(ctx.r4.u32, ctx.r5.u32);
+    play_effect.game(ctx, base);
+}
 void TickPlanetDestruction(PPCContext& ctx, uint8_t* base) { scene.tick(ctx, base); }
 bool DrawPlanetDestruction(PPCContext& ctx, uint8_t* base, uint32_t list, const Camera& camera) { return scene.draw(ctx, base, list, camera); }

@@ -194,7 +194,7 @@ Rain rain;
 
 // Rising Rocks: stones and dust rise round a fighter who charges ki. The numbers are the original port's.
 // shortcut: stones have one brown for all stages, the original takes the colour from the ground on screen; read the picture back when it bothers.
-Hook hear_place{0x82189E50, nullptr}, play_effect{0x82189868, nullptr};
+Hook hear_place{0x82189E50, nullptr};
 class Rocks {
 public:
     explicit Rocks(uint32_t player) : player_(player) {}
