@@ -2,19 +2,23 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
+#include <map>
+#include <mutex>
 #include <numbers>
 
 #include "clip_camera.h"
 #include "hook.h"
 #include "mods.h"
 #include "planet_destruction.h"
+#include "second_looks.h"
 #include "world_draw.h"
 
 namespace {
 
 // What stands in a moveset at a time of a movement: the time, the kind (16 bits), a value (16 bits) and where the rest is.
-enum Kind : uint32_t { kFirstTrigger = 5, kLastTrigger = 14, kOwnEffect = 20, kSignal = 21, kHold = 24, kCamera = 25, kTeleport = 29, kIntroSound = 33 };
+enum Kind : uint32_t { kFirstTrigger = 5, kLastTrigger = 14, kOwnEffect = 20, kSignal = 21, kHold = 24, kCamera = 25, kTeleport = 29, kIntroSound = 33, kShowProps = 47, kSecondLook = 49 };
 constexpr uint32_t kOfHit = 0xFD, kOfMovement = 0xFE;  // values of kHold and kCamera
 constexpr uint32_t kSkillEffects = 0xFF, kWithBone = 0x100;  // values of kSignal: the effects of the attack itself, and at another bone
 
@@ -295,8 +299,63 @@ void MoveParticle(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook move_particle{0x823AF8F8, MoveParticle};
 
+// The props that are there, by the address of their model.
+struct Prop {
+    bool hidden = false;
+    bool own = false, glows = false;  // of a mod
+    float turn = 0;
+};
+std::map<uint32_t, Prop> props;
+std::mutex props_lock;
+bool props_hidden = false;
+std::chrono::steady_clock::time_point props_since;
+
+void show_props(bool shown) {
+    const std::lock_guard lock(props_lock);
+    props_hidden = !shown, props_since = std::chrono::steady_clock::now();
+    for (auto& [model, prop] : props) prop.hidden = !shown;
+}
+
+// Sets up a model of a fight: (its place, what was loaded, side, whether it is new). Prop 108 is the model of character 508.
+extern Hook set_up_model;
+void SetUpModel(PPCContext& __restrict ctx, uint8_t* base) {
+    const Memory memory{base};
+    const uint32_t place = ctx.r3.u32, number = memory.get(ctx.r4.u32 + 0xD8);
+    const bool made = ctx.r6.u32 != 0;
+    set_up_model.game(ctx, base);
+    const uint32_t model = made ? memory.get(place + 16) : 0;
+    if (!model) return;
+    const std::lock_guard lock(props_lock);
+    if (number < 400) return void(props.erase(model));
+    const auto file = GetProps().find(number - 400);
+    const bool own = file != GetProps().end();
+    std::error_code error;
+    // The event may come before the prop.
+    props[model] = {props_hidden && std::chrono::steady_clock::now() - props_since < std::chrono::seconds(5), own, own && !std::filesystem::exists(file->second[0].parent_path() / "no_glow", error)};
+}
+Hook set_up_model{0x8226BB60, SetUpModel};
+
+// Whether a model is out of the picture: (model).
+extern Hook is_out_of_view;
+void IsOutOfView(PPCContext& __restrict ctx, uint8_t* base) {
+    constexpr uint32_t kModel = 0x820C56E0, kGlow = 1332;
+    const Memory memory{base};
+    const uint32_t model = ctx.r3.u32;
+    is_out_of_view.game(ctx, base);
+    const std::lock_guard lock(props_lock);
+    const auto known = props.find(model);
+    if (known == props.end() || memory.get(model) != kModel) return;
+    Prop& prop = known->second;
+    if (prop.own || prop.hidden) ctx.r3.u64 = prop.hidden;
+    if (!prop.own) return;
+    // As in the original, a prop of a mod glows softly.
+    prop.turn = std::fmod(prop.turn + 6, 360.f);
+    set_float(memory, model + kGlow, prop.glows ? .6f - .1f * std::sin(prop.turn * 3.14159265f / 180) : 0);
+}
+Hook is_out_of_view{0x823C5CB8, IsOutOfView};
+
 Hook* const all[] = {&model_of, &sounds_of, &place_of_bone, &turn_of_bone, &start_effect, &signal_effect, &change_speed, &pursue, &triggers, &effect_tick, &goes_on, &is_drawn,
-                     &place_part, &place_line, &move_particle};
+                     &place_part, &place_line, &move_particle, &set_up_model, &is_out_of_view};
 
 }  // namespace
 
@@ -327,7 +386,7 @@ void MovesetEvents(const PPCContext& ctx, uint8_t* base, uint32_t view) {
     const auto seen = [&](uint32_t kind) { return base[view + View::kSeen + kind / 8] >> (kind % 8) & 1; };
     for (uint32_t kind = kFirstTrigger; kind <= kLastTrigger; ++kind)
         if (const uint32_t value = seen(kind) ? memory.get(view + View::kValues + kind * 4) : 0; value & kWithBone) of.trigger_bone = value & 0xFF;
-    if (seen(kOwnEffect) || seen(kSignal) || seen(kHold) || seen(kCamera) || seen(kTeleport) || seen(kIntroSound)) {
+    if (seen(kOwnEffect) || seen(kSignal) || seen(kHold) || seen(kCamera) || seen(kTeleport) || seen(kIntroSound) || seen(kShowProps) || seen(kSecondLook)) {
         const uint32_t model = call(model_of, ctx, base, {side});
         const uint32_t movement = !model ? 0 : memory.get(model + 0x5C) ? memory.get(model + 0x5C) : memory.get(model + 0x58);
         const uint32_t list = movement ? memory.get(movement + 0x40) : 0;
@@ -335,6 +394,8 @@ void MovesetEvents(const PPCContext& ctx, uint8_t* base, uint32_t view) {
             const uint32_t event = memory.get(list + 0x18 + i * 4), kind = memory.get16(event + 4), value = memory.get16(event + 6), data = memory.get(event + 8);
             if (kind == kOwnEffect) begin_effect(ctx, base, side, value < 0x8000 ? value : 0, data, action);
             if (kind == kTeleport) teleport(ctx, base, side, at, value, data);
+            if (kind == kShowProps) show_props(data && memory.get(data));
+            if (kind == kSecondLook && model) SetSecondLook(memory, side, model, data && memory.get(data), data ? get_float(memory, data + 4) : 0);
             if (!data) continue;
             const uint32_t number = memory.get(data);
             if (kind == kHold && value == kOfHit) hold(memory, side ^ 1, action, data);
@@ -346,6 +407,8 @@ void MovesetEvents(const PPCContext& ctx, uint8_t* base, uint32_t view) {
             if (value & kWithBone) of.trigger_bone = value & 0xFF;
         }
     }
+
+    TickSecondLook(memory, side, call(model_of, ctx, base, {side}));
 
     if (of.vanishing && in_attack(action)) {
         const uint32_t fight = memory.get(battle(memory) + 0x3C), looks = memory.get(fight + 0x487C + side * 4) + 0xA40;

@@ -1,5 +1,6 @@
 #pragma once
-// Events in the movesets of mods that the game itself does not know: teleport, own effects, triggers of an attack's effects, sounds of an intro.
+// Events in the movesets of mods that the game itself does not know: teleport, own effects, triggers of an attack's effects, sounds of an intro,
+// props and second looks.
 #include <cstdint>
 #include <span>
 

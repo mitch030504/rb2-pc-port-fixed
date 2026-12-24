@@ -132,6 +132,7 @@ The things that attacks use beside the fighters, such as Gotenks' ghosts, are mo
 two ghosts, tree trunk, capsule, ring and spear. A mod adds others up to 255, or replaces these, with a folder `Props/<number>_<any name>`, such as
 `Props/108_sword`, that holds the three files of the model: `<name>_s.zpak`, `<name>_i.zpak` and `<name>_v.zpak`. `Props` can be in `Modloader`, in a
 `.rb2mod` or in the folder of a character. If two mods use the same number, the first one counts, and the log names the other.
+A prop of a mod glows softly, as in the original, unless its folder has a file called `no_glow`.
 
 ## Music
 
@@ -197,6 +198,15 @@ Beside the game's own kinds of events, these work, for either player:
 | 25 | 254 | 0 leaves the camera of this movement to the game, another number takes the movement's own again |
 | 29 | 0 behind and 1 in front of the opponent, 2 and 3 the effect of vanishing | Distance (3 if left out), or seconds for value 3. Only in special attacks |
 | 33 | | Sound of the character's own bank, in the intro too |
+| 47 | | 0 hides the props of both players, 1 shows them again. A prop that comes within 5 seconds after is hidden too |
+| 49 | | 1 turns the fighter's second look on and 0 off, seconds it takes (0 to 10) |
+
+The second look is in the model itself, by name: while it is on, a material `BODY` looks like the material `BODY#alt`, and a picture `body.tga` like
+`body.tga#alt`. `body.tga#fade` is the other way round: at first it shows `body.tga`, then itself. Pictures only change into one of the same size and
+format; they do it in small blocks. The glow that the original adds to a `#fade` picture is left out. This is made from the original's reader and was
+tried with a model made for the test, not with one of a real mod.
+
+Kinds 50 and 52 are left out: they need the face tracks of a `.szface` file.
 
 A movement with a camera of its own (track kind 1 or 2, as the game's films have it) is seen through that camera in every attack and in the intro, and the camera shakes
 with the attack. Auras are not drawn then, and in the first steps of an attack the opponent is not either.
