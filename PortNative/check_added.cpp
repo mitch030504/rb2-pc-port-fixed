@@ -19,19 +19,23 @@ int main(int argc, char** argv) try {
     AddedCharacters added(registry);
     for (const auto& form : added.forms()) std::printf("%u from %u: %s/%s%s%s\n", form.id, form.donor, form.name.c_str(), form.form_name.c_str(), form.first_game ? " RB1" : "", added.first_game_shaders(form.id, 2) ? " shaders" : "");
 
+    // The tables in the game's order; those that only mods' Resident folders change have the number of the row in every byte.
     PackedFile tables{1, 16, {}};
-    for (const auto& [name, size] : {std::pair{"db_op_prm_resident_character_inf", 148}, {"db_op_prm_resident_transformer_i", 33}}) {
-        PackedFile::Part part{{}, name, {}};
-        for (int i = 0; i < 100; ++i) part.data.insert(part.data.end(), size_t(size), uint8_t(i));
+    const std::pair<size_t, size_t> sizes[] = {{363, 8}, {50, 28}, {15, 64}, {100, 148}, {63, 52}, {1, 288}, {30, 120}, {128, 48}, {26, 44}, {111, 8}, {188, 156}, {100, 33}, {128, 64}, {89, 40}, {57, 156}, {80, 52},
+                                               {100, 92}, {1, 28096}, {59, 156}, {79, 120}, {32, 16}, {22, 16}, {208, 16}, {1, 64}, {1, 64}, {1, 64}, {22, 120}, {51, 80}, {9, 156}, {385, 72}, {63, 20}};
+    for (const auto& [rows, size] : sizes) {
+        PackedFile::Part part{{}, "table_" + std::to_string(tables.parts.size()), {}};
+        for (size_t i = 0; i < rows; ++i) part.data.insert(part.data.end(), size, uint8_t(i));
         tables.parts.push_back(std::move(part));
     }
-    tables.parts.push_back({{}, "db_op_prm_resident_skill.dat", Bytes(4 + 100 * 92, 5)});
-    tables.parts.push_back({{}, "db_op_prm_resident_cancel_info.d", Bytes(15 * 64, 6)});
+    tables.parts[2] = {{}, "db_op_prm_resident_cancel_info.d", Bytes(15 * 64, 6)};
+    tables.parts[3].name = "db_op_prm_resident_character_inf", tables.parts[11].name = "db_op_prm_resident_transformer_i";
+    tables.parts[16] = {{}, "db_op_prm_resident_skill.dat", Bytes(4 + 100 * 92, 5)};
     const PackedFile before = tables;
     PackedFile file{1, 2048, {{{}, "operate_resident_param.pak", pack(tables)}}};
     added.extend_fight_file(file);
     const PackedFile after = read_nested_file(file.parts.at(0).data);
-    for (size_t t = 0; t < 2; ++t) {
+    for (const size_t t : {3, 11}) {
         const Bytes &from = before.parts[t].data, &to = after.parts.at(t).data;
         const size_t row = from.size() / 100;
         if (after.parts[t].name != before.parts[t].name || to.size() != row * 128) throw std::runtime_error("wrong size");
@@ -48,7 +52,16 @@ int main(int argc, char** argv) try {
             std::printf("\n");
         }
     }
-    if (after.parts.at(2).data != Bytes(4 + 128 * 92, 5)) throw std::runtime_error("wrong table of skills");
+    if (after.parts.at(16).data != Bytes(4 + 128 * 92, 5)) throw std::runtime_error("wrong table of skills");
+    for (size_t t = 0; t < before.parts.size(); ++t) {
+        const Bytes &from = before.parts[t].data, &to = after.parts.at(t).data;
+        if (t == 3 || t == 11 || t == 16 || from == to) continue;
+        std::printf("table %zu: %zu of %zu bytes,", t, to.size(), from.size());
+        size_t changed = 0;
+        for (size_t i = 0; i < to.size(); ++i)
+            if ((i < from.size() ? from[i] : 0) != to[i] && ++changed <= 6) std::printf(" %zu=%u", i, to[i]);
+        std::printf("\n");
+    }
     for (const auto* list : {&folders.diagnostics, &registry.diagnostics, &added.diagnostics()})
         for (const auto& d : *list) std::printf("%s %s\n", d.status.c_str(), d.message.c_str());
 
@@ -109,7 +122,7 @@ int main(int argc, char** argv) try {
     }
     for (const auto& d : wrong_stages) std::printf("%s %s: %s\n", d.status.c_str(), d.mod.c_str(), d.message.c_str());
     // What the fight does differently for a form.
-    const Bytes& cancels = after.parts.at(3).data;
+    const Bytes& cancels = after.parts.at(2).data;
     for (const auto& list : {added.edited(), added.forms()})
         for (const auto& form : list) {
             const FormExtras* const own = added.extras(form.id);

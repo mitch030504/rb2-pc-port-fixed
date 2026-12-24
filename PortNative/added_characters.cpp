@@ -14,6 +14,7 @@
 #include "paths.h"
 #include "png.h"
 #include "ps3_convert.h"
+#include "resident_tables.h"
 #include "third_party/nlohmann/json.hpp"
 
 namespace rb2::modloader {
@@ -72,49 +73,18 @@ void put_name(Bytes& table, size_t at, const std::string& name, size_t size = Ad
     for (const char16_t c : wide.substr(0, size / 2 - 2)) put(c);
 }
 
-// A character's parameters as .json. `source_id` is the character that everything not named comes from, `bytes` the whole row,
-// `fields` have names, `patches` have places.
-Bytes parameters_from_json(const fs::path& file, const Bytes& table, uint32_t source) {
-    using nlohmann::json;
-    std::istringstream stream = open_mod_file(file);
-    const json root = json::parse(stream);
-    if (root.at("schema_version") != 1) throw std::runtime_error("schema_version must be 1");
-    if (root.contains("source_id")) source = root["source_id"].get<uint32_t>();
-    if (source >= kBaseCharacters) throw std::runtime_error("source_id must be 0 through 99");
-    Bytes row(table.begin() + ptrdiff_t(source * kParameterRow), table.begin() + ptrdiff_t((source + 1) * kParameterRow));
-    const auto write = [&](const json& bytes, size_t at) {
-        if (at > row.size() || bytes.size() > row.size() - at) throw std::runtime_error("the bytes do not fit");
-        for (const json& byte : bytes) {
-            if (!byte.is_number_unsigned() || byte.get<uint64_t>() > 255) throw std::runtime_error("bytes must be 0 through 255");
-            row[at++] = byte.get<uint8_t>();
-        }
-    };
-    if (root.contains("bytes")) {
-        if (root["bytes"].size() != row.size()) throw std::runtime_error("bytes must have 148 numbers");
-        write(root["bytes"], 0);
-    }
-    enum Type { kByte, kWord, kFloat };
-    struct Field { size_t at; Type type; };
-    static const std::map<std::string, Field> kFields = {
-        {"health", {0, kWord}}, {"height", {4, kFloat}}, {"camera_cutscene", {4, kFloat}}, {"camera_height", {8, kFloat}}, {"camera_idle", {8, kFloat}}, {"hit_box", {12, kFloat}},
-        {"effect_scale", {16, kFloat}}, {"aura_idle", {28, kFloat}}, {"aura_dash", {32, kFloat}}, {"aura_charge", {36, kFloat}}, {"lightning_size", {44, kByte}}, {"lightning_color", {45, kByte}},
-        {"glow", {115, kByte}}, {"glow_lightning", {115, kByte}}, {"voice_profile", {140, kByte}}, {"attack_pursuit_profile", {141, kByte}}};
-    if (root.contains("fields"))
-        for (const auto& [name, value] : root["fields"].items()) {
-            Field field{};
-            const uint32_t costume = uint32_t(name.back() - '0');
-            if (const auto known = kFields.find(name); known != kFields.end()) field = known->second;
-            else if (costume < 8 && name == "damage_costume_" + std::to_string(costume)) field = {20 + costume, kByte};
-            else if (costume < 8 && name == "costume_tint_" + std::to_string(costume)) field = {116 + costume * 4, kWord};
-            else throw std::runtime_error("unknown field " + name);
-            if (field.type == kFloat) write_u32(row, field.at, std::bit_cast<uint32_t>(value.get<float>()));
-            else if (!value.is_number_unsigned() || value.get<uint64_t>() > (field.type == kByte ? 255 : UINT32_MAX)) throw std::runtime_error(name + " is not a number that fits");
-            else if (field.type == kByte) row[field.at] = value.get<uint8_t>();
-            else write_u32(row, field.at, value.get<uint32_t>());
-        }
-    if (root.contains("patches"))
-        for (const json& patch : root["patches"]) write(patch.at("bytes"), patch.at("offset").get<uint32_t>());
-    return row;
+// The names for a character's parameters in .json.
+const std::vector<RowField>& parameter_fields() {
+    static const auto all = [] {
+        using enum RowField::Type;
+        std::vector<RowField> made = {
+            {"health", 0, kU32}, {"height", 4, kFloat}, {"camera_cutscene", 4, kFloat}, {"camera_height", 8, kFloat}, {"camera_idle", 8, kFloat}, {"hit_box", 12, kFloat},
+            {"effect_scale", 16, kFloat}, {"aura_idle", 28, kFloat}, {"aura_dash", 32, kFloat}, {"aura_charge", 36, kFloat}, {"lightning_size", 44, kU8}, {"lightning_color", 45, kU8},
+            {"glow", 115, kU8}, {"glow_lightning", 115, kU8}, {"voice_profile", 140, kU8}, {"attack_pursuit_profile", 141, kU8}};
+        for (uint32_t i = 0; i < 8; ++i) made.push_back({"damage_costume_" + std::to_string(i), 20 + i, kU8}), made.push_back({"costume_tint_" + std::to_string(i), 116 + i * 4, kU32});
+        return made;
+    }();
+    return all;
 }
 
 bool is_utf8(const std::string& text) {
@@ -477,6 +447,10 @@ void AddedCharacters::extend_menu_file(PackedFile& file) {
 void AddedCharacters::extend_fight_file(PackedFile& file) {
     auto& packed = part_named(file, "operate_resident_param");
     PackedFile tables = read_nested_file(packed.data);
+    std::vector<fs::path> folders;
+    for (const auto* list : {&edited_, &forms_})
+        for (const AddedForm& added : *list) std::ranges::copy(folders_of(added), std::back_inserter(folders));
+    change_resident_tables(tables, folders, diagnostics_);
     Bytes& parameters = part_named(tables, "db_op_prm_resident_character_inf", kBaseCharacters * kParameterRow).data;
     const Bytes original = parameters;
     grow(parameters, kParameterRow);
@@ -488,12 +462,7 @@ void AddedCharacters::extend_fight_file(PackedFile& file) {
         if (!mod.sources && mod.manifest.character.parameter_record) from = mod.folder / from_utf8(*mod.manifest.character.parameter_record);
         if (from.empty()) return;
         try {
-            if (lower(utf8(from.extension())) == ".json")
-                return set_row(parameters, kParameterRow, added.id, parameters_from_json(from, original, base_of(added, {&PartSources::parameters})), 0);
-            std::istringstream stream = open_mod_file(from);
-            const Bytes row{std::istreambuf_iterator<char>(stream), {}};
-            if (row.size() != kParameterRow) throw std::runtime_error("it must have 148 bytes");
-            set_row(parameters, kParameterRow, added.id, row, 0);
+            set_row(parameters, kParameterRow, added.id, read_row(from, original, kParameterRow, parameter_fields(), base_of(added, {&PartSources::parameters})), 0);
         } catch (const std::exception& error) {
             diagnostics_.push_back({"parameters_ignored", mod.manifest.id, error.what(), from});
         }

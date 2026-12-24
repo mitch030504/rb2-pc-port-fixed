@@ -15,11 +15,38 @@ that is not in the form folder is taken from the mod's folder, for all forms.
 | `sounds.json`, form folder | `"transformation_sound": n` uses the sounds of effect 0 to 10 when it transforms, 11 is silent. `"transformation_sounds": [...]` does that for each effect. `"interactions": {"intro": [[opponent, line, order]], "victory": [[opponent, line]]}` chooses the line said to this opponent; order 2 lets the opponent speak first. `"clips": {"<movement>": n}` plays sound `n` of the common bank when that movement begins |
 | `cancels.json`, form folder | `{"cancel": [32 numbers]}`: which action may break off which, as in the game's own table |
 | `transformation.json`, form folder | `{"whole_loop": true}`: the waiting part of a transformation plays its animation to the end |
+| `Resident/<table>/<row>.json` or `.bin`, form folder | Changes a row of a table that all fighters share, see [Tables of the fight](#tables-of-the-fight) |
 | `start_voice`, `arrival_voice`, `start_face`, `arrival_face` | In a branch of `transformer` in `character.json`. `false` leaves out the game's own line or expression |
 | `transformer.fusion` in `character.json` | Fusions with and into characters of mods; the partner has to be in the team, in any of its forms |
 | `presets`, `selection_rules` in `character.json` | Attacks and items of the four sets, items 0 to 377; sets 2 to 4 are used when the player chose one for the character it is based on. `category_mask` limits in which restricted selections it may be chosen |
 | `costume_names` in `character.json` | In a form: `{"1": "Turtle Gi"}` shows that name in place of "Costume 1" on the select screen, up to 64 characters |
 | `Modloader/Overrides/<archive>/<number>__<name>.zpak` | Not a character: single files of the game, which win over every mod. `<archive>` is `Boot`, `Progress`, `BattleCharacter`, `BattleMap` or `BattleOthers` |
+
+## Tables of the fight
+
+The game keeps attacks, cameras, vibration and more in tables for all fighters (`operate_resident_param`). A mod changes row 25 of one with
+`Resident/vibration/25.json`, or with a `.bin` that has the bytes of the row. The `.json` has `schema_version` 1, then `source_id` (the row it starts
+from; left out: the row itself), `fields` with names, `patches` with `offset` and `bytes`, or all `bytes`. If two mods change the same row, the first one
+has it, and the log names the other.
+
+| Table | Rows × bytes | Table | Rows × bytes | Table | Rows × bytes |
+|---|---|---|---|---|---|
+| `animation_info` | 363 × 8 | `velocity_line` | 128 × 64 | `attack_pursuit` + | 208 × 16 |
+| `blur` | 50 × 28 | `part_move` + | 89 × 40 | `blast_grapple` + | 22 × 120 |
+| `cancel` | 15 × 64 | `blast_animation` + | 57 × 156 | `concentration` + | 51 × 80 |
+| `common_camera` + | 63 × 52 | `grapple_camera` | 80 × 52 | `union_animation` + | 9 × 156 |
+| `common_grapple` + | 30 × 120 | `skill_animation` + | 59 × 156 | `item_status` | 385 × 72 |
+| `common_shot` | 128 × 48 | `skill_attack` + | 79 × 120 | `item_lv` + | 63 × 20 |
+| `vibration` | 26 × 44 | `skill_effect` | 32 × 16 | `part_action` + | 111 × 8 |
+| `part_animation` + | 188 × 156 | `animation_special` + | 22 × 16 | | |
+
+Tables with + take new rows, up to number 255 (`attack_pursuit` 2047; `common_grapple`, `skill_attack` and `blast_grapple` 127; `part_animation` not 188
+and 189). Names for `fields` exist in `animation_info` (`operation_flags`), `cancel` (`action_000` to `action_031`), `item_status` (`operation_flag`,
+`group`, `condition_type`, `stat_index_0` to `4`, `stat_amount_0` to `4`, `mask_0` to `11`) and `item_lv` (`positive_limit`, `negative_limit`, `scale_0`,
+`scale_1`, `curve_id`, `curve_parameter`).
+
+Five tables have no rows of one size. A mod replaces them as a whole with `Resident/<table>.bin` or `.json`: `common_character`, `common_blast`,
+`transform_in`, `transform_loop` and `transform_out`; the last three are animations.
 
 ## Models from other games
 
