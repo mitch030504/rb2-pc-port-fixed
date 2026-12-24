@@ -9,6 +9,7 @@
 
 #include "character_folders.h"
 #include "face_poses.h"
+#include "face_shapes.h"
 #include "packed_file.h"
 #include "spring_bones.h"
 
@@ -17,11 +18,15 @@ namespace rb2::modloader {
 struct ModelName {
     std::filesystem::path file;
     uint32_t character = 0;  // the mod's own number, or the base game's
-    uint32_t costume = 0;    // from 1 up
+    uint32_t costume = 0;    // from 1 up; 0 for all
     bool damaged = false;
 };
 struct ModelFace : ModelName {
     FacePoses poses;
+};
+
+struct ModelShapes : ModelName {
+    FaceShapes shapes;
 };
 
 struct ModelSwings : ModelName {  // for all costumes
@@ -30,6 +35,7 @@ struct ModelSwings : ModelName {  // for all costumes
 
 struct ModelFiles {
     std::list<ModelFace> faces;
+    std::list<ModelShapes> shapes;  // .szface
     std::vector<ModelName> models;  // .xv2char
     std::vector<ModelName> without_glow;  // costume_glow.json
     std::vector<ModelSwings> swinging, tails;  // sz_physics.json, tail_physics.json
@@ -41,6 +47,8 @@ struct ModelFiles {
     // The face of a character's costume (from 1 up). Without one of its own it is that of the clothes when whole, then of another costume.
     // `folder` is the mod's; empty for a character of the base game, whose costumes may come from any mod.
     const ModelFace* face(const std::filesystem::path& folder, uint32_t character, uint32_t costume, bool damaged) const;
+    // The same for .szface, but never of another costume, whose vertices are others.
+    const ModelShapes* shapes_of(const std::filesystem::path& folder, uint32_t character, uint32_t costume, bool damaged) const;
 };
 
 // The shaders of Raging Blast 1's characters from the player's own copy of that game: db_character_shader_x360.spr out of db_font_pad_PS3_s.zpak,

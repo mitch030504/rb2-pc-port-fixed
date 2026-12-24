@@ -23,6 +23,27 @@ WRONG = {"bone": (face(["a"], [[REST]], [("eye", [(1, 0)], [])]), "it moves a bo
          "count": (b"XV2F" + struct.pack("<II", 2, 0xFFFFFFFF), "it says that it has 4294967295 parts of a kind, which cannot be"),
          "none": (face(["a"], [[(float("nan"), *REST[1:])]], []), "it has a number that is none")}
 
+TURNS = ((1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0))  # a bone's rest, without its place
+
+
+def shapes(version=4, names=("open", "shut", "smile", "jaw"), rules=((3, 0, 0, 1, 1, 20, 20),), moves=((2, 3, 0, 1, 2, 3), (0, 1, 0, 4, 5, 6)), eyes=(0, 1), count=4, stride=32, lips=b""):
+    """rules: (shape, how, kind, measure, measure, full, full); moves: (vertex, shape, 0, by). Measures: 0 the jaw alone, 1 the jaw from the head, 2 the lid."""
+    rest = lambda bone, beside, place: struct.pack("<HH", bone, beside) + b"".join(struct.pack("<4f", *row) for row in (*TURNS, (*place, 1)))
+    data = (b"SZFC" + struct.pack("<I", version) + many([text(n) for n in names]) + many([rest(1, 0xFFFF, (5, 1, 3)), rest(1, 0, (0, 1, 0)), rest(2, 9, (0, 0, 0))])
+            + many([struct.pack("<HBBHH2f", *r)[:None if version > 1 else -4] for r in rules]) + many([struct.pack("<4I", 64, count, stride, 8) + many([struct.pack("<IHH3f", *m) for m in moves])]))
+    if version > 2:
+        data += (b"EXPR" + many([struct.pack("<H", e) for e in eyes]) + many([struct.pack("<H", m) for m in (0xFFFF, 2)]) + struct.pack("<3H", 1, 2, 2) + struct.pack("<8f", *(0, 0, 20, 20) * 2)
+                 + many([struct.pack("<5I2f", 64, 4, 12, 32, flags, .5, .5) for flags in (0, 3)]) + many([struct.pack("<6f", 1, 1, 0, 0, 0, 0)] * 3 + [struct.pack("<6f", .5, 0, .1, .2, -.75, 0)]))
+    return data + bytes(0x60 if version == 4 else 0) + lips
+
+
+BY_LIPS = shapes(lips=b"LIP2" + struct.pack("<IH", 2, 1) + struct.pack("<2f2H", -.2, .4, 2, 3) * 2)
+WRONG_SHAPES = {"it is not an .szface": b"SZFX" + shapes()[4:], "it has version 5, not 1 to 4": shapes(5), "it needs a shape that is not there": shapes(rules=((4, 0, 0, 0, 0, 1, 1),)),
+                "it needs a measure that is not there": shapes(rules=((0, 0, 0, 3, 0, 1, 1),)), "it has a rule of an unknown kind": shapes(rules=((0, 0, 3, 0, 0, 1, 1),)),
+                "it moves a vertex that is not there": shapes(moves=((4, 0, 0, 0, 0, 0),)), "it has vertices outside the model": shapes(stride=0), "it has a number that is none": shapes(moves=((0, 0, 0, 0, float("nan"), 0),)),
+                "its part with the expressions is missing": shapes(3).replace(b"EXPR", b"TRAK"), "it does not say for each expression where the eyes look": shapes(eyes=(0,)), "it ends too early": shapes()[:-1],
+                "it does not have the lips for each mouth": shapes(lips=b"LIPS" + bytes(4))}
+
 with tempfile.TemporaryDirectory() as temp:
     root = pathlib.Path(temp)
     def put(name, data=b""):
@@ -34,7 +55,7 @@ with tempfile.TemporaryDirectory() as temp:
     for name in ("Characters/a/CHARA_304_D_1P.XV2FACE", "Cache/Rb2Mods/b/Characters/b/chara_012_3p.xv2face", "Cache/Rb2Mods/b/Characters/b/chara_012_2p.xv2face"): put(name, face(["x"], [], []))
     for name, (data, _) in WRONG.items(): put(f"Characters/w/chara_{list(WRONG).index(name):03}_1p.xv2face", data)
     put("Characters/w/face.xv2face", FACE)
-    unused = ["a/chara_304_1p.szface", "a/fur.utfur"]
+    unused = ["a/fur.utfur"]
     for name in unused: put(f"Characters/{name}")
     put("Characters/a/character.json", b"{}")
     lines = run("304_1p", "304_D_1p", "304_2p", "304_D_2p", "012_1p", "012_D_2p", "012_3p", "005_1p")
@@ -82,6 +103,24 @@ with tempfile.TemporaryDirectory() as temp:
     whole = json.dumps({"nodes": [node(tail=True, strength=.5, dummy_bone_length=.1, depth_rate=True, curves={"damping": [1, .5], "limit_angle": [0, 1, 2]}, limit_angle=20, capsules=[{"bone": "A1", "a": [0, 0, 0], "b": [0, 1, 0], "radius": .1}],
                                        **{k: v for k, v in nodes[name].items() if k in ("planes", "spheres")}) for name in ("floor", "ball")]}).encode()
 
+    # Shapes of a face: what shows at once and in the end, with other eyes, mouths and bones.
+    for name, data in {"400_1p": shapes(), "400": shapes(1), "401_1p": BY_LIPS, "401_2p": shapes(3, rules=((3, 0, 2, 0, 0, 1, 1),), lips=b"LIPS" + struct.pack("<I4f", 2, .1, .2, -.1, .4)), "402_D_1p": shapes(2, rules=((0, 1, 1, 1, 0, .2, .2), (1, 2, 0, 1, 2, 20, 20)))}.items(): put(f"Characters/f/chara_{name}.szface", data)
+    for i, data in enumerate(WRONG_SHAPES.values()): put(f"Characters/g/{i}/chara_403_1p.szface", data)
+    lines = run("400_1p", "400_2p", "402_1p", "402_D_1p")
+    assert [line for line in lines if " has " in line and line[0] == "4"] == ["400_1p has chara_400_1p.szface", "400_2p has chara_400.szface", "402_D_1p has chara_402_D_1p.szface"], lines
+    seen = {}
+    for line in lines:
+        if line.startswith("shapes of "): of = seen.setdefault(line[16:-7], [])
+        elif line.startswith(("shapes ", "look ")): of.append(line.split(":")[-1].strip())
+    # Eyes and mouth: none, second, too high; the jaw a quarter and all the way; the lid half and all the way. Expressions come at 30 % a step.
+    assert seen["400"] == ["0 0 0 0 then 0 0 0 0"] * 3 + ["0 0 0 0.5 then 0 0 0 0.5", "0 0 0 1 then 0 0 0 1"] + ["0 0 0 0 then 0 0 0 0"] * 2, seen
+    assert seen["400_1p"] == ["0.3 0 0 0 then 1 0 0 0"] + ["0 0.3 0.225 0 then 0 1 0.75 0"] * 2 + ["0.3 0 0 0.5 then 1 0 0 0.5", "0.3 0 0 1 then 1 0 0 1", "0.15 0.5 0 0 then 0.5 0.5 0 0", "0 1 0 0 then 0 1 0 0"
+                              ] + ["look 0.75 0.5"] * 3 + ["look 0.9 0.3"] + ["look 0.75 0.5"] * 3 + ["look 1 0.5"], seen
+    end = lambda name, case: seen[name][case].split(" then ")[1]
+    assert [end("401_1p", case) for case in (0, 3, 4)] == ["1 0 0.375 0.375", "1 0 0.562 0.5", "1 0 0.375 1"] and [end("401_2p", case) for case in (0, 1)] == ["1 0 0 0.5", "0 1 0.75 0.25"], seen
+    assert seen["402_D_1p"][3:6] == ["0 0.5 0 0 then 0 0.5 0 0", "0 1 0 0 then 0 1 0 0", "0 0 0 0 then 0 0 0 0"], seen
+    for i, error in enumerate(WRONG_SHAPES): assert f"model_file_ignored g/{i}/chara_403_1p.szface: {error}" in lines, (error, lines)
+
     # What a player took from Raging Blast 1 lies beside the folder Modloader, as for the original port.
     put("game/content/rb1/characters/r/chara_001_1p.xv2face", FACE)
     first = lambda: subprocess.run([sys.argv[1], root / "game" / "Modloader"], capture_output=True, encoding="utf-8", check=True).stdout.splitlines()
@@ -106,6 +145,17 @@ with tempfile.TemporaryDirectory() as temp:
         put(f"Characters/z/{i}/chara_304_1p.xv2face", bytes(data))
     lines = run()
     assert sum(line.startswith(("face ", "model_file_ignored z")) for line in lines) == 500 + 4 + 0, len(lines)
+    for i in range(500):
+        good = BY_LIPS if i % 2 else shapes(chance.randrange(1, 5))
+        data = bytearray(good[:chance.randrange(len(good))] if i % 5 == 0 else good)
+        for _ in range(chance.randrange(1, 4) if data else 0):
+            at = chance.randrange(len(data))
+            if chance.random() < .5: data[at] = chance.randrange(256)
+            else: data[at:at + 4] = struct.pack("<I", chance.choice((0, 1, 0xFFFF, 0x7FFFFFFF, 0x80000000, 0xFFFFFFFF, 0x7F000000)))
+        put(f"Characters/x/{i}/chara_405_1p.szface", bytes(data))
+    lines = run()
+    used, refused = lines.count("shapes of chara_405_1p.szface"), sum(line.startswith("model_file_ignored x/") for line in lines)
+    assert used + refused == 500 and min(used, refused) > 50 and not any("999" in line.split() for line in lines if line.startswith("shapes ")), (used, refused)
     for i in range(500):
         data = bytearray(whole)
         for _ in range(chance.randrange(1, 4)):

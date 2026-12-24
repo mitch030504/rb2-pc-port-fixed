@@ -25,7 +25,6 @@ namespace fs = std::filesystem;
 const std::map<std::string, std::string> kUnused = {
     {".szchar", "a model from Sparking! ZERO, which needs that game's compiled shaders; this port shows the mod's normal model instead"},
     {".szshade", "the look of a model from Sparking! ZERO, which needs that game's compiled shaders"},
-    {".szface", "the moving face of a model from Sparking! ZERO is not supported"},
     {".xv2anim", "animations from Xenoverse 2 are not supported"},
     {".xv2pack", "effects from Xenoverse 2, which need that game's compiled shaders"},
     {".utfur", "fur of a model from Ultimate Tenkaichi is not supported"},
@@ -36,14 +35,15 @@ Bytes read_file(const fs::path& path) {
     return {std::istreambuf_iterator<char>(stream), {}};
 }
 
-// chara_304_1p, chara_304_D_1p
-ModelName name_of(const fs::path& file) {
+// chara_304_1p, chara_304_D_1p; some kinds also have chara_304 for all costumes
+ModelName name_of(const fs::path& file, bool or_all = false) {
     ModelName out{.file = file};
     const auto number = [](std::string_view text, uint32_t& value) {
         const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
         return error == std::errc() && end == text.data() + text.size();
     };
     const std::string name = lower(utf8(file.stem()));
+    if (or_all && name.size() == 9 && name.starts_with("chara_") && number(name.substr(6), out.character)) return out;
     const size_t last = name.rfind('_');
     out.damaged = name.size() > 11 && name.compare(9, 3, "_d_") == 0;
     if (!name.starts_with("chara_") || last != (out.damaged ? 11u : 9u) || !name.ends_with('p') || !number(name.substr(6, 3), out.character) ||
@@ -101,6 +101,16 @@ const ModelFace* ModelFiles::face(const fs::path& folder, uint32_t character, ui
     return best;
 }
 
+const ModelShapes* ModelFiles::shapes_of(const fs::path& folder, uint32_t character, uint32_t costume, bool damaged) const {
+    const ModelShapes* for_all = nullptr;
+    for (const ModelShapes& s : shapes) {
+        if (s.character != character || !(folder.empty() || is_inside(s.file, folder))) continue;
+        if (s.costume == costume && s.damaged == damaged) return &s;
+        if (!s.costume && !for_all) for_all = &s;
+    }
+    return for_all;
+}
+
 Bytes read_first_game_shaders(const fs::path& modloader) {
     for (const fs::path& folder : {first_game_folder(modloader, "shaders"), modloader / "Shaders" / "RB1"}) {
         std::error_code error;
@@ -131,7 +141,7 @@ ModelFiles find_model_files(const fs::path& modloader, std::vector<Diagnostic>& 
         for (const fs::path& file : files) {
             const std::string name = lower(utf8(file.filename())), kind = lower(utf8(file.extension()));
             const auto unused = kUnused.contains(name) ? kUnused.find(name) : kUnused.find(kind);
-            if ((unused == kUnused.end() && kind != ".xv2face" && kind != ".xv2char" && name != "sz_physics.json" && name != "tail_physics.json" && name != "costume_glow.json") || !is_own_file(file, characters)) continue;
+            if ((unused == kUnused.end() && kind != ".xv2face" && kind != ".xv2char" && kind != ".szface" && name != "sz_physics.json" && name != "tail_physics.json" && name != "costume_glow.json") || !is_own_file(file, characters)) continue;
             try {
                 if (unused != kUnused.end()) throw std::runtime_error(unused->second);
                 if (name == "costume_glow.json") {
@@ -148,8 +158,9 @@ ModelFiles find_model_files(const fs::path& modloader, std::vector<Diagnostic>& 
                     (tail ? found.tails : found.swinging).push_back(std::move(swings));
                     continue;
                 }
-                const ModelName model = name_of(file);
+                const ModelName model = name_of(file, kind == ".szface");
                 if (kind == ".xv2char") found.models.push_back(model);
+                else if (kind == ".szface") found.shapes.push_back({model, read_face_shapes(read_file(file))});
                 else found.faces.push_back({model, read_face_poses(read_file(file))});
             } catch (const std::exception& e) {
                 diagnostics.push_back({"model_file_ignored", utf8(file.lexically_relative(characters)), e.what(), file});

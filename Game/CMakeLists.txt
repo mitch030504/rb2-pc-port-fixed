@@ -9,7 +9,7 @@ find_package(rexglue 0.15.0 EXACT REQUIRED CONFIG)
 # The mod loader.
 set(MODS ../PortNative)
 add_library(rb2_mods STATIC src/mods.cpp ${MODS}/button_icons.cpp ${MODS}/patched_archive.cpp ${MODS}/character_folders.cpp ${MODS}/character_registry.cpp
-  ${MODS}/character_sources.cpp ${MODS}/character_archives.cpp ${MODS}/added_characters.cpp ${MODS}/stages.cpp ${MODS}/auras.cpp ${MODS}/features.cpp ${MODS}/model_files.cpp ${MODS}/xv2_model.cpp ${MODS}/face_poses.cpp ${MODS}/spring_bones.cpp ${MODS}/ultimate_items.cpp ${MODS}/asset_name.cpp ${MODS}/container.cpp ${MODS}/packed_file.cpp ${MODS}/mod_file.cpp
+  ${MODS}/character_sources.cpp ${MODS}/character_archives.cpp ${MODS}/added_characters.cpp ${MODS}/stages.cpp ${MODS}/auras.cpp ${MODS}/features.cpp ${MODS}/model_files.cpp ${MODS}/xv2_model.cpp ${MODS}/face_poses.cpp ${MODS}/face_shapes.cpp ${MODS}/spring_bones.cpp ${MODS}/ultimate_items.cpp ${MODS}/asset_name.cpp ${MODS}/container.cpp ${MODS}/packed_file.cpp ${MODS}/mod_file.cpp
   ${MODS}/ps3_files.cpp ${MODS}/ps3_convert.cpp ${MODS}/ps3_effects.cpp ${MODS}/ps3_stages.cpp ${MODS}/character_config.cpp ${MODS}/mod_manifest.cpp
   ${MODS}/resident_tables.cpp ${MODS}/stage_extras.cpp ${MODS}/rb2mod_install.cpp ${MODS}/zip.cpp ${MODS}/png.cpp)
 target_compile_options(rb2_mods PRIVATE -Wno-c23-extensions)  # embed, for the lists of names

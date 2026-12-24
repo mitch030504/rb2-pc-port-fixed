@@ -59,6 +59,31 @@ static void swing(const SwingChain& chain) {
     std::puts(stretched < 1e-3f ? "" : " STRETCHED");
 }
 
+// Shapes on a made-up model of three bones that stands somewhere, turned: the second (the jaw) turns and sinks, the third (a lid) turns.
+static void show(const FaceShapes& face) {
+    std::printf("%zu moves\n", face.vertices.empty() ? 0 : face.vertices[0].moves.size());
+    const auto turned = [](float degrees, Vec3 place) {
+        const float c = std::cos(degrees * 3.14159265f / 180), s = std::sin(degrees * 3.14159265f / 180);
+        return Placed{{{{1, 0, 0}, {0, c, s}, {0, -s, c}}}, place};
+    };
+    struct { uint32_t eye, mouth; float jaw, lid; } const cases[] = {{0, 0, 0, 0}, {1, 1, 0, 0}, {9, 9, 0, 0}, {0, 0, 10, 0}, {0, 0, 40, 0}, {0, 0, 0, 10}, {0, 0, 0, 90}};
+    for (const auto& is : cases) {
+        const Placed bones[] = {turned(90, {5, 1, 2}), {turned(90 + is.jaw, {}).axes, {5, 1, 3 - is.jaw / 100}}, turned(is.lid, {})};
+        std::printf("shapes %u %u %g %g:", is.eye, is.mouth, is.jaw, is.lid);
+        std::vector<float> kept, now = face.show(bones, is.eye, is.mouth, kept);
+        for (const float part : now) std::printf(" %g", std::round(part * 1000) / 1000);
+        for (int i = 0; i < 100; ++i) now = face.show(bones, is.eye, is.mouth, kept);
+        std::printf(" then");
+        for (const float part : now) std::printf(" %g", std::isfinite(part) ? std::round(part * 1000) / 1000 : 999);
+        std::puts("");
+    }
+    for (const auto& picture : face.eye_pictures)
+        for (const auto& look : face.looks) {
+            const auto to = FaceShapes::look_at(picture, look, {.75f, .5f});
+            std::printf("look %g %g\n", to[0], to[1]);
+        }
+}
+
 int main(int argc, char** argv) {
     if (argc == 6 && std::string_view(argv[1]) == "convert") return convert(argv + 2);
     try {
@@ -95,10 +120,16 @@ int main(int argc, char** argv) {
                 }
             }
     }
+    for (const ModelShapes& file : files.shapes) {
+        std::printf("shapes of %s\n", file.file.filename().string().c_str());
+        show(file.shapes);
+    }
     for (int i = 2; i < argc; ++i) {
         const std::string_view name = argv[i];
         const ModelFace* face = files.face({}, uint32_t(std::atoi(argv[i])), uint32_t(std::atoi(argv[i] + name.rfind('_') + 1)), name.contains("_D_"));
         std::printf("%s: %s\n", argv[i], face ? face->file.filename().string().c_str() : "none");
+        if (const ModelShapes* const own = files.shapes_of({}, uint32_t(std::atoi(argv[i])), uint32_t(std::atoi(argv[i] + name.rfind('_') + 1)), name.contains("_D_")))
+            std::printf("%s has %s\n", argv[i], own->file.filename().string().c_str());
     }
     for (const auto& d : diagnostics) std::printf("%s %s: %s\n", d.status.c_str(), d.mod.c_str(), d.message.c_str());
 }

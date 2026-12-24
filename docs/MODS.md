@@ -61,16 +61,21 @@ anywhere in the mod. This was made from the original's reader; it was not tried 
 | File | What this port does with it |
 |---|---|
 | `.xv2face` | Moves the bones of the face for each picture of the eyes and the mouth, in fights. A costume without one takes that of another costume, if its model has all the bones |
+| `.szface` | Moves the vertices of the face in fights: for the eyes and the mouth that the game shows, and with bones of the face. `chara_304.szface` is for all costumes without one of their own |
 | `.xv2char` | Is turned into a model of the game when the game starts, and shown in place of the normal one. Torn clothes without a file of their own show the whole ones. See below for what is lost |
 | `Forms/304_name/costume_glow.json` | `{"no_glow": [1, 3]}`: costumes 1 and 3 of form 304 do not glow in fights |
 | `Forms/304_name/tail_physics.json` | The bones `TAIL1`, `TAIL2`... of form 304 swing in fights. As in the original only words in the file count: `daima` and `ape` or `oozaru` are two other kinds of tail |
 | `Forms/304_name/sz_physics.json` | The chains of bones in its `nodes` swing in fights, by the numbers of Sparking! ZERO. A chain with `"tail": true` is taken instead of `tail_physics.json`. Giants (`hit_box` 2 or more) keep the game's own movement in both kinds, as in the original. `rigs`, `wind`, `snake` and the original's extra steps for skirts are not supported; the log says so for the first three |
-| `.szchar`, `.szshade`, `.szface`, `.xv2anim`, `.xv2pack`, `.utfur` | Nothing yet. The log says so for each file; the character is there with its normal model |
+| `.szchar`, `.szshade`, `.xv2anim`, `.xv2pack`, `.utfur` | Nothing yet. The log says so for each file; the character is there with its normal model |
 
 A chain in `sz_physics.json` has `root` (a bone; all below it belong to the chain, but for those in `exclude`), and may have `damping`, `stiffness`, `radius`, `limit_angle`,
 `world_damping_location`, `world_damping_rotation` (each times its list of numbers from root to tip in `curves`, if there is one), `gravity`, `dummy_bone_length`,
 `teleport_distance`, `teleport_rotation`, `depth_rate`, `depth_rate_offset`, `strength`, `collide_from_depth`, and `spheres`, `capsules` and `planes` on other bones that stop it. Lengths are in metres,
 angles in degrees. The original also gives tails to forms 233, 234 and 238 without such a file; this port does not.
+
+An `.szface` says by number which vertices it moves, so it only fits the model that it was made for: the `_i` file of that costume. One that asks for more than
+the file has is ignored; the log says so. Not supported are its tracks for intros and eyes that follow the opponent (version 4). Two fighters
+with the same model also share the face.
 
 The original draws an `.xv2char` with the shaders of Xenoverse 2 that are in it. This port cannot run those, so it draws the model like the game's own
 characters: with their light and shadow, their outlines, and the first picture of each material. What is different or lost:
@@ -206,7 +211,7 @@ The second look is in the model itself, by name: while it is on, a material `BOD
 format; they do it in small blocks. The glow that the original adds to a `#fade` picture is left out. This is made from the original's reader and was
 tried with a model made for the test, not with one of a real mod.
 
-Kinds 50 and 52 are left out: they need the face tracks of a `.szface` file.
+Kinds 50 and 52 are left out: they need the tracks of an `.szface` file, which this port does not play.
 
 A movement with a camera of its own (track kind 1 or 2, as the game's films have it) is seen through that camera in every attack and in the intro, and the camera shakes
 with the attack. Auras are not drawn then, and in the first steps of an attack the opponent is not either.
