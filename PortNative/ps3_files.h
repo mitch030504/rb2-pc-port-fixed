@@ -1,7 +1,9 @@
 // Decides how the game can use a file made for the PS3 version. A character's files come as three: NAME_i, NAME_s and NAME_v.
 #pragma once
 #include <filesystem>
+#include <initializer_list>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "packed_file.h"
@@ -25,6 +27,9 @@ void check_structure(const Bytes& structure);
 std::vector<Texture> read_textures(const Bytes& structure);
 
 void write_cache_file(const std::filesystem::path& file, const Bytes& data, bool encrypted = false);  // throws std::runtime_error
+
+// Whether `cache` has converted copies of these files, made by this version of the converter and not older than the files.
+bool is_converted(std::initializer_list<std::filesystem::path> files, const std::filesystem::path& cache, std::string_view version);
 
 struct AcceptedPs3File {
     std::string status;          // the original's word for how it is used, such as "native_ps3_direct"

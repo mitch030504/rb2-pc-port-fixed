@@ -16,7 +16,7 @@ namespace {
 
 namespace fs = std::filesystem;
 
-constexpr std::string_view converter_version = "ps3-character-vram-v14";  // the cache is shared with the original
+constexpr std::string_view converter_version = "ps3-character-vram-v14 rb2-port-2";  // the cache is shared with the original, which places the small sizes of textures wrongly
 
 std::string_view magic(const Bytes& data) { return data.size() < 4 ? std::string_view() : std::string_view(reinterpret_cast<const char*>(data.data()), 4); }
 
@@ -63,19 +63,8 @@ std::optional<fs::path> sibling(const fs::path& file, char letter) {
     return file.parent_path() / from_utf8(name);
 }
 
-bool is_current(const fs::path& structure, const fs::path& pixels, const fs::path& cache) {
-    std::ifstream stream(cache / "adapter.version", std::ios::binary);
-    if (std::string(std::istreambuf_iterator<char>(stream), {}) != converter_version) return false;
-    const fs::path made_structure = cache / structure.filename(), made_pixels = cache / pixels.filename();
-    if (!is_file(made_structure) || !is_file(made_pixels)) return false;
-    std::error_code e1, e2, e3, e4;
-    const auto source = std::max(fs::last_write_time(structure, e1), fs::last_write_time(pixels, e2));
-    const auto made = std::min(fs::last_write_time(made_structure, e3), fs::last_write_time(made_pixels, e4));
-    return !e1 && !e2 && !e3 && !e4 && source <= made;
-}
-
 void convert(const fs::path& structure, const fs::path& pixels, const fs::path& cache) {
-    if (is_current(structure, pixels, cache)) return;
+    if (is_converted({structure, pixels}, cache, converter_version)) return;
     PackedFile packed_structure = read_packed_file(structure), packed_pixels = read_packed_file(pixels);
     PackedFile::Part* spr = find_part(packed_structure, ".spr");
     PackedFile::Part* vram = find_part(packed_pixels, ".vram");
@@ -141,6 +130,19 @@ void write_cache_file(const fs::path& file, const Bytes& data, bool encrypted) {
     std::error_code error;
     if (written) fs::rename(temporary, file, error);
     if (!written || error) throw std::runtime_error("could not write PS3 compatibility cache file");
+}
+
+bool is_converted(std::initializer_list<fs::path> files, const fs::path& cache, std::string_view version) {
+    std::ifstream stream(cache / "adapter.version", std::ios::binary);
+    if (std::string(std::istreambuf_iterator<char>(stream), {}) != version) return false;
+    auto source = fs::file_time_type::min(), made = fs::file_time_type::max();
+    for (const fs::path& file : files) {
+        std::error_code e1, e2;
+        source = std::max(source, fs::last_write_time(file, e1));
+        made = std::min(made, fs::last_write_time(cache / file.filename(), e2));
+        if (e1 || e2) return false;
+    }
+    return source <= made;
 }
 
 AcceptedPs3File accept_ps3_file(const fs::path& file, const fs::path& cache) {

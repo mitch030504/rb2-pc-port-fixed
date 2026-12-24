@@ -28,7 +28,7 @@ std::vector<std::string> fields_of(std::string line) {
     }
 }
 
-Stage read_stage(const std::map<std::string, std::string>& row, const fs::path& maps) {
+Stage read_stage(const std::map<std::string, std::string>& row, const fs::path& maps, const DiscFile& disc, const fs::path& cache) {
     Stage stage;
     const std::string &base = row.at("base_stage_id"), &name = row.at("display_name"), &directory = row.at("directory");
     const auto [stop, error] = std::from_chars(base.data(), base.data() + base.size(), stage.base);
@@ -45,14 +45,18 @@ Stage read_stage(const std::map<std::string, std::string>& row, const fs::path& 
         const std::string part = stem.substr(6);  // behind the two digits
         fs::path* const place = part.empty() ? &stage.scene : part == "_i" ? &stage.indices : part == "_v" ? &stage.vertices : nullptr;
         if (!place) continue;
-        if (const Container container = inspect_container(entry.path()); !container.packed || container.platform == Platform::Ps3)  // the parts of a stage have no mark of their console
-            throw std::runtime_error(utf8(entry.path().filename()) + (container.platform == Platform::Ps3 ? " is from the PS3 game, which works for characters only" : " cannot be used: " + container.reason));
+        if (const Container container = inspect_container(entry.path()); !container.packed) throw std::runtime_error(utf8(entry.path().filename()) + " cannot be used: " + container.reason);
         *place = entry.path();
     }
     if (stage.scene.empty() || stage.indices.empty() || stage.vertices.empty()) throw std::runtime_error("it needs map_NN, map_NN_i and map_NN_v (.zpak or .pak)");
-    // The game keeps places in memory as large as its own largest stage needs.
+    // Folders of this name can be in several mods: Cache/Rb2Mods/<mod>/Maps
+    std::string cache_name = maps.parent_path().parent_path().filename() == "Rb2Mods" ? utf8(maps.parent_path().filename()) + "-" + directory : directory;
+    std::ranges::replace_if(cache_name, [](char c) { return c == '/' || c == '\\'; }, '-');
+    convert_ps3_stage(stage.scene, stage.indices, stage.vertices, stage.base, row.at("import_mode") == "paired", disc, cache / from_utf8(cache_name));
+    // The game keeps places in memory as large as its own largest stage needs. A larger scene gets memory of its own (MakeRoom in hooks.cpp). That is
+    // enough for 128 KB more, as converted stages have it: the PS3's longer shaders leave gaps in them.
     // shortcut: larger stages are refused; for these the game's memory for graphics has to grow, as Tag Team needs it, too.
-    for (const auto& [file, room] : {std::pair{&stage.scene, 0x5A2800u}, {&stage.indices, 0x99F000u}, {&stage.vertices, 0x26B9000u}})
+    for (const auto& [file, room] : {std::pair{&stage.scene, 0x5C2800u}, {&stage.indices, 0x99F000u}, {&stage.vertices, 0x26B9000u}})
         if (const uint64_t size = unpacked_size(*file); size > room)
             throw std::runtime_error(utf8(file->filename()) + " is too large: " + std::to_string(size) + " bytes, and the game has room for " + std::to_string(room));
     const std::string landscape = std::string("map_") + char('0' + stage.base / 10) + char('0' + stage.base % 10) + ".spr";  // without it the game stops
@@ -92,7 +96,7 @@ std::vector<fs::path> find_songs(const fs::path& modloader, std::vector<Diagnost
     return songs;
 }
 
-std::vector<Stage> find_stages(const fs::path& modloader, std::vector<Diagnostic>& diagnostics) {
+std::vector<Stage> find_stages(const fs::path& modloader, std::vector<Diagnostic>& diagnostics, const DiscFile& disc) {
     std::vector<Stage> stages;
     for (const fs::path& maps : folders_of(modloader, "Maps")) {
         const fs::path list = maps / "maps.tsv";
@@ -105,10 +109,10 @@ std::vector<Stage> find_stages(const fs::path& modloader, std::vector<Diagnostic
         while (std::getline(stream, line)) {
             const auto fields = fields_of(line);
             if (line.empty() || line == "\r" || line[0] == '#') continue;
-            std::map<std::string, std::string> row{{"slot_id", ""}, {"base_stage_id", ""}, {"directory", ""}, {"display_name", ""}};
+            std::map<std::string, std::string> row{{"slot_id", ""}, {"base_stage_id", ""}, {"directory", ""}, {"display_name", ""}, {"import_mode", ""}};
             for (size_t i = 0; i < std::min(names.size(), fields.size()); ++i) row[names[i]] = fields[i];
             try {
-                stages.push_back(read_stage(row, maps));
+                stages.push_back(read_stage(row, maps, disc, modloader / "Cache" / "PS3Maps"));
             } catch (const std::exception& e) {
                 diagnostics.push_back({"stage_ignored", row["display_name"], e.what(), list});
             }

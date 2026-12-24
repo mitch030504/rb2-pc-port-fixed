@@ -1,6 +1,7 @@
 #include "ps3_convert.h"
 
 #include <algorithm>
+#include <bit>
 #include <cstring>
 #include <optional>
 #include <stdexcept>
@@ -148,19 +149,45 @@ void green_to_single_channel(uint8_t* block) {
     for (int i = 0; i < 8; ++i) block[i] = uint8_t(packed >> (i * 8));
 }
 
-// Appends one size of a texture, its blocks in the order of the Xbox 360 (`tiled`) or row by row.
-void append_blocks(Bytes& out, const uint8_t* source, uint32_t width, uint32_t height, uint32_t shift, bool normal_map, bool tiled) {
-    const uint32_t full_width = (width + 31) & ~31u, full_height = (height + 31) & ~31u;
-    const size_t start = out.size(), block_size = size_t(1) << shift;
-    out.resize(start + (size_t(full_width) * full_height << shift));
+// Plain pixels lie in Z-shaped order on the PS3: the bits of x and y take turns, until the smaller side has no more.
+Bytes unswizzle(const uint8_t* source, uint32_t width, uint32_t height) {
+    Bytes rows(size_t(width) * height * 4);
+    for (uint32_t i = 0; i < width * height; ++i) {
+        uint32_t x = 0, y = 0;
+        for (uint32_t from = 0, bit = 1; bit < std::max(width, height); bit <<= 1) {
+            if (bit < width) x |= (i >> from++ & 1) * bit;
+            if (bit < height) y |= (i >> from++ & 1) * bit;
+        }
+        std::copy_n(source + size_t(i) * 4, 4, rows.begin() + (ptrdiff_t(y) * width + x) * 4);
+    }
+    return rows;
+}
+
+// A part of the pixels for one or more sizes of a texture, in blocks.
+struct Page {
+    size_t start;
+    uint32_t width;
+};
+
+Page add_page(Bytes& out, uint32_t width, uint32_t height, uint32_t shift) {
+    const uint32_t across = std::max(32u, 256u >> shift);  // no row is shorter than 256 bytes
+    const Page page{out.size(), (width + across - 1) & ~(across - 1)};
+    out.resize(page.start + (size_t(page.width) * ((height + 31) & ~31u) << shift));
+    return page;
+}
+
+// Puts one size of a texture at `left` and `top` of a page, its blocks in the order of the Xbox 360 (`tiled`) or row by row.
+void put_blocks(Bytes& out, Page page, uint32_t left, uint32_t top, const uint8_t* source, uint32_t width, uint32_t height, uint32_t shift, TextureUse use, bool normal_map, bool tiled) {
+    const size_t block_size = size_t(1) << shift;
     for (uint32_t y = 0; y < height; ++y) {
         for (uint32_t x = 0; x < width; ++x, source += block_size) {
-            const size_t at = start + (tiled ? tiled_offset(x, y, full_width, shift) : (size_t(y) * full_width + x) << shift);
+            const size_t at = page.start + (tiled ? tiled_offset(left + x, top + y, page.width, shift) : (size_t(top + y) * page.width + left + x) << shift);
             if (at + block_size > out.size()) fail("Xenos tiled texture offset exceeds its level");
             uint8_t block[16];
             std::copy_n(source, block_size, block);
             if (normal_map) green_to_single_channel(block + 8);
-            for (size_t i = 0; i < block_size; ++i) out[at + i] = block[i ^ 1];
+            if (normal_map && use == TextureUse::Stage) std::swap_ranges(block, block + 8, block + 8);  // the shaders of stages take the channels the other way round
+            for (size_t i = 0; i < block_size; ++i) out[at + i] = block[shift == 2 ? i : i ^ 1];  // plain pixels are the same on both consoles
         }
     }
 }
@@ -173,7 +200,9 @@ void convert_texture(Bytes& structure, const Texture& texture, const Bytes& pixe
     const size_t start = out.size();
     uint32_t flags = texture.flags, mips = texture.mips;
 
-    if (texture.format == 0 || !is_block_format(texture.format)) {
+    // The original converts only those of 16 by 16 and leaves the others scrambled.
+    const bool plain = use == TextureUse::Stage && texture.format == 0 && texture.height > 1 && std::has_single_bit(texture.width) && std::has_single_bit(texture.height);
+    if (!plain && !is_block_format(texture.format)) {
         out.insert(out.end(), source, source + texture.size);
         if (texture.format == 0 && texture.height == 1) {
             out.resize(start + std::max<size_t>(texture.size, 0x8000));
@@ -183,21 +212,35 @@ void convert_texture(Bytes& structure, const Texture& texture, const Bytes& pixe
         }
     } else {
         const bool small_blocks = texture.format == 8 || texture.format == 15;
-        const uint32_t shift = small_blocks ? 3 : 4;
+        const uint32_t shift = plain ? 2 : small_blocks ? 3 : 4;
         uint32_t most = 1;  // the game wants no sizes below 64 pixels
         for (uint32_t size = std::max(texture.width, texture.height); size > 0x40; size >>= 1) ++most;
-        mips = std::max(std::min(mips, most), 1u);
+        const uint32_t smaller = std::min(texture.width, texture.height);
+        // From 16 pixels on the console looks for all sizes in one page, side by side or below each other: the Xbox 360's own files are like that. The original
+        // gives each a page of its own, and the smallest sizes of effects another order than the others, so that these look broken from far away.
+        // shortcut: the fourth and later sizes in that page are left out, they have other places; no texture of the disc has them.
+        const uint32_t shared = std::max(uint32_t(std::bit_width(smaller - 1u)), 4u) - 4;
+        mips = std::max(std::min({mips, most, shared + 3}), 1u);
+        const bool tiled = use == TextureUse::Character || (use == TextureUse::Stage ? smaller : std::max(texture.width, texture.height)) > 0x40;
+        Page page{};
         size_t used = 0;
         uint32_t width = texture.width, height = texture.height;
         for (uint32_t mip = 0; mip < mips; ++mip, width = half(width), height = half(height)) {
-            const uint32_t across = std::max((width + 3) / 4, 1u), down = std::max((height + 3) / 4, 1u);
+            const uint32_t across = plain ? width : std::max((width + 3) / 4, 1u), down = plain ? height : std::max((height + 3) / 4, 1u);
             const size_t size = size_t(across) * down << shift;
             if (size > texture.size - used) fail("PS3 texture mip chain is truncated");
-            append_blocks(out, source + used, across, down, shift, texture.format == 32, use == TextureUse::Character || std::max(width, height) > 0x40);
+            const Bytes rows = plain ? unswizzle(source + used, width, height) : Bytes();
+            const auto put = [&](uint32_t left, uint32_t top) { put_blocks(out, page, left, top, plain ? rows.data() : source + used, across, down, shift, use, texture.format == 32, tiled); };
+            if (mip <= shared) page = add_page(out, across, down, shift);
+            if (mip < shared || mip == 0) put(0, 0);
+            if (mip >= shared) {
+                const uint32_t aside = (16u >> (mip - shared)) / (plain ? 1 : 4);
+                std::bit_ceil(texture.width) > std::bit_ceil(texture.height) ? put(0, aside) : put(aside, 0);
+            }
             used += size;
         }
         if (use == TextureUse::Character) out.resize(out.size() + (size_t(small_blocks ? 0x2000 : 0x4000) << (texture.width == texture.height)));
-        else if (std::max(texture.width, texture.height) <= 0x40) flags |= not_tiled;
+        if (!tiled) flags |= not_tiled;
     }
     if (out.size() > UINT32_MAX) fail("normalized PS3 VRAM is too large");
 

@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "character_folders.h"
+#include "ps3_stages.h"
 
 namespace rb2::modloader {
 
@@ -16,8 +17,9 @@ struct Stage {
     std::filesystem::path picture;                   // Thumbnails/map_<slot_id, 3 digits>.png beside maps.tsv, or empty
 };
 
-// Looks in Modloader/Maps and in the unpacked .rb2mod files. What cannot be used is in `diagnostics`.
-std::vector<Stage> find_stages(const std::filesystem::path& modloader, std::vector<Diagnostic>& diagnostics);
+// Looks in Modloader/Maps and in the unpacked .rb2mod files. What cannot be used is in `diagnostics`. Stages from the PS3 game need `disc`; they are
+// converted once, to Modloader/Cache/PS3Maps.
+std::vector<Stage> find_stages(const std::filesystem::path& modloader, std::vector<Diagnostic>& diagnostics, const DiscFile& disc = {});
 
 // In Modloader/Music and in the unpacked .rb2mod files, by title.
 std::vector<std::filesystem::path> find_songs(const std::filesystem::path& modloader, std::vector<Diagnostic>& diagnostics);

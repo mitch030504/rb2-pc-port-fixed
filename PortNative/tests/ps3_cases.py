@@ -120,3 +120,69 @@ def character_files(rng, name="304_goku_1p"):
         files[f"{name}_{letter}.pak"] = data
     if rng.random() < .05: files.pop(rng.choice(list(files)))
     return files
+
+
+def structure(magic, entries, room=64):
+    """An .spr file. entries: (type, name, description, program or list of elements). `room` is kept free behind each program, as the longer ones of the PS3 have it."""
+    names, body, lists = bytearray(b"\0"), bytearray(), {}
+    def name(text):
+        if text.encode() + b"\0" not in names: names.extend(text.encode() + b"\0")
+        return names.find(text.encode() + b"\0")
+    for kind, text, description, extra in entries:
+        body += bytes(-len(body) % 16)
+        if kind in ("VSHD", "PSHD"):
+            start = len(body)
+            body += extra + bytes(room)
+            body += bytes(-len(body) % 16)
+            description = u32(0, start, start, len(extra)) + description
+        if kind == "VBUF":
+            description += u32(len(body) + 32)
+            assert len(description) == 32
+        at = len(body)
+        body += description
+        if kind == "VBUF": body += b"".join(struct.pack(">IIHHHHI", 0, name("x"), 0, 0, *element) for element in extra)
+        lists.setdefault(kind, []).append(u32(0, 0, name(text), at, len(description), 0, 0, 0))
+    names += bytes(-len(names) % 16)
+    types = b"".join(kind.encode() + u32(0, len(rows)) for kind, rows in lists.items())
+    types += bytes(-len(types) % 16)
+    rows = b"".join(b"".join(rows) for rows in lists.values())
+    return magic + u32(0, len(lists), 0, 0, len(types), len(names), len(rows)) + bytes(0x20) + types + bytes(names) + rows + bytes(body)
+
+
+def entries_of(data):
+    """Type, name, description and where positions count from, of all that an .spr file has"""
+    types, names, texts, rows = (struct.unpack_from(">I", data, at)[0] for at in (8, 0x14, 0x18, 0x1c))
+    texts += 0x40 + names; base = texts + rows; at = texts
+    for i in range(types):
+        for _ in range(struct.unpack_from(">I", data, 0x48 + i * 12)[0]):
+            text, start, size = struct.unpack_from(">III", data, at + 8); at += 32
+            yield data[0x40 + i * 12:0x44 + i * 12].decode(), data[0x40 + names + text:].split(b"\0")[0].decode(), data[base + start:base + start + size], base
+
+
+def parts_of(data):
+    """Name -> content of a packed file that is not compressed"""
+    rows = [(struct.unpack_from(">II", data, at), data[at + 16:at + 48]) for at in range(16, 16 + 48 * struct.unpack_from(">I", data, 8)[0], 48)]
+    return {name.rstrip(b"\0").decode("latin1"): data[start:start + size] for (start, size), name in rows}
+
+
+def place(x, y, width, shift):
+    """Where a block is in a tiled texture."""
+    inner = ((x & 7) + (y & 14) * 4) << shift
+    part = (((y & 1) << 4 | inner & 15) + (inner & ~15) * 2) + ((width // 32 * (y // 32) + x // 32) << shift + 7)
+    return (part & 63 | (((x >> 3) + (y >> 2 & 2)) * 64 & 255) | (y & 16) << 7) + (part & ~511) * 8 + (part & 448) * 4
+
+
+def texture(start, size, width, height, mips, form): return u32(0, start, 0, size) + struct.pack(">HHHH", width, height, 1, mips) + bytes(8) + bytes([form, 0, 0, 0])
+
+
+# Every block of this is another one. PS3 textures have their words the other way round.
+def numbers(count, size): return b"".join(struct.pack(">HH", i >> 16, i & 0xffff) * (size // 4) for i in range(count))
+
+
+def turned(data): return b"".join(data[i:i + 2][::-1] for i in range(0, len(data), 2))
+
+
+def blocks(pixels, start, across, down, left=0, top=0):
+    """One size of a tiled texture with blocks of 8 bytes, `across` times `down` of them, that lies at `left` and `top` in its page."""
+    width = left + across + 31 & ~31
+    return b"".join(pixels[start + place(left + x, top + y, width, 3):][:8] for y in range(down) for x in range(across))

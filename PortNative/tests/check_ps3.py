@@ -3,11 +3,11 @@
   python3 tests/check_ps3.py ./scan_mods             compare with the recorded results
   python3 tests/check_ps3.py --record GAME_FOLDER    record them again, from a copy of the game that writes a log
 """
-import hashlib, json, pathlib, random, shutil, sys, tempfile
+import hashlib, json, pathlib, random, shutil, struct, sys, tempfile
 
 import check_scan
 from check import clean, run_original, run_program
-from ps3_cases import character_files, pack, structure_and_pixels
+from ps3_cases import blocks, character_files, entries_of, numbers, pack, parts_of, structure, texture, turned
 from ps3_effect_cases import attack_files, moveset_files
 
 RESULTS = pathlib.Path(__file__).with_name("original_ps3_results.json")
@@ -50,10 +50,11 @@ def effects_character(folder, number, rng, own):
 def check_object(program):
     """An attack with a rock: refused by the original, so there is nothing to compare with."""
     with tempfile.TemporaryDirectory() as temp:
-        root, rng = pathlib.Path(temp), random.Random(3)
+        root = pathlib.Path(temp)
         folder = root / "Modloader/Characters/500_goku_0"
         (folder / "a").mkdir(parents=True)
-        skill, rock = structure_and_pixels(rng, damaged=False), structure_and_pixels(rng, damaged=False)
+        tall, wide = numbers(4 * 32 + 2 * 16, 8), numbers(32 * 32 + 16 * 16, 8)  # 16 x 128 and 128 x 128, both with a second size
+        skill = rock = structure(b"SPRP", [("TX2D", "tall", texture(0, len(tall), 16, 128, 2, 8), b""), ("TX2D", "wide", texture(len(tall), len(wide), 128, 128, 2, 8), b"")]), tall + wide
         for attack in range(14):
             name = f"blast_chara_500_{attack:02}"
             effects = pack([("skill_m.pak", pack([("skill.spr", skill[0])])), ("rock.spr", rock[0])])
@@ -64,6 +65,28 @@ def check_object(program):
         log = run_program(program, root)
         made = [p.read_bytes() for p in root.glob("Modloader/Cache/PS3BattleEffects/*/operate_*")]
         assert log.count("native_ps3_blast_triplet") == 14 and all(b"SPRP" not in data and data.count(b"SPR3") == 2 for data in made), "an attack with an object is not converted"
+        # The original places the small sizes wrongly, so they are not compared with it. From 16 pixels on, all sizes are in one page, each as far from its edge as it is wide.
+        cache = next(root.glob("Modloader/Cache/PS3BattleEffects/*/operate_*_00.pak")).parent
+        package, pixels = (parts_of(parts_of(next(cache.glob(file)).read_bytes())[part]) for file, part in (("operate_*", "effect_blast_chara_500_00_m.pak"), ("effect_*_v.pak", "effect_blast_chara_500_00_v.pak")))
+        for spr, vram in ((package["rock.spr"], pixels["rock.vram"]), (parts_of(package["skill_m.pak"])["skill.spr"], pixels["skill.vram"])):
+            at = {name: struct.unpack_from(">I", description, 4)[0] for _, name, description, _ in entries_of(spr)}
+            assert blocks(vram, at["tall"], 4, 32, left=4) + blocks(vram, at["tall"], 2, 16, left=2) == turned(tall), "sizes in one page"
+            assert blocks(vram, at["wide"], 32, 32) + blocks(vram, at["wide"] + 32 * 32 * 8, 16, 16) == turned(wide), "sizes in pages of their own"
+
+
+def places_differ(folder):
+    """Whether a converted texture has sizes that the original places wrongly: 16 pixels or less, and more than one in an effect."""
+    def structures(data):
+        for name, part in parts_of(data).items():
+            if name.lower().endswith(".spr"): yield part
+            elif part[:4] == b"STPK" and len(part) >= 16 + 48 * struct.unpack_from(">I", part, 8)[0]: yield from structures(part)  # not one that is cut off
+    for file in folder.glob("*.pak"):
+        for structure in structures(file.read_bytes()):
+            for kind, _, description, _ in entries_of(structure):
+                if kind != "TX2D": continue
+                width, height, _, mips = struct.unpack_from(">HHHH", description, 16)
+                if description[32] in (8, 15, 24, 31, 32, 39) and (min(width, height) <= 16 << max(mips, 1) - 1 or mips > 1 and folder.parent.name != "PS3Characters"): return True
+    return False
 
 
 def clean_all(root):
@@ -94,7 +117,8 @@ def added_character(folder, number, rng):
 
 def result(root, log):
     made = root / "Modloader/Cache"
-    files = {str(p.relative_to(made).as_posix()): hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(made.glob("PS3*/**/*")) if p.is_file() and p.name != "model_kinds.tsv"}
+    # Versions have a mark behind the original's.
+    files = {str(p.relative_to(made).as_posix()): hashlib.sha256(p.read_bytes().removesuffix(b" rb2-port-2")).hexdigest() for p in sorted(made.glob("PS3*/**/*")) if p.is_file() and p.name != "model_kinds.tsv"}
     return {"lines": check_scan.lines(log), "files": files}
 
 
@@ -119,6 +143,7 @@ if __name__ == "__main__":
             program = str(pathlib.Path(sys.argv[1]).resolve())
             got = result(root, run_program(program, root))
             assert result(root, run_program(program, root)) == got, "the second run, which uses the converted files again, gives another result"
+            differ = {folder.name for folder in root.glob("Modloader/Cache/PS3*/*") if places_differ(folder)}
         check_object(program)
         direct = {line.split()[1] for line in wanted["lines"] if line.startswith("native_ps3_direct")}
         (wanted, _), (got, own) = split(wanted, direct), split(got, direct)
@@ -131,8 +156,10 @@ if __name__ == "__main__":
         assert bad | done == direct and len(done) > len(bad), sorted(direct - bad - done)
         for line in sorted(set(wanted["lines"]) ^ set(got["lines"]))[:10]: print("  only original:" if line in wanted["lines"] else "  only rebuilt: ", line)
         wrong = [f for f in wanted["files"].keys() | got["files"].keys() if wanted["files"].get(f) != got["files"].get(f)]
+        other = [f for f in wrong if f.split("/")[1] in differ and f in got["files"] and f in wanted["files"]]
+        wrong = [f for f in wrong if f not in other]
         for file in sorted(wrong)[:10]: print("  different file:", file)
-        print(f"{len(wanted['files']) - len(wrong)} of {len(wanted['files'])} converted files the same; {'the same' if wanted['lines'] == got['lines'] else 'DIFFERENT'} {len(wanted['lines'])} lines")
+        print(f"{len(wanted['files']) - len(wrong) - len(other)} of {len(wanted['files'])} converted files the same, {len(other)} with small sizes that the original places wrongly; {'the same' if wanted['lines'] == got['lines'] else 'DIFFERENT'} {len(wanted['lines'])} lines")
         sys.exit(bool(wrong) or wanted["lines"] != got["lines"])
     else:
         sys.exit(__doc__)

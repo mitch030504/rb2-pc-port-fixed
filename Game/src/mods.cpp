@@ -252,7 +252,10 @@ std::shared_ptr<IFileSystemProvider> FindMods(const fs::path& game, const fs::pa
     }
     if (added.characters && added.characters->forms().empty()) added.characters.reset();
     std::vector<mods::Diagnostic> stage_diagnostics;
-    added.stages = mods::find_stages(modloader, stage_diagnostics);
+    added.stages = mods::find_stages(modloader, stage_diagnostics, [&](const std::string& name) {
+        const std::string_view names(maps, sizeof maps);
+        return mods::read_archived_file(locate(game, "st_pack_battle_map_pt_x360.afs"), uint32_t(std::ranges::count(names.substr(0, names.find(name + '\n')), '\n')));
+    });
     added.songs = mods::find_songs(modloader, stage_diagnostics);
     added.auras = mods::find_auras(modloader, stage_diagnostics);
     added.features = mods::find_features(modloader, stage_diagnostics);

@@ -144,7 +144,7 @@ bool convert_ps3_moveset(fs::path& operation, fs::path& pixels, const fs::path& 
 
     operation = write(packed_operation, 0x800, operation, cache);
     pixels = write(packed_pixels, 0x1000, pixels, cache);
-    write_version(cache, "ps3-moveset-vram-v1");
+    write_version(cache, "ps3-moveset-vram-v1 rb2-port-2");
     return true;
 }
 
@@ -197,7 +197,7 @@ bool convert_ps3_attack(fs::path& operation, fs::path& ioram, fs::path& pixels, 
     operation = write(packed_operation, 0x800, operation, cache);
     ioram = write(packed_ioram, 0x1000, ioram, cache);
     pixels = write(packed_pixels, 0x1000, pixels, cache);
-    write_version(cache, "ps3-blast-vram-v11");
+    write_version(cache, "ps3-blast-vram-v11 rb2-port-2");
     return true;
 }
 

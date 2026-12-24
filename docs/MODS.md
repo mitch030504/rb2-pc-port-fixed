@@ -32,7 +32,11 @@ slot_id	base_stage_id	directory	display_name	import_mode
 
 `directory` is a folder beside `maps.tsv` with `map_NN`, `map_NN_i` and `map_NN_v` (`.zpak` or `.pak`), where NN is `base_stage_id`, 00 to 13. The stage
 keeps the rules, sounds and effects of that stage of the game, and its menu picture unless there is `Maps/Thumbnails/map_<slot_id>.png` (three digits, as in `map_000.png`). It is shown as it is: 1024 × 512, with the slant and the transparent edge that the game's own pictures have. The parts inside must have its number, too (`map_03.spr`). Unpacked, the
-three files have room for 5.9 MB, 10 MB (`_i`) and 40.6 MB (`_v`). X on Map Select opens the list. `import_mode` is not looked at.
+three files have room for 6 MB, 10 MB (`_i`) and 40.6 MB (`_v`). X on Map Select opens the list.
+
+The three files can be from the PS3 game. They are converted once, when the game starts, into `Modloader/Cache/PS3Maps`. The disc's own stage with that number
+gives the shaders and every part that the mod leaves out; parts and shaders that the disc does not have are refused with a message in the log. For such a stage
+`import_mode` `paired` takes the light (`.dat`) from the disc, too; `native` and `converted` keep the mod's. For others `import_mode` is not looked at.
 
 ## Music
 
@@ -100,4 +104,4 @@ Beside the game's own kinds of events, these work, for either player:
 
 A material whose name ends in `twosided` is drawn from both sides, for capes and hair.
 
-Not supported: stages from the PS3 game, `Thumbnails`, `Textures`, `vertex_streams` and `water_region.txt` of stages.
+Not supported: `Thumbnails`, `Textures`, `vertex_streams` and `water_region.txt` of stages.

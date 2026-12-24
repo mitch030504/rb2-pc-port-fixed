@@ -75,7 +75,8 @@ Parts of the exe rewritten as standalone C++20. `Game/` uses them; each also has
 | `character_sources` | Where each part of a character comes from: `rb2:` and `local:` references, for the character and its forms | as above |
 | `asset_name`, `character_archives` | What archive names mean; whether a character's own model, move, attack, sound and aura folders are complete; whether its forms fit together; whether a character that takes nothing from the base game has everything | as above |
 | `container` | Which `.pak` and `.zpak` files the game can use and for which console they are; which mod wins when several replace the same file | as above; also the same verdict on 600 real files from the game |
-| `packed_file`, `ps3_files`, `ps3_convert`, `ps3_effects` | Mods made from PS3 files: unpacks them and rewrites textures, materials, movesets and attacks for the game | 620 random characters, many damaged: the same 2,393 log lines, and 1,750 converted files identical byte for byte. Files that are surely from the PS3 are converted too, which the original leaves to its graphics code. Also the same for files from the real PS3 game (all 100 movesets and 306 character models, 1,352 of 1,400 attacks) |
+| `packed_file`, `ps3_files`, `ps3_convert`, `ps3_effects` | Mods made from PS3 files: unpacks them and rewrites textures, materials, movesets and attacks for the game | 620 random characters, many damaged: the same log lines, and all converted files identical byte for byte but those with textures whose small sizes the original puts where the console does not look for them. Those are checked on their own, and in 60 models of the real PS3 game every size of every texture (without normal maps) is the same as in the Xbox 360 game. Files that are surely from the PS3 are converted too, which the original leaves to its graphics code |
+| `ps3_stages` | Stages made from PS3 files: vertex colours, textures and shaders, the last from the player's own disc | `check_stages.py`. The 14 stages of the real PS3 game: textures the same as in the Xbox 360 game but for normal maps, which are compressed again, vertices the same but for rounding of normals. A fight on some of them, next to the Xbox 360's |
 | `patched_archive` | Shows the game its archives with the files of mods in them, without writing anything | `check_archive.py`, and costumes from both consoles seen in a fight |
 | `../Game/src/pc_menu`, `pad.h` | The PC Settings menu, and what its control settings change in what the game reads from a controller. It is new: the copy of the original that this source is from does not have such a menu yet | `check_pad.cpp`, and tried in the main menu and a fight with the keyboard, which the program turns into a controller. Not tried with a real controller |
 | `../Game/src/fps120`, `matrix.h` | A second picture for every tick of the game, with the camera, the objects and the fighters half way. The way of the original port (a changed graphics driver) is not used | `check_fps120.cpp` for the arithmetic, and compared pictures of a fight |
@@ -107,11 +108,13 @@ The game's code asks at 15 places whether a character's number is below 100. `Ga
 `Game/gamecode/game_code.cpp` gives them the limit 128, so that added characters use their own rows of the tables. Without it the signature
 skill of an added character never ended.
 
-Not rewritten yet in the mod loader: PS3 maps (they have their own converter). Mods of the kinds `transformation` and `costume` are only
+Mods of the kinds `transformation` and `costume` are only
 registered, which is all the original does with them. Of added characters, changed attack values (`.json`) and own menu pictures are missing.
 
 More than the original: four attacks of the PS3 game (015_01, 047_00, 051_01, 077_06) also have an object, such as a rock.
 The original refuses those, and with them the whole character; here they are converted.
+Stages of the PS3 game: the original accepts only some layouts of vertices, swaps red and blue in the vertices' colours, and leaves plain textures larger
+than 16 × 16 scrambled. Here the colours and textures are as in the Xbox 360's own files.
 
 Stricter than the original: `local:C:/x` in `character.json` and paths like `/x` in `mod.toml` are refused, because on Windows
 they leave the mod's folder. On Linux, file names in a mod must match in upper and lower case.
