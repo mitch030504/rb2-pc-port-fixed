@@ -16,16 +16,17 @@ namespace {
 
 constexpr float kPi = std::numbers::pi_v<float>;
 
-enum Row { kCamera, kSpeed, kRoll, kEffects, kDepth, kFocus, kBlur, kBrightness, kTint, kRim, kShadows, kSun, kFace, kExpression, kEyes, kMouth, kPupils, kRows };
+enum Row { kCamera, kPart, kSpeed, kRoll, kEffects, kDepth, kFocus, kBlur, kBrightness, kTint, kRim, kShadows, kSun, kFace, kExpression, kEyes, kMouth, kPupils, kRows };
 struct Range {
     const char* name;
     int low, high, normal;
 };
 // Roll and the focus distance move while the button is held, the others in steps.
-constexpr Range kRanges[kRows] = {{"Camera", 0, 2, 0}, {"Speed", 0, 2, 0}, {"Roll", 0, 0, 0}, {"Effects", 0, 1, 0}, {"Depth of Field", 0, 1, 0}, {"Focus Distance", 0, 0, 0},
+constexpr Range kRanges[kRows] = {{"Camera", 0, 2, 0}, {"Turn around", 0, 2, 1}, {"Speed", 0, 2, 0}, {"Roll", 0, 0, 0}, {"Effects", 0, 1, 0}, {"Depth of Field", 0, 1, 0}, {"Focus Distance", 0, 0, 0},
     {"Blur", 1, 5, 3}, {"Brightness", -7, 10, 0}, {"Tint", 0, 5, 0}, {"Rim Light", 0, 10, 0}, {"Shadows", -1, 10, -1}, {"Sun Angle", -11, 12, 0},
     {"Face of", 0, 1, 0}, {"Expression", -1, 98, -1}, {"Eyes", -1, 10, -1}, {"Mouth", -1, 12, -1}, {"Pupils", -1, 3, -1}};
 constexpr const char* kCameras[] = {"Free", "Around player 1", "Around player 2"};
+constexpr struct { const char* name; uint32_t bone; } kParts[] = {{"Head", 7}, {"Chest", 4}, {"Waist", 2}};
 constexpr const char* kSpeeds[] = {"Normal", "Slow", "Fast"};
 constexpr struct { const char* name; Vec rgb; } kTints[] = {{"Normal", {1, 1, 1}}, {"Warm", {1.12f, .98f, .82f}}, {"Cool", {.85f, .95f, 1.12f}}, {"Sunset", {1.15f, .84f, .68f}}, {"Night", {.55f, .62f, .86f}}, {"Mono", {.9f, .9f, .9f}}};
 
@@ -260,11 +261,22 @@ private:
         look_from_here(memory);
     }
 
-    Vec centre(const Memory& memory) const {
-        // shortcut: the middle of the body as if the fighter stood, use the bones (head, chest, waist) when someone lying is off the picture
-        const uint32_t at = fighter(memory, uint32_t(value_[kCamera] - 1));
-        return at ? get_vec(memory, at + 0x30) + Vec{0, 1.2f, 0} : now_.target;
+    // Where a part of a fighter's body is.
+    Vec part(const Memory& memory, uint32_t player, uint32_t bone) const {
+        const uint32_t at = model(memory, player), names = at ? memory.get(at + 284) : 0;
+        if (names && bone < memory.get(names + 8))
+            if (const uint32_t number = memory.get(memory.get(names + 16) + bone * 12 + 8); number < memory.get(at + 104)) {
+                const uint32_t matrix = at + 112 + memory.get(at + 272) % 2 * 80, place = memory.get(matrix + 72) + number * 64 + 48;
+                const Vec in_model = get_vec(memory, place);
+                Vec result = get_vec(memory, matrix + 48);
+                for (uint32_t axis = 0; axis < 3; ++axis) result = result + get_vec(memory, matrix + axis * 16) * (axis == 0 ? in_model.x : axis == 1 ? in_model.y : in_model.z);
+                return result;
+            }
+        const uint32_t there = fighter(memory, player);
+        return there ? get_vec(memory, there + 0x30) + Vec{0, 1.2f, 0} : now_.target;
     }
+
+    Vec centre(const Memory& memory) const { return part(memory, uint32_t(value_[kCamera] - 1), kParts[value_[kPart]].bone); }
 
     void look_from_here(const Memory& memory) {
         const Vec look = value_[kCamera] ? now_.eye - centre(memory) : now_.target - now_.eye;
@@ -275,7 +287,7 @@ private:
     void focus_nearest(const Memory& memory) {
         focus_ = 200;
         for (uint32_t player = 0; player < 2; ++player)
-            if (const uint32_t at = fighter(memory, player)) focus_ = std::min(focus_, length(get_vec(memory, at + 0x30) + Vec{0, 1.2f, 0} - now_.eye));
+            if (fighter(memory, player)) focus_ = std::min(focus_, length(part(memory, player, kParts[0].bone) - now_.eye));
         focus_ = std::max(focus_, .3f);
     }
 
@@ -286,7 +298,7 @@ private:
         value += by;
         if (value > range.high) value = round ? range.low : range.high;
         if (value < range.low) value = round ? range.high : range.low;
-        if (row == kCamera) look_from_here(memory);
+        if (row == kCamera || row == kPart) look_from_here(memory);
         if (row == kDepth && value) focus_nearest(memory);
         if (row >= kExpression) set_face(ctx, memory, uint32_t(value_[kFace]));
     }
@@ -359,6 +371,7 @@ private:
             char text[32];
             std::snprintf(text, sizeof text, "%d", value);
             if (row == kCamera) std::snprintf(text, sizeof text, "%s", kCameras[value]);
+            if (row == kPart) std::snprintf(text, sizeof text, "%s", kParts[value].name);
             if (row == kSpeed) std::snprintf(text, sizeof text, "%s", kSpeeds[value]);
             if (row == kRoll) std::snprintf(text, sizeof text, "%d degrees", int(std::lround(now_.roll * 180 / kPi)));
             if (row == kEffects) std::snprintf(text, sizeof text, "%s", value ? "Hidden" : "Shown");
