@@ -59,15 +59,6 @@ Stage read_stage(const std::map<std::string, std::string>& row, const fs::path& 
     return stage;
 }
 
-// The folders of this name of the player and of the unpacked .rb2mod files.
-std::vector<fs::path> folders_of(const fs::path& modloader, const char* name) {
-    std::vector<fs::path> folders{modloader / name};
-    std::error_code error;
-    for (const auto& entry : fs::directory_iterator(modloader / "Cache" / "Rb2Mods", error)) folders.push_back(entry.path() / name);
-    std::sort(folders.begin() + 1, folders.end());
-    return folders;
-}
-
 // What the game's own player takes: ADX with one or two channels, not encrypted.
 void check_song(const fs::path& file) {
     std::array<uint8_t, 20> head{};

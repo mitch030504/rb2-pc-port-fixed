@@ -5,6 +5,7 @@
 #include <stdexcept>
 
 #include "added_characters.h"
+#include "auras.h"
 #include "packed_file.h"
 #include "stages.h"
 
@@ -77,6 +78,9 @@ int main(int argc, char** argv) try {
     }
     std::vector<Diagnostic> wrong_stages;
     for (const auto& song : find_songs(argv[1], wrong_stages)) std::printf("song %s\n", song.filename().string().c_str());
+    for (const Aura& aura : find_auras(argv[1], wrong_stages))
+        std::printf("aura %s for %zu, first %u: shape %d, heart %d, edge %g %g %g, speed %g, tips %g, raging size %g\n", aura.name.c_str(), aura.characters.size(), aura.characters.at(0), int(aura.shape), int(aura.heart),
+                    aura.edge[0], aura.edge[1], aura.edge[2], aura.speed, aura.tips, aura.raging.size);
     for (const Stage& stage : find_stages(argv[1], wrong_stages))
         std::printf("stage %s like %u, %llu bytes: %s %s %s\n", stage.name.c_str(), stage.base, (unsigned long long)unpacked_size(stage.scene), stage.scene.filename().string().c_str(), stage.indices.filename().string().c_str(), stage.vertices.filename().string().c_str());
     for (const auto& d : wrong_stages) std::printf("%s %s: %s\n", d.status.c_str(), d.mod.c_str(), d.message.c_str());

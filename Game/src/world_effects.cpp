@@ -5,6 +5,8 @@
 #include <unordered_map>
 #include <vector>
 
+#include "auras.h"
+#include "mods.h"
 #include "moveset_events.h"
 #include "pc_menu.h"
 #include "photo_mode.h"
@@ -507,6 +509,12 @@ void ViewTick(PPCContext& __restrict ctx, uint8_t* base) {
     first_view.dark = clamp01(first_view.dark + (raging ? 1 : -1) / 30.f);
     rain.tick(ctx, base, raging, first_view.eye, first_view.forward);
     for (auto& of_player : rocks) of_player.tick(ctx, base, first_view.eye, first_view.forward);
+    if (!GetAuras().empty())
+        for (uint32_t player = 0; player < 2; ++player) {
+            const uint32_t at = fighter(memory, player);
+            const auto below = at ? find_ground(ctx, base, get_vec(memory, at + 0x30) - Vec{0, .85f, 0}, 1.65f, .55f) : std::nullopt;
+            AuraTick(ctx, base, player, below ? std::optional(below->point.y) : std::nullopt);
+        }
 }
 Hook view_tick{0x8219B6C0, ViewTick};
 
@@ -519,6 +527,7 @@ void DrawEffects(PPCContext& __restrict ctx, uint8_t* base) {
     const Camera camera(ctx, base);
     if (view == 0) first_view.eye = camera.eye, first_view.forward = camera.forward, PhotoSees(camera);
     if (DrawPlanetDestruction(ctx, base, list, camera) || PhotoHidesEffects()) return;
+    for (uint32_t player = 0; player < 2; ++player) DrawAura(ctx, base, list, camera, player);
     for (auto& of_player : rocks) of_player.draw(ctx, base, list, camera, first_view.dark);
     rain.draw(ctx, base, list, camera);
 }

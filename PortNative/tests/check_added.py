@@ -68,6 +68,11 @@ with tempfile.TemporaryDirectory() as temp:
         path = pathlib.Path(temp, name)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
+    # Auras: one that works, a word for a number, a shape that does not exist.
+    auras = pathlib.Path(temp, "AuraCreator")
+    auras.mkdir()
+    for name, look in {"red": {"Name": "Red", "Shape": "Spikes", "Heart": "Flame", "Edge": [1, 0.2, 0], "Tips": 0.5, "RagingSize": 2, "Unknown": "x"}, "word": {"Speed": "fast"}, "shape": {"Shape": "Round"}}.items():
+        (auras / f"{name}.json").write_text(json.dumps({"characters": [304, 5], "look": look}))
     # Stages: one in Modloader/Maps, one of a .rb2mod, and three that cannot be used.
     small = b"STPK" + struct.pack(">III", 1, 1, 16) + struct.pack(">IIII", 64, 40, 0, 0) + b"map_03.spr".ljust(32, b"\0") + b"x" * 40
     for maps, rows in {"Maps": ["0\t3\tnight\tNight Plains\tnative", "1\t14\tnight\tToo High\tnative", "2\t3\t../Maps/none\tNo Folder\tnative", "3\t3\tempty\tNo Files\tnative"], "Cache/Rb2Mods/x/Maps": ["0\t3\tnight\tFrom a Package\tnative", "1\t7\tnight\tWrong Base\tnative", "2\t3\tlarge\tToo Large\tnative"]}.items():
@@ -89,6 +94,10 @@ songs = [line for line in lines if line.startswith("song")]
 assert songs[:2] == ["song A.ADX", "song b.adx"], songs
 assert sorted(songs[2:]) == ["song_ignored locked.adx: it is encrypted", "song_ignored three.adx: it has more than two channels", "song_ignored wave.adx: it is not an ADX sound"], songs
 lines = [line for line in lines if line not in songs]
+auras = [line for line in lines if line.startswith("aura")]
+assert auras == ["aura Red for 2, first 304: shape 1, heart 1, edge 1 0.2 0, speed 2.5, tips 0.5, raging size 2",
+                 "aura_ignored shape.json: Shape Round is unknown", "aura_ignored word.json: Speed must be a number from 0 to 16"], auras
+lines = [line for line in lines if line not in auras]
 stages = [line for line in lines if line.startswith("stage")]
 assert stages == [f"stage Night Plains like 3, {len(small)} bytes: map_03.zpak map_03_i.zpak map_03_v.pak", f"stage From a Package like 3, {len(small)} bytes: map_03.zpak map_03_i.zpak map_03_v.pak",
                   "stage_ignored Too High: base_stage_id must be 0 through 13", "stage_ignored No Folder: its folder is missing or not inside Maps",

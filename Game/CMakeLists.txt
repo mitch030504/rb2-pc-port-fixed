@@ -9,7 +9,7 @@ find_package(rexglue 0.15.0 EXACT REQUIRED CONFIG)
 # The mod loader.
 set(MODS ../PortNative)
 add_library(rb2_mods STATIC src/mods.cpp ${MODS}/button_icons.cpp ${MODS}/patched_archive.cpp ${MODS}/character_folders.cpp ${MODS}/character_registry.cpp
-  ${MODS}/character_sources.cpp ${MODS}/character_archives.cpp ${MODS}/added_characters.cpp ${MODS}/stages.cpp ${MODS}/asset_name.cpp ${MODS}/container.cpp ${MODS}/packed_file.cpp ${MODS}/mod_file.cpp
+  ${MODS}/character_sources.cpp ${MODS}/character_archives.cpp ${MODS}/added_characters.cpp ${MODS}/stages.cpp ${MODS}/auras.cpp ${MODS}/asset_name.cpp ${MODS}/container.cpp ${MODS}/packed_file.cpp ${MODS}/mod_file.cpp
   ${MODS}/ps3_files.cpp ${MODS}/ps3_convert.cpp ${MODS}/ps3_effects.cpp ${MODS}/character_config.cpp ${MODS}/mod_manifest.cpp
   ${MODS}/rb2mod_install.cpp ${MODS}/zip.cpp ${MODS}/png.cpp)
 target_compile_options(rb2_mods PRIVATE -Wno-c23-extensions)  # embed, for the lists of names
@@ -17,9 +17,9 @@ target_link_libraries(rb2_mods PRIVATE rex::sdk)
 rexglue_apply_target_settings(rb2_mods)
 
 if (WIN32)
-  add_executable(rb2 WIN32 src/main.cpp src/hooks.cpp src/pc_menu.cpp src/world_effects.cpp src/planet_destruction.cpp src/photo_mode.cpp src/fps120.cpp src/form_extras.cpp src/moveset_events.cpp)
+  add_executable(rb2 WIN32 src/main.cpp src/hooks.cpp src/pc_menu.cpp src/world_effects.cpp src/planet_destruction.cpp src/photo_mode.cpp src/fps120.cpp src/form_extras.cpp src/moveset_events.cpp src/auras.cpp)
 else ()
-  add_executable(rb2 src/main.cpp src/hooks.cpp src/pc_menu.cpp src/world_effects.cpp src/planet_destruction.cpp src/photo_mode.cpp src/fps120.cpp src/form_extras.cpp src/moveset_events.cpp)
+  add_executable(rb2 src/main.cpp src/hooks.cpp src/pc_menu.cpp src/world_effects.cpp src/planet_destruction.cpp src/photo_mode.cpp src/fps120.cpp src/form_extras.cpp src/moveset_events.cpp src/auras.cpp)
 endif ()
 target_link_libraries(rb2 PRIVATE rb2_mods rex::sdk)
 rexglue_configure_target(rb2)

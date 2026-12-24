@@ -38,6 +38,25 @@ three files have room for 5.9 MB, 10 MB (`_i`) and 40.6 MB (`_v`). X on Map Sele
 `.adx` files in `Modloader/Music`, or in `Music` of a `.rb2mod`, are at the end of the list of songs on Map Select (Y); the name of the file is
 the title. One or two channels, not encrypted.
 
+## Auras
+
+`.json` files of the original's aura editor in `AuraCreator` (beside the game, in `Modloader` or in a `.rb2mod`) replace the game's aura for the characters they name:
+
+```json
+{"characters": [304, 0], "look": {"Name": "Gold", "Shape": "Classic", "Heart": "Flame", "Edge": [1, 0.7, 0], "Body": [1, 0.85, 0.3], "Core": [1, 1, 0.8], "Tips": 0.5}}
+```
+
+- `characters`: IDs from the mods, or of the base game. Of two files for the same character the later one counts: the game's folder, then `Modloader`, then `.rb2mod` files, each by file name.
+- `Shape`: `Classic`, `Tongues`, `Fire`, `Spikes`, `Strokes`, `None`. `Heart`: `Cloud`, `Flame`, `None`.
+- Colours are three numbers from 0 to 1 (or `X`, `Y`, `Z`): `Edge`, `Body`, `Core`, `Bolt`, `BoltGlow`, and `Outline`, which takes the place of the edge when `OutlineSize` is above 0.
+- Factors, 1 is normal: `Width`, `Height`, `Reach`, `Density`, `Opacity`, `Fill`, `EdgeLight`, `Saturation`, `Tips`, `TipCount`, `TipVariety`, `Ragged`, `Rise`, `OutlineSize`, `Speed`, `Flicker`, `Pulse`, `PulseSpeed`, `Trail`,
+  `FrontFlames`, `OuterGlow`, `OuterGlowSize`, `Glow`, `GroundLight`, `Lightning`, `BoltSize`, `BoltSpread`, `BoltTime`, `Sparks`, `Motes`, `MoteSize`.
+- By situation: `Charge…` and `Dash…` (`Spikes`, `Count`, `Length`, `Size`, `Speed`), `ChargePulse`, `DashTail`; `Full…` and `Raging…` (`Size`, `Height`, `Spikes`, `Count`, `Length`, `Speed`, `Pulse`, `Glow`, `Lightning`);
+  `CalmSize`, `CalmLight`, `MoveSize`, `StandSize`. By ki: `OffKi` (below it there is no aura), `LowKiAura`, `LowKiSize`, `MidKiSize`, `HighKiSize`.
+- `"game": {"SpeedBlur": 0.22}`: how much is left of the game's own haze.
+
+This port draws them in its own way, so they resemble the original's but are not the same picture. The editor's other fields are left out without a message.
+
 ## Events in movesets
 
 Beside the game's own kinds of events, these work, for either player:
@@ -53,4 +72,4 @@ Beside the game's own kinds of events, these work, for either player:
 
 A material whose name ends in `twosided` is drawn from both sides, for capes and hair.
 
-Not supported: own auras drawn by the program (`AuraCreator`), stages from the PS3 game, `Thumbnails`, `Textures`, `vertex_streams` and `water_region.txt` of stages.
+Not supported: stages from the PS3 game, `Thumbnails`, `Textures`, `vertex_streams` and `water_region.txt` of stages.

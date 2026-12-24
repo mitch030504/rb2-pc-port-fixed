@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <string>
+#include <vector>
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -48,5 +49,14 @@ inline bool is_inside(const std::filesystem::path& path, const std::filesystem::
 // A folder or file that really lies inside the mod.
 inline bool is_own_folder(const std::filesystem::path& path, const std::filesystem::path& mod) { return is_inside(path, mod) && !is_link(path) && is_folder(path); }
 inline bool is_own_file(const std::filesystem::path& path, const std::filesystem::path& mod) { return is_inside(path, mod) && !is_link(path) && is_file(path); }
+
+// The folders of this name of the player and of the unpacked .rb2mod files.
+inline std::vector<std::filesystem::path> folders_of(const std::filesystem::path& modloader, const char* name) {
+    std::vector<std::filesystem::path> folders{modloader / name};
+    std::error_code error;
+    for (const auto& entry : std::filesystem::directory_iterator(modloader / "Cache" / "Rb2Mods", error)) folders.push_back(entry.path() / name);
+    std::sort(folders.begin() + 1, folders.end());
+    return folders;
+}
 
 }  // namespace rb2::modloader
