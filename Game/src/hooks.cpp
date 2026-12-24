@@ -985,6 +985,18 @@ void DrawMapSelect(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook draw_map_select{0x822BB2D8, DrawMapSelect};
 
+// Where the character select goes when all are chosen: (screen). Training went straight into the fight, on one stage only. As in the original port it
+// has Map Select in between.
+extern Hook after_characters;
+void AfterCharacters(PPCContext& __restrict ctx, uint8_t* base) {
+    constexpr uint32_t kTraining = 8, kNext = 88, kFight = 5, kMapSelect = 4;
+    const Memory memory{base};
+    const uint32_t next = ctx.r3.u32 + kNext;
+    after_characters.game(ctx, base);
+    if (memory.get(memory.get(0x8264C39C) + 12) == kTraining && memory.get(next) == kFight) memory.set(next, kMapSelect);
+}
+Hook after_characters{0x822A90A0, AfterCharacters};
+
 extern Hook map_select;
 void MapSelect(PPCContext& __restrict ctx, uint8_t* base) {
     const Memory memory{base};
@@ -1067,7 +1079,7 @@ void TexturesReady(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook textures_ready{0x823BF058, TexturesReady};
 
-Hook* const all[] = {&console_memory, &console_memory_back, &textures_ready, &save_checksum, &read_pad, &map_select, &draw_map_select, &show_card, &get_picture, &song_title, &song_file, &clip_camera, &projection, &play_song, &play_sound, &draw_bloom, &shrink_scene, &lay_over_scene, &set_pixel_centre, &draw, &find_commands, &change_state, &take_memory, &take_small, &free_memory, &make_effects, &draw_layer, &material_state, &state_message, &move_fighters, &find_file, &place_of_file, &make_room, &list_block, &make_heap, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &find_forms, &strip_open, &strip_update, &strip_move, &strip_confirm, &enter_fight, &next_form, &next_fusion, &form_record, &loaded_record, &same_record, &find_display, &is_forbidden, &form_menu, &attack_names, &attack_bar, &skill_list, &find_rush, &remember_fighters};
+Hook* const all[] = {&after_characters, &console_memory, &console_memory_back, &textures_ready, &save_checksum, &read_pad, &map_select, &draw_map_select, &show_card, &get_picture, &song_title, &song_file, &clip_camera, &projection, &play_song, &play_sound, &draw_bloom, &shrink_scene, &lay_over_scene, &set_pixel_centre, &draw, &find_commands, &change_state, &take_memory, &take_small, &free_memory, &make_effects, &draw_layer, &material_state, &state_message, &move_fighters, &find_file, &place_of_file, &make_room, &list_block, &make_heap, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &find_forms, &strip_open, &strip_update, &strip_move, &strip_confirm, &enter_fight, &next_form, &next_fusion, &form_record, &loaded_record, &same_record, &find_display, &is_forbidden, &form_menu, &attack_names, &attack_bar, &skill_list, &find_rush, &remember_fighters};
 
 }  // namespace
 

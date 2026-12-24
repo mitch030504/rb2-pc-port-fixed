@@ -2,6 +2,7 @@
 // native-map/game_hooks.tsv lists the ones that the original port replaces.
 HOOK(823E0E30)
 HOOK(823F2418)
+HOOK(822A90A0)
 HOOK(823F2520)
 HOOK(822B43B0)
 HOOK(82377DE8)
