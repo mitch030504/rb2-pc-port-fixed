@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <filesystem>
+#include <fstream>
 #include <map>
 #include <ranges>
 #include <string>
@@ -311,6 +313,66 @@ void CostumeBack(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook costume_back{0x822B0928, CostumeBack};
 
+// The costume that somebody wore last: the menu of costumes starts with it, also the next time the game runs.
+Hook next_costume{0x822A67D0, nullptr};  // (character of the game, costume, 1 for the one before)
+struct CostumeMemory {
+    std::map<std::string, uint32_t> worn;  // by number, and for added characters by number and mod
+    static std::filesystem::path file() { return GetUltimateFile("last_costumes.txt"); }
+    CostumeMemory() {
+        std::ifstream in(file());
+        std::string name;
+        for (uint32_t costume; in >> costume && std::getline(in >> std::ws, name);) worn[name] = costume;
+    }
+    void wear(const std::string& name, uint32_t costume) {
+        const auto [known, fresh] = worn.try_emplace(name, 0);
+        if (known->second == costume) return;
+        known->second = costume;
+        std::error_code error;
+        std::filesystem::create_directories(file().parent_path(), error);
+        std::ofstream out(file());
+        for (const auto& [who, clothes] : worn) out << clothes << ' ' << who << '\n';
+        if (!out) REXLOG_WARN("the last costumes cannot be saved");
+    }
+};
+CostumeMemory& costume_memory() {
+    static CostumeMemory memory;
+    return memory;
+}
+std::string wearer(uint8_t* base, uint32_t row) {
+    const uint32_t added = GetAddedChoice(base, row);
+    const auto* const form = added ? &GetAddedCharacters()->forms()[added - 101] : nullptr;
+    return form ? std::to_string(form->form->number) + ' ' + form->form->mod->manifest.id : std::to_string(Memory{base}.get16(row + 4));
+}
+
+struct CostumeMenuParts {
+    static constexpr uint32_t kOpen = 0x5C, kCostume = 0x84;
+    static constexpr uint32_t kOwnSet = 8, kRowCostume = 11;  // of the row
+};
+extern Hook open_costumes, costumes_tick;
+void OpenCostumes(PPCContext& __restrict ctx, uint8_t* base) {  // (menu, where from)
+    const Memory memory{base};
+    const uint32_t player = memory.get(ctx.r3.u32 + Grid::kPlayer), row = player < 2 ? choice_row(memory, player) : 0;
+    if (row && !(memory.get(row) & CostumeMenuParts::kOwnSet)) {
+        const auto& worn = costume_memory().worn;
+        const auto last = worn.find(wearer(base, row));
+        // Only one that is there and unlocked.
+        for (uint32_t costume = 0, i = 0; last != worn.end() && i < 16; ++i) {
+            if (costume == last->second) base[row + CostumeMenuParts::kRowCostume] = uint8_t(costume);
+            costume = call(next_costume, ctx, base, {memory.get16(row + 4), costume, 0});
+        }
+    }
+    open_costumes.game(ctx, base);
+}
+Hook open_costumes{0x822AFF18, OpenCostumes};
+void CostumesTick(PPCContext& __restrict ctx, uint8_t* base) {  // (menu)
+    const Memory memory{base};
+    const uint32_t menu = ctx.r3.u32, player = memory.get(menu + Grid::kPlayer), row = player < 2 ? choice_row(memory, player) : 0;
+    const uint32_t before = memory.get(menu + CostumeMenuParts::kCostume);
+    costumes_tick.game(ctx, base);
+    if (const uint32_t now = memory.get(menu + CostumeMenuParts::kCostume); row && now != before && now < 16 && !(memory.get(row) & CostumeMenuParts::kOwnSet)) costume_memory().wear(wearer(base, row), now);
+}
+Hook costumes_tick{0x822AF0E8, CostumesTick};
+
 // Writes the lines of the menu of costumes: (menu). "Costume %d" comes from the game's table of texts; a mod's own name takes its place meanwhile.
 extern Hook costume_lines;
 Hook menu_texts{0x822AB088, nullptr};  // (what the menus share)
@@ -397,7 +459,7 @@ void MakeFighters(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook make_fighters{0x822BFC98, MakeFighters};
 
-Hook* const all[] = {&make_fighters, &team_size, &same_fighter, &in_team, &team_card, &team_choice, &team_chosen, &tournament_choice, &tournament_chosen, &play_animation, &get_picture, &back_sound, &show_cell, &grid_tick, &costume_back, &costume_lines, &menu_texts};
+Hook* const all[] = {&make_fighters, &team_size, &same_fighter, &in_team, &team_card, &team_choice, &team_chosen, &tournament_choice, &tournament_chosen, &play_animation, &get_picture, &back_sound, &show_cell, &grid_tick, &costume_back, &costume_lines, &next_costume, &open_costumes, &costumes_tick, &menu_texts};
 
 }  // namespace
 
