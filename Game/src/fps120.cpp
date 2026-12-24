@@ -10,6 +10,7 @@
 #include <thread>
 #include <unordered_map>
 
+#include "frame_skip.h"
 #include "matrix.h"
 #include "pc_menu.h"
 #include "world_draw.h"
@@ -311,18 +312,33 @@ void wait_for_turn(std::chrono::nanoseconds period) {
     std::this_thread::sleep_until(next);
 }
 
+constexpr uint32_t kPictureBefore = 15152;  // of Direct3D's device: the place in its commands where the last picture was shown
+bool picture_pending(const Memory& memory, uint32_t device) {
+    constexpr uint32_t kDone = 10896;
+    return int32_t(memory.get(device + kPictureBefore) - memory.get(memory.get(device + kDone))) > 0;
+}
+bool may_skip() { return LeavesOutPictures() && !(Fps120() && pace.on()); }
+FrameSkip skip;
+
 // Shows the picture: (program, refreshes).
 extern Hook present;
 void Present(PPCContext& __restrict ctx, uint8_t* base) {
     constexpr uint32_t kInterval = 13808, kTwo = 2;
     const Memory memory{base};
     const uint32_t device = memory.get(kMainDevice), interval = memory.get(device + kInterval);
+    const auto period = std::chrono::nanoseconds(1'000'000'000 / 60) * std::clamp(ctx.r4.u32, 1u, 4u);
+    if (skip.leaves_out()) {
+        std::this_thread::sleep_until(skip.due() + period);
+        return skip.tick(Clock::now(), period, false);
+    }
+    const bool waits = may_skip() && picture_pending(memory, device);
     if (Fps120() && !shown_twice) memory.set(device + kInterval, kTwo);
     if (!VSync()) wait_for_turn(std::chrono::nanoseconds(1'000'000'000 / (shown_twice ? 120 : 60)));
     present.game(ctx, base);
     memory.set(device + kInterval, interval);
     shown_twice = false;
     if (Fps120()) pace.tick();
+    skip.tick(Clock::now(), period, waits);
 }
 Hook present{0x823A8400, Present};
 
@@ -331,6 +347,7 @@ extern Hook run_recorded;
 void RunRecorded(PPCContext& __restrict ctx, uint8_t* base) {
     const Memory memory{base};
     const uint32_t program = ctx.r3.u32, device = memory.get(kMainDevice);
+    if (skip.leave_out(may_skip() && picture_pending(memory, device))) return;
     auto& extra = extras[memory.get(memory.get(kGraphics) + kPool + kHalf)];
     if (extra.recorded) {
         extra.recorded = false;
@@ -339,11 +356,10 @@ void RunRecorded(PPCContext& __restrict ctx, uint8_t* base) {
         call(share_registers, ctx, base, {device, 0, 64, 64});
         // Direct3D lets the main thread wait at each picture until the one before it is seen. The second one of a tick need not: that would
         // take half of the time for the next tick.
-        constexpr uint32_t kBefore = 15152;
-        const uint32_t earlier = memory.get(device + kBefore);
+        const uint32_t earlier = memory.get(device + kPictureBefore);
         if (!VSync()) wait_for_turn(std::chrono::nanoseconds(1'000'000'000 / 120));
         call(present, ctx, base, {program, 1});
-        memory.set(device + kBefore, earlier);
+        memory.set(device + kPictureBefore, earlier);
         shown_twice = true;
     }
     run_recorded.game(ctx, base);

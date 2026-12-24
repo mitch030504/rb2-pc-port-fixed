@@ -39,7 +39,8 @@ On Windows you need Microsoft's [Visual C++ runtime](https://aka.ms/vs/17/releas
 | Everything unlocked | The launcher asks before the first start, and has the button Unlock All. It adds all characters, attacks, stages and extras to your own save and keeps a copy of the old one. Galaxy Mode stays yours to play. |
 | Launcher | Builds the game from your disc, starts it, sets the picture and keys, and says when there is a new version. To give a controller's buttons other tasks, use Options, Controller in the game's main menu |
 | Mod manager | Runs natively on Linux and Windows |
-| Not here, but in the original port | Leaving out pictures on weak graphics cards, and the hidden Tag Team mode |
+| Weak graphics cards | Pictures are left out so that the game keeps its speed, as long as the card manages about 30 a second. `frame_skip = false` below `[rb2]` in `rb2.toml` turns that off |
+| Not here, but in the original port | The hidden Tag Team mode |
 
 The Windows version was tried in GE-Proton only, not on Windows itself.
 

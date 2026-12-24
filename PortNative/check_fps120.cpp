@@ -2,6 +2,7 @@
 #include <cassert>
 #include <cstdio>
 
+#include "../Game/src/frame_skip.h"
 #include "../Game/src/matrix.h"
 
 // A fight's camera: at x, turned, as the floats that the game sends.
@@ -38,5 +39,28 @@ int main() {
     const Matrix seen = *inverse(*half);
     assert(std::abs(seen[2][0] / seen[2][3] - 2) < 1e-3 && std::abs(seen[2][1] / seen[2][3] - 2) < 1e-3);  // the eye is in the middle
     assert(!halfway_camera(now, camera(3, 1.2)) && !halfway_camera(now, camera(14, .5)));                  // cuts
+    // Ten seconds of the game on graphics cards that need so many ms for a picture. Everything else takes 5 ms.
+    const auto play = [](int64_t picture, bool on) {
+        using namespace std::chrono;
+        constexpr nanoseconds kTick{16'666'667};
+        FrameSkip skip;
+        FrameSkip::Clock::time_point now{hours(1)}, done = now;  // done: when the card has finished the last picture
+        const auto start = now;
+        int drawn = 0;
+        for (int i = 0; i < 600; ++i) {
+            if (skip.leave_out(on && done > now)) {
+                now = std::max(now + milliseconds(5), skip.due() + kTick), skip.tick(now, kTick, false);
+                continue;
+            }
+            const bool waits = on && done > now;
+            now = std::max(now + kTick, done);
+            done = now + milliseconds(picture), ++drawn;
+            skip.tick(now, kTick, waits);
+        }
+        return std::pair(duration<double>(now - start).count(), drawn);
+    };
+    assert(play(10, true).second == 600);
+    for (const int64_t picture : {25, 50, 80}) assert(play(picture, true).first < 10.3 && play(picture, false).first > .59 * double(picture) && play(picture, true).second >= 100);
+    assert(play(300, true).second >= 100);  // at least every sixth
     std::puts("fps120: ok");
 }

@@ -28,6 +28,7 @@ public:
     REX_SETTING(bool, super_rise_assist, false, "Ascend and Descend together start a Super Rise");
     REX_SETTING(std::string, button_icons, "xbox", "Pictures of controller buttons, from the next start", rex::Allowed("xbox", "playstation"));
     REX_SETTING(i32, frame_rate, 60, "Pictures a second in fights and menus. 120 needs a strong graphics card", rex::Range{60, 120});
+    REX_SETTING(bool, frame_skip, true, "Leaves out pictures when the graphics card is too slow, so that the game keeps its speed");
     REX_SETTING(bool, sharper_image, false, "Without the slight blur of the picture and the outline around fighters");
     REX_SETTING(bool, soft_bloom, false, "Bright light glows less");
     REX_SETTING(bool, rising_rocks, false, "Stones and dust rise round a fighter who charges ki");
@@ -329,6 +330,7 @@ bool SuperRiseAssist() { return pc.super_rise_assist.Get(); }
 bool SoftBloom() { return pc.soft_bloom.Get(); }
 bool SharperImage() { return pc.sharper_image.Get(); }
 bool RisingRocks() { return pc.rising_rocks.Get(); }
+bool LeavesOutPictures() { return pc.frame_skip.Get(); }
 bool Fps120() { return pc.frame_rate.Get() == 120; }
 bool VSync() { return program->GetGraphics().GetSettings().vsync.Get(); }
 bool RagingRain() { return pc.raging_rain.Get(); }

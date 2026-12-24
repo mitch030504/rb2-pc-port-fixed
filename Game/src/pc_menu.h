@@ -17,6 +17,7 @@ bool SoftBloom();
 bool SharperImage();
 // Whether a second picture is made for every tick.
 bool Fps120();
+bool LeavesOutPictures();  // when the graphics card is too slow
 bool VSync();
 // Whether it rains while a fighter is in Raging Soul.
 bool RagingRain();
