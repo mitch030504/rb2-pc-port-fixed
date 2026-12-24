@@ -19,6 +19,7 @@ run "PS3 files" python3 tests/check_ps3.py "$out/scan_main"
 run "archives" python3 tests/check_archive.py "$out/check_archive"
 run "added characters" python3 tests/check_added.py "$out/check_added"
 run "stages from the PS3 game" python3 tests/check_stages.py "$out/check_stages"
+run "models from other games" python3 tests/check_models.py "$out/check_models"
 run "controllers" "$out/check_pad"
 run "120 FPS" "$out/check_fps120"
 exit $status

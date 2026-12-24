@@ -127,6 +127,7 @@ struct Added {
     std::vector<fs::path> songs;
     std::vector<mods::Aura> auras;
     mods::Features features;
+    mods::ModelFiles model_files;
     mods::UltimateItems ultimate_items;
     fs::path modloader;
     std::vector<fs::path> files;          // go behind the others in the archive of characters
@@ -187,6 +188,7 @@ const std::vector<mods::Stage>& GetStages() { return added.stages; }
 const std::vector<fs::path>& GetSongs() { return added.songs; }
 const std::vector<mods::Aura>& GetAuras() { return added.auras; }
 const mods::Features& GetFeatures() { return added.features; }
+const mods::ModelFiles& GetModelFiles() { return added.model_files; }
 const mods::UltimateItems& GetUltimateItems() { return added.ultimate_items; }
 fs::path GetUltimateFile(const char* name) { return added.modloader / "UltimateCustomize" / name; }
 const AddedFilePlace* GetAddedFile(const fs::path& file) {
@@ -263,6 +265,7 @@ std::shared_ptr<IFileSystemProvider> FindMods(const fs::path& game, const fs::pa
     added.auras = mods::find_auras(modloader, stage_diagnostics);
     added.features = mods::find_features(modloader, stage_diagnostics);
     added.ultimate_items = mods::find_ultimate_items(modloader, GetUltimateFile("rows.txt"), stage_diagnostics);
+    added.model_files = mods::find_model_files(modloader, stage_diagnostics);
     if (!added.features.sound.empty()) REXLOG_INFO("mods: the rain has a sound");
     added.files.insert(added.files.end(), added.songs.begin(), added.songs.end());
     for (const auto& d : stage_diagnostics) REXLOG_INFO("mods: {} {}: {}", d.status, d.mod, d.message);

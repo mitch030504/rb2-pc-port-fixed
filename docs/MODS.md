@@ -21,6 +21,17 @@ that is not in the form folder is taken from the mod's folder, for all forms.
 | `costume_names` in `character.json` | In a form: `{"1": "Turtle Gi"}` shows that name in place of "Costume 1" on the select screen, up to 64 characters |
 | `Modloader/Overrides/<archive>/<number>__<name>.zpak` | Not a character: single files of the game, which win over every mod. `<archive>` is `Boot`, `Progress`, `BattleCharacter`, `BattleMap` or `BattleOthers` |
 
+## Models from other games
+
+The original port's author converts characters from Xenoverse 2 and Sparking! ZERO. Such a mod has a normal model for the game, and files beside it that
+the original finds by their name alone: `chara_304_1p.xv2face` belongs to costume 1 of character 304, `chara_304_D_1p` to its torn clothes. They may lie
+anywhere in the mod. This was made from the original's reader; it was not tried with a real file, because there was none.
+
+| File | What this port does with it |
+|---|---|
+| `.xv2face` | Moves the bones of the face for each picture of the eyes and the mouth, in fights. A costume without one takes that of another costume, if its model has all the bones |
+| `.xv2char`, `.szchar`, `.szshade`, `.szface`, `.xv2anim`, `.xv2pack`, `.utfur`, `costume_glow.json`, `tail_physics.json`, `sz_physics.json` | Nothing yet. The log says so for each file; the character is there with its normal model |
+
 ## New stages
 
 `Modloader/Maps/maps.tsv`, or `Maps/maps.tsv` in a `.rb2mod`. The first line has the names of the columns, separated by tabs, then one line for each stage:

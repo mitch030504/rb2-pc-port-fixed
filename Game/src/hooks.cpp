@@ -16,6 +16,7 @@
 #include "form_extras.h"
 #include "fps120.h"
 #include "hook.h"
+#include "model_extras.h"
 #include "mods.h"
 #include "moveset_events.h"
 #include "pc_menu.h"
@@ -976,7 +977,7 @@ void SetAddedChoice(uint8_t* base, uint32_t row, uint32_t form) { Memory{base}.s
 
 bool InstallHooks(const GameCode& code) {
     std::vector<Hook*> hooks(std::begin(all), std::end(all));
-    for (const auto more : {WorldEffectHooks(), PhotoModeHooks(), Fps120Hooks(), FormExtrasHooks(), MovesetEventHooks(), AuraHooks(), CharacterSelectHooks(), SelectFightersHooks(), CharacterListHooks(), UltimateItemHooks(), CustomSetHooks()}) hooks.insert(hooks.end(), more.begin(), more.end());
+    for (const auto more : {WorldEffectHooks(), PhotoModeHooks(), Fps120Hooks(), FormExtrasHooks(), ModelExtrasHooks(), MovesetEventHooks(), AuraHooks(), CharacterSelectHooks(), SelectFightersHooks(), CharacterListHooks(), UltimateItemHooks(), CustomSetHooks()}) hooks.insert(hooks.end(), more.begin(), more.end());
     for (Hook* hook : hooks) {
         const GameHook* place = code.hooks;
         while (place->address && place->address != hook->address) place++;

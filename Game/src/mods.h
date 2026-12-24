@@ -9,6 +9,7 @@
 #include "../../PortNative/auras.h"
 #include "../../PortNative/button_icons.h"
 #include "../../PortNative/features.h"
+#include "../../PortNative/model_files.h"
 #include "../../PortNative/stages.h"
 #include "../../PortNative/ultimate_items.h"
 
@@ -33,6 +34,7 @@ const std::vector<rb2::modloader::Stage>& GetStages();
 const std::vector<std::filesystem::path>& GetSongs();  // that mods add, the same way
 const std::vector<rb2::modloader::Aura>& GetAuras();
 const rb2::modloader::Features& GetFeatures();
+const rb2::modloader::ModelFiles& GetModelFiles();
 const rb2::modloader::UltimateItems& GetUltimateItems();
 std::filesystem::path GetUltimateFile(const char* name);  // in Modloader/UltimateCustomize, for what the port itself remembers
 std::string GetSoundName(uint32_t number);  // of a file in the archive of sounds

@@ -1,0 +1,32 @@
+// Files that lie beside the models of characters which the original port's author converted from other games: "chara_304_1p.xv2face"
+// belongs to the model chara_304_1p, "chara_304_D_1p" is the one with torn clothes. The original finds them by these names alone.
+#pragma once
+#include <filesystem>
+#include <list>
+#include <vector>
+
+#include "character_folders.h"
+#include "face_poses.h"
+
+namespace rb2::modloader {
+
+struct ModelFace {
+    std::filesystem::path file;
+    uint32_t character = 0;  // the mod's own number, or the base game's
+    uint32_t costume = 0;    // from 1 up
+    bool damaged = false;
+    FacePoses poses;
+};
+
+struct ModelFiles {
+    std::list<ModelFace> faces;
+
+    // The face of a character's costume (from 1 up). Without one of its own it is that of the clothes when whole, then of another costume.
+    // `folder` is the mod's; empty for a character of the base game, whose costumes may come from any mod.
+    const ModelFace* face(const std::filesystem::path& folder, uint32_t character, uint32_t costume, bool damaged) const;
+};
+
+// Each file of these kinds that is not used gets a diagnostic, with its path from the folder Characters as the mod's name.
+ModelFiles find_model_files(const std::filesystem::path& modloader, std::vector<Diagnostic>& diagnostics);
+
+}  // namespace rb2::modloader

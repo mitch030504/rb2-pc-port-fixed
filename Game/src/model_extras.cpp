@@ -1,0 +1,123 @@
+#include "model_extras.h"
+
+#include <bit>
+#include <cmath>
+#include <mutex>
+#include <unordered_map>
+
+#include <rex/logging/log_category.h>
+
+#include "../../PortNative/paths.h"
+#include "hook.h"
+#include "mods.h"
+
+namespace {
+
+using namespace rb2::modloader;
+
+float get_float(const Memory& memory, uint32_t at) { return std::bit_cast<float>(memory.get(at)); }
+
+struct Model {
+    static constexpr uint32_t kSkeleton = 100, kBones = 104, kTurn = 272, kPoses = 176, kNextPoses = 80, kEyes = 708, kMouth = 712;
+};
+// Who wears a model: a place of the fight, which begins with a copy of what the game sets it up with.
+struct Place {
+    static constexpr uint32_t kPlaces = 8, kSize = 2284, kCharacter = 8, kCostume = 12, kDamaged = 40, kModel = 52;
+};
+
+struct Wearer {
+    uint32_t character = 0, costume = 0;  // costumes from 1 up; nobody has costume 0
+    bool damaged = false;
+    bool operator==(const Wearer&) const = default;
+};
+
+Wearer wearer_of(const Memory& memory, uint32_t model) {
+    const uint32_t battle = memory.get(0x8264C31C), fight = battle ? memory.get(battle + 60) : 0;
+    for (uint32_t place = fight; fight && place < fight + Place::kPlaces * Place::kSize; place += Place::kSize)
+        if (memory.get(place + Place::kModel) == model) return {memory.get(place + Place::kCharacter), memory.get(place + Place::kCostume) + 1, memory.get(place + Place::kDamaged) != 0};
+    return {};
+}
+
+const ModelFace* face_of(const Wearer& wearer) {
+    if (const auto* const added = GetAddedCharacters())
+        for (const auto& form : added->forms())
+            if (form.id == wearer.character) return GetModelFiles().face(form.form->mod->folder, form.form->number, wearer.costume, wearer.damaged);
+    return GetModelFiles().face({}, wearer.character, wearer.costume, wearer.damaged);
+}
+
+// A model whose face is moved: where its bones are in the model, and what it shows.
+struct Face {
+    Wearer wearer;
+    uint32_t skeleton = 0;
+    const ModelFace* file = nullptr;
+    std::vector<uint32_t> bones;  // of the model, or kNone
+    struct Region {
+        std::vector<BonePose> from, now;
+        float old = 0;  // how much of `from` is still in it
+    };
+    std::vector<Region> regions;
+    static constexpr uint32_t kNone = ~0u;
+
+    Face(const Memory& memory, uint32_t model, const Wearer& now) : wearer(now), skeleton(memory.get(model + Model::kSkeleton)), file(now.costume ? face_of(now) : nullptr) {
+        const uint32_t table = skeleton ? memory.get(skeleton + 48) : 0, count = table ? memory.get(table + 4) : 0;
+        if (!file || !count || count != memory.get(model + Model::kBones)) return;
+        size_t found = 0;
+        for (const std::string& name : file->poses.bones) {
+            uint32_t bone = 0;
+            while (bone < count && name != reinterpret_cast<const char*>(memory.base + memory.get(memory.get(table + 12) + bone * 172 + 4))) ++bone;
+            bones.push_back(bone < count ? bone : kNone), found += bone < count;
+        }
+        REXLOG_INFO("mods: {} moves {} of {} bones", utf8(file->file.filename()), found, bones.size());
+        // Another costume's face is only right if it is the same face.
+        if (file->costume == wearer.costume ? found > 0 : found == bones.size()) regions.resize(file->poses.regions.size());
+    }
+};
+std::unordered_map<uint32_t, Face> faces;  // by model
+std::mutex faces_lock;                     // the game moves its fighters on several threads
+
+void move_face(const Memory& memory, uint32_t model) {
+    const Wearer wearer = wearer_of(memory, model);
+    const std::lock_guard lock(faces_lock);
+    auto known = faces.find(model);
+    if (known == faces.end() || known->second.wearer != wearer || known->second.skeleton != memory.get(model + Model::kSkeleton))
+        known = faces.insert_or_assign(model, Face(memory, model, wearer)).first;
+    Face& face = known->second;
+    const uint32_t poses = memory.get(model + Model::kPoses + memory.get(model + Model::kTurn) % 2 * Model::kNextPoses);
+    for (size_t i = 0; poses && i < face.regions.size(); ++i) {
+        const FaceRegion& region = face.file->poses.regions[i];
+        Face::Region& shown = face.regions[i];
+        // The game's own pictures of the eyes and the mouth: which one, and how much of the last expression is still there.
+        const uint32_t pictures = memory.get(model + (region.mouth ? Model::kMouth : Model::kEyes));
+        const uint32_t player = pictures ? memory.get(pictures + 60) : 0, change = pictures ? memory.get(pictures + 56) : 0;
+        const float picture = player ? get_float(memory, player + 8) : NAN;
+        if (!std::isfinite(picture)) continue;
+        const float old = change ? get_float(memory, change + 4) : 0;
+        std::vector<BonePose> now = face.file->poses.look(region, picture);
+        if (old > shown.old + 1e-4f) shown.from = shown.now;
+        if (old > 0 && old <= 1 && shown.from.size() == now.size())
+            for (size_t b = 0; b < now.size(); ++b) now[b] = blend(now[b], shown.from[b], old);
+        shown.old = std::isfinite(old) ? old : 0;
+        for (size_t b = 0; b < now.size(); ++b) {
+            const uint32_t bone = face.bones[region.bones[b].bone];
+            if (bone == Face::kNone) continue;
+            const auto numbers = matrix(now[b]);
+            for (uint32_t n = 0; n < numbers.size(); ++n) memory.set(poses + bone * 64 + n * 4, std::bit_cast<uint32_t>(numbers[n]));
+        }
+        shown.now = std::move(now);
+    }
+}
+
+// The last step before a model's bones go to their places in the world: (model). Here the game adds what the eyes and the mouth do to them.
+extern Hook finish_bones;
+void FinishBones(PPCContext& __restrict ctx, uint8_t* base) {
+    const uint32_t model = ctx.r3.u32;
+    finish_bones.game(ctx, base);
+    if (!GetModelFiles().faces.empty()) move_face({base}, model);
+}
+Hook finish_bones{0x8212ACC8, FinishBones};
+
+Hook* const all[] = {&finish_bones};
+
+}  // namespace
+
+std::span<Hook* const> ModelExtrasHooks() { return all; }
