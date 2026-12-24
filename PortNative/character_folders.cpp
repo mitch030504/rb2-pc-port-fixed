@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <charconv>
+#include <limits>
 #include <set>
 #include <stdexcept>
 
@@ -115,6 +116,18 @@ public:
             find_content(mod);
             if (mod.content || (requested && *requested < 100)) result.mods.push_back(std::move(mod));
         }
+    }
+
+    // Single files that the player put there: Overrides/Boot, Progress, BattleCharacter, BattleMap, BattleOthers. They win over every mod.
+    void overrides() {
+        AcceptedMod mod;
+        mod.folder = modloader_ / "Overrides";
+        if (!is_folder(mod.folder) || is_link(mod.folder)) return;
+        mod.content = mod.folder;
+        mod.manifest.id = mod.manifest.name = "overrides";
+        mod.manifest.priority = std::numeric_limits<int32_t>::max();
+        find_files(mod);
+        result.mods.push_back(std::move(mod));
     }
 
     // Of the mods that replace the same file, the one with the highest priority wins; if several share it, none does.
@@ -329,6 +342,7 @@ ModFolders scan_mod_folders(const fs::path& modloader) {
     for (const fs::path& folder : folders) scanner.folder(folder, characters);
     for (const Package& package : find_packages(modloader))
         if (package.replaced_by.empty()) scanner.folder(package.folder, package.folder.parent_path());
+    scanner.overrides();
     scanner.choose_replacements();
     return std::move(scanner.result);
 }

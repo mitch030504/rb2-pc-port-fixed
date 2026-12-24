@@ -25,7 +25,7 @@ On Windows you need Microsoft's [Visual C++ runtime](https://aka.ms/vs/17/releas
 | Mods that replace game files | Work: Xbox 360 files (`.zpak` or `.pak`) and character models from the PS3 game, which are converted by themselves |
 | Mods that add characters | Work in 1P battles. On the select screen choose the character the mod is based on; its list of forms opens, and up or down switches to the added one. |
 | Mods that change a character of the game | Work: files, parameters (`.bin` or `.json`), attacks on the buttons, Power Battle costs and transformations. Forms that such a mod adds are chosen like added characters |
-| Names of a mod's attacks | A mod can name its own: `CharacterSelect/SuperAttacks/Skill_<number>_US.txt` in its folder, one line of text, where the number is the attack's (for one form only: form × 100 + attack). The Skill List and the fight show it; the character menus still show the name of the attack it is based on |
+| Small files of a mod | Names of attacks, sounds and lines, cancels and more: see [Files a mod can have](docs/MODS.md) |
 | Mods that only add a transformation or costume to another character | Skipped, as in the original port. Transformations between the forms of an added character do work |
 | PC Settings menu | Press F1, or Back and Start on a controller, at any moment: texture filtering, internal resolution, VSync without tearing, the buttons of Budokai Tenkaichi 3 in fights, instant triggers, Super Rise by pressing Ascend and Descend together, a sharper picture without the outline around fighters, softer bloom, and PlayStation button pictures (after a restart). |
 | Song list | On Map Select, Y (or Triangle) opens a list of all unlocked songs. Stay on one to hear it. |

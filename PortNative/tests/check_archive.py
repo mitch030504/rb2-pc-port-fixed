@@ -42,7 +42,7 @@ with tempfile.TemporaryDirectory() as temp:
     def run(mods):
         for mod, content in mods.items():
             for name, data in content.items():
-                path = root / "Modloader/Characters" / mod / name
+                path = root / "Modloader" / ("" if mod == "Overrides" else "Characters") / mod / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(data)
         done = subprocess.run([sys.argv[1], root / "game.iso", str(len(before)), root / "names.txt", root / "Modloader", root / "out.afs"], capture_output=True, text=True)
@@ -55,6 +55,10 @@ with tempfile.TemporaryDirectory() as temp:
     assert done.returncode == 0, done.stdout
     want = [new[0], *files[1:5], new[2], new[1]]
     for name, have, expect in zip(names, unpack(data), want): assert have == expect, name
+    own = pack(rng)
+    done, data = run({"Overrides": {"BattleCharacter/000000__003_goku_1p_i.zpak": own}})
+    want[0] = own
+    for name, have, expect in zip(names, unpack(data), want): assert have == expect, name + " with Overrides"
     (root / "names.txt").write_text("a\n")
     done, _ = run({})
     assert done.returncode == 1 and "is not the archive of this game" in done.stdout

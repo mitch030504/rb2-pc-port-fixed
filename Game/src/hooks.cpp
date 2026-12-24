@@ -6,6 +6,7 @@
 #include <cstring>
 #include <vector>
 
+#include "form_extras.h"
 #include "fps120.h"
 #include "hook.h"
 #include "mods.h"
@@ -658,7 +659,7 @@ Hook* const all[] = {&textures_ready, &save_checksum, &read_pad, &map_select, &s
 
 bool InstallHooks(const GameCode& code) {
     std::vector<Hook*> hooks(std::begin(all), std::end(all));
-    for (const auto more : {WorldEffectHooks(), PhotoModeHooks(), Fps120Hooks()}) hooks.insert(hooks.end(), more.begin(), more.end());
+    for (const auto more : {WorldEffectHooks(), PhotoModeHooks(), Fps120Hooks(), FormExtrasHooks()}) hooks.insert(hooks.end(), more.begin(), more.end());
     for (Hook* hook : hooks) {
         const GameHook* place = code.hooks;
         while (place->address && place->address != hook->address) place++;

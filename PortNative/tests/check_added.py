@@ -4,6 +4,7 @@ import json, pathlib, subprocess, sys, tempfile
 
 MOD = {"schema_version": 4, "id": 304, "name": "Mixed Fighter", "extends": "rb2:characters/007", "forms": [
     {"id": 304, "name": "Base", "model": "rb2:characters/012", "audio": {"voice": "local:voice", "voice_layout": "rb2:voices/012"}}, {"id": 306, "name": "Second Form", "model": "rb2:characters/005"}]}
+MOD["forms"][0]["transformer"] = {"branches": [{"destination_id": 306, "ki_cost": 30, "animation": 0, "state": 0, "start_voice": False, "arrival_face": False}]}
 MOD["forms"][0].update(power_battle={"default": 17}, presets=[{"name": "P", "items": [None] * 10, "skills": [2, 6, 3, 7, 9]}] * 4)
 # A changed base game character with a form more: its own rows get the mod's values, the new form is added.
 EDIT = {"schema_version": 4, "id": 5, "name": "Changed", "extends": "rb2:characters/005", "parameters": "local:p.json", "forms": [{"id": 5, "name": "Base", "model": "rb2:characters/005", "power_battle": {"default": 4}}, {"id": 310, "name": "New Form", "model": "rb2:characters/011", "parameters": "local:bad.json"}]}
@@ -28,6 +29,14 @@ with tempfile.TemporaryDirectory() as temp:
     # for one form, for all forms, one that the form's own replaces, another character's, broken text, nothing
     for name, text in (("30402", b"\xef\xbb\xbfHi \xc3\xa9\r\nmore"), ("0003", b"All"), ("0002", b"no"), ("30502", b"no"), ("0004", b"\xff\xfe"), ("0005", b"")):
         (texts / f"Skill_{name}_US.txt").write_bytes(text)
+    # Files for one form, and for all of them where the form has none. The second form's cancels are too short.
+    form = folder / "Forms/306_second"
+    form.mkdir(parents=True)
+    (folder / "sounds.json").write_text(json.dumps({"transformation_sound": 4, "interactions": {"intro": [[1, 20, 2], [306, 21], [555, 1]], "victory": [[310, 30]]}}))
+    (form / "sounds.json").write_text(json.dumps({"transformation_sounds": [-1, 11]}))
+    (folder / "transformation.json").write_text('{"whole_loop": true}')
+    (folder / "cancels.json").write_text(json.dumps({"cancel": [258, *[0] * 30, 7]}))
+    (form / "cancels.json").write_text(json.dumps({"cancel": [1]}))
     other = pathlib.Path(temp, "Characters/005_changed_0")
     other.mkdir()
     (other / "character.json").write_text(json.dumps(EDIT))
@@ -42,8 +51,13 @@ with tempfile.TemporaryDirectory() as temp:
 assert done.returncode == 0, done.stdout
 lines = done.stdout.splitlines()
 ignored = [line for line in lines if line.startswith("attack_name_ignored")]
-assert len(ignored) == 2, ignored
+assert len(ignored) == 2, done.stdout
 lines = [line for line in lines if line not in ignored]
+extras = [line for line in lines if " extras: " in line or line.startswith("form_file_ignored")]
+assert extras == ["form_file_ignored cancel must have 32 numbers",
+                  "101 extras: sounds" + " 4" * 12 + ", intro 1 20 2, intro 102 21 1, victory 103 30 1, to 102 quiet 1001, loop 1, cancels 15 of 16: 258 7",
+                  "102 extras: sounds -1 11, loop 1, cancels 0"], extras
+lines = [line for line in lines if line not in extras]
 assert lines[:3] == ["101 from 7: Mixed Fighter/Base", "102 from 7: Mixed Fighter/Second Form", "103 from 5: Changed/New Form"], lines[:3]
 # Parameters: bytes that a mod changes in rows of the base game, then the start of the added rows.
 assert lines[3:5] == ["5: 0=1 1=2 2=3 3=4 4=63 5=192 6=0 7=0 140=9 146=1 147=2", "9: 147=77"], lines[3:5]

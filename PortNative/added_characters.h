@@ -28,6 +28,26 @@ struct AttackName {
     std::string name;
 };
 
+// What the fight does differently for a form. Most of it is in small files: sounds.json, cancels.json, transformation.json.
+struct FormExtras {
+    struct Line {
+        uint32_t opponent = 0;  // its number in the game
+        uint32_t line = 0, order = 1;  // order 2: the opponent speaks first
+    };
+    // From character.json: what the game leaves out when it turns into this one, because the mod's animation has its own.
+    struct Quiet {
+        uint32_t destination = 0;
+        bool start_voice = false, arrival_voice = false, start_face = false, arrival_face = false;
+    };
+    uint32_t id = 0;
+    std::vector<Quiet> quiet;
+    std::vector<int32_t> transformation_sounds;  // for each effect of a transformation: whose sounds it has. 11 is none, below 0 its own
+    std::vector<Line> intro, victory;
+    std::vector<uint16_t> cancels;  // which action may break off which: 32 sets of bits
+    uint32_t cancel_row = 0;        // where these are in the game's table
+    bool whole_loop = false;        // the waiting part of a transformation plays to its end
+};
+
 // Where a file is that the game asks for by a number from 101 up.
 struct AddedFile {
     std::filesystem::path mod;  // a file of the mod, or empty:
@@ -53,13 +73,16 @@ public:
     // The number of the text with the mod's name for an attack, or 0.
     uint32_t attack_name(uint32_t id, uint32_t attack) const;
 
+    // Null if there is nothing.
+    const FormExtras* extras(uint32_t id) const;
+
     // `path` as the game asks for it, "battle\\character\\common\\chara_101_common_m.pak". Both empty for other files.
     AddedFile find(const std::string& path) const;
     // The mod's own voice for "sound\\US\\character\\cv_101502_us.adx". `name` is what the archive calls the file that find() gave,
     // such as "Goku_0_502_US.adx": mods use those names. Empty if the mod has none.
     std::filesystem::path find_voice(const std::string& path, const std::string& name) const;
 
-    static constexpr uint32_t kGameAttackNames = 353;
+    static constexpr uint32_t kGameAttackNames = 353, kGameCancelRows = 15;
     static constexpr uint32_t kFirst = 101, kLast = 127;  // ponytail: the game keeps characters in signed bytes, so 27 forms at most
     static constexpr size_t kNameSize = 64;  // the names are behind the last row of the menus' first table: for each form two, in UTF-16
     static constexpr size_t kNamesAt = (kLast + 1) * 56;
@@ -68,7 +91,10 @@ private:
     std::vector<AddedForm> forms_, edited_;
     std::list<RegisteredForm> bare_;
     std::vector<AttackName> attack_names_;
+    std::vector<FormExtras> extras_;
     std::vector<Diagnostic> diagnostics_;
+    void read_extras(const AddedForm& form);
+    uint8_t number_in_game(uint32_t in_mod) const;
     void read_attack_names(const AddedForm& form);
     Bytes transformer_row(const AddedForm& form) const;
     void add_transformers(Bytes& table) const;

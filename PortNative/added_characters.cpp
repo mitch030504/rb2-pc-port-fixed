@@ -22,7 +22,7 @@ using Part = PartSource PartSources::*;
 
 constexpr uint32_t kBaseCharacters = 100;
 constexpr uint8_t kNobody = 100;
-constexpr size_t kDefinitionRow = 56, kParameterRow = 148, kTransformerRow = 33, kSpecialRow = 92;
+constexpr size_t kDefinitionRow = 56, kParameterRow = 148, kTransformerRow = 33, kSpecialRow = 92, kCancelRow = 64;
 
 const Form* config_of(const AddedForm& added) {
     const auto& config = added.form->mod->config;
@@ -169,7 +169,82 @@ AddedCharacters::AddedCharacters(const CharacterRegistry& registry) {
         }
     }
     for (const auto* list : {&edited_, &forms_})
-        for (const AddedForm& form : *list) read_attack_names(form);
+        for (const AddedForm& form : *list) read_attack_names(form), read_extras(form);
+}
+
+uint8_t AddedCharacters::number_in_game(uint32_t in_mod) const {
+    for (const AddedForm& form : forms_)
+        if (form.form->number == in_mod) return uint8_t(form.id);
+    return in_mod < kBaseCharacters ? uint8_t(in_mod) : kNobody;
+}
+
+const FormExtras* AddedCharacters::extras(uint32_t id) const {
+    const auto found = std::ranges::find(extras_, id, &FormExtras::id);
+    return found == extras_.end() ? nullptr : &*found;
+}
+
+// The files are in Forms/<number>_<name>, or for all forms in the mod's folder.
+void AddedCharacters::read_extras(const AddedForm& added) {
+    using nlohmann::json;
+    const AcceptedMod& mod = *added.form->mod;
+    std::vector<fs::path> folders;
+    std::error_code error;
+    for (const auto& entry : fs::directory_iterator(mod.folder / "Forms", error))
+        if (utf8(entry.path().filename()).starts_with(std::to_string(added.form->number) + "_")) folders.push_back(entry.path());
+    folders.push_back(mod.folder);
+
+    FormExtras extras{added.id};
+    bool any = false;
+    const auto read = [&](const char* name, const std::function<void(const json&, FormExtras&)>& take) {
+        for (const fs::path& folder : folders) {
+            const fs::path file = folder / name;
+            if (!is_own_file(file, mod.folder)) continue;
+            try {
+                std::ifstream stream(file, std::ios::binary);
+                FormExtras more = extras;
+                take(json::parse(stream), more);
+                extras = std::move(more), any = true;
+            } catch (const std::exception& e) {
+                if (std::ranges::find(diagnostics_, file, &Diagnostic::path) == diagnostics_.end()) diagnostics_.push_back({"form_file_ignored", mod.manifest.id, e.what(), file});
+            }
+            return;
+        }
+    };
+    const auto whole = [](const json& value, int64_t from, int64_t to) {
+        if (!value.is_number_integer() || value.get<int64_t>() < from || value.get<int64_t>() > to) throw std::runtime_error("a number is missing or does not fit");
+        return value.get<int64_t>();
+    };
+    read("sounds.json", [&](const json& root, FormExtras& to) {
+        constexpr size_t kEffects = 12;
+        if (root.contains("transformation_sounds")) {
+            if (root["transformation_sounds"].size() > kEffects) throw std::runtime_error("transformation_sounds has more than 12 numbers");
+            for (const json& sound : root["transformation_sounds"]) to.transformation_sounds.push_back(int32_t(whole(sound, INT32_MIN, 11)));
+        } else if (root.contains("transformation_sound")) to.transformation_sounds.assign(kEffects, int32_t(whole(root["transformation_sound"], INT32_MIN, 11)));
+        const auto lines = [&](const json& list, std::vector<FormExtras::Line>& lines) {
+            for (const json& line : list) {
+                const uint32_t opponent = number_in_game(uint32_t(whole(line.at(0), 0, UINT32_MAX)));
+                const FormExtras::Line read{opponent, uint32_t(whole(line.at(1), 0, UINT8_MAX)), line.size() > 2 ? uint32_t(whole(line[2], 1, 2)) : 1};
+                if (opponent != kNobody) lines.push_back(read);
+            }
+        };
+        if (!root.contains("interactions")) return;
+        const json& interactions = root["interactions"];
+        if (interactions.contains("intro")) lines(interactions["intro"], to.intro);
+        if (interactions.contains("victory")) lines(interactions["victory"], to.victory);
+    });
+    read("cancels.json", [&](const json& root, FormExtras& to) {
+        const json& sets = root.at("cancel");
+        if (sets.size() != kCancelRow / 2) throw std::runtime_error("cancel must have 32 numbers");
+        for (const json& set : sets) to.cancels.push_back(uint16_t(whole(set, 0, UINT16_MAX)));
+    });
+    read("transformation.json", [&](const json& root, FormExtras& to) { to.whole_loop = root.value("whole_loop", false); });
+    if (added.form->transformer)
+        for (const TransformBranch& branch : added.form->transformer->branches) {
+            const auto off = [](const std::optional<bool>& own) { return !own.value_or(true); };
+            const FormExtras::Quiet quiet{number_in_game(branch.destination_id), off(branch.start_voice), off(branch.arrival_voice), off(branch.start_face), off(branch.arrival_face)};
+            if (quiet.start_voice || quiet.arrival_voice || quiet.start_face || quiet.arrival_face) extras.quiet.push_back(quiet), any = true;
+        }
+    if (any) extras_.push_back(std::move(extras));
 }
 
 // CharacterSelect/SuperAttacks/Skill_<number>_US.txt. The number is that of the attack, or 100 times the character's number more.
@@ -230,11 +305,7 @@ Bytes AddedCharacters::transformer_row(const AddedForm& added) const {
     std::vector<const AddedForm*> family;
     for (const AddedForm& other : forms_)
         if (other.form->character == added.form->character) family.push_back(&other);
-    const auto number = [&](uint32_t in_mod) -> uint8_t {
-        for (const AddedForm& other : forms_)
-            if (other.form->number == in_mod) return uint8_t(other.id);
-        return in_mod < kBaseCharacters ? uint8_t(in_mod) : kNobody;
-    };
+    const auto number = [&](uint32_t in_mod) { return number_in_game(in_mod); };
 
     Bytes row(kTransformerRow, 0);
     row[0] = uint8_t(family.front()->id);
@@ -355,6 +426,12 @@ void AddedCharacters::extend_fight_file(PackedFile& file) {
     for (const AddedForm& added : forms_) set_row(rows, kSpecialRow, added.id, special, added.donor);
     specials.resize(4);
     specials.insert(specials.end(), rows.begin(), rows.end());
+    Bytes& cancels = part_named(tables, "db_op_prm_resident_cancel_info", kGameCancelRows * kCancelRow).data;
+    for (FormExtras& own : extras_) {
+        if (own.cancels.empty()) continue;
+        own.cancel_row = uint32_t(cancels.size() / kCancelRow);
+        for (const uint16_t set : own.cancels) cancels.push_back(uint8_t(set >> 8)), cancels.push_back(uint8_t(set));
+    }
     add_transformers(part_named(tables, "db_op_prm_resident_transformer_i", kBaseCharacters * kTransformerRow).data);
     packed.data = pack(tables);
 }

@@ -21,6 +21,7 @@ int main(int argc, char** argv) try {
         tables.parts.push_back(std::move(part));
     }
     tables.parts.push_back({{}, "db_op_prm_resident_skill.dat", Bytes(4 + 100 * 92, 5)});
+    tables.parts.push_back({{}, "db_op_prm_resident_cancel_info.d", Bytes(15 * 64, 6)});
     const PackedFile before = tables;
     PackedFile file{1, 2048, {{{}, "operate_resident_param.pak", pack(tables)}}};
     added.extend_fight_file(file);
@@ -72,6 +73,21 @@ int main(int argc, char** argv) try {
         for (size_t i = 0; i + 1 < text.size() && (text[i] || text[i + 1]); i += 2) std::printf(" %x", text[i] | text[i + 1] << 8);
         std::printf("\n");
     }
+    // What the fight does differently for a form.
+    const Bytes& cancels = after.parts.at(3).data;
+    for (const auto& list : {added.edited(), added.forms()})
+        for (const auto& form : list) {
+            const FormExtras* const own = added.extras(form.id);
+            if (!own) continue;
+            std::printf("%u extras: sounds", own->id);
+            for (const int32_t sound : own->transformation_sounds) std::printf(" %d", sound);
+            for (const auto& [name, lines] : {std::pair{"intro", &own->intro}, {"victory", &own->victory}})
+                for (const auto& line : *lines) std::printf(", %s %u %u %u", name, line.opponent, line.line, line.order);
+            for (const auto& q : own->quiet) std::printf(", to %u quiet %d%d%d%d", q.destination, q.start_voice, q.arrival_voice, q.start_face, q.arrival_face);
+            std::printf(", loop %d, cancels %u", own->whole_loop, own->cancel_row);
+            if (own->cancel_row) std::printf(" of %zu: %u %u", cancels.size() / 64, cancels.at(own->cancel_row * 64) << 8 | cancels.at(own->cancel_row * 64 + 1), cancels.at(own->cancel_row * 64 + 63));
+            std::printf("\n");
+        }
     for (int i = 2; i < argc; ++i) {
         const AddedFile found = added.find(argv[i]);
         const std::string path = argv[i];
