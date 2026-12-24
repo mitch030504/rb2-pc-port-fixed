@@ -13,6 +13,8 @@
 #include "photo_mode.h"
 #include "unlock.h"
 #include "world_effects.h"
+#include <rex/kernel/heap.h>
+#include <rex/kernel/thread_state.h>
 
 // Added characters: the menus and the save file know only the base game's 100, so there an added one stands behind the
 // character it starts from. In the strip of forms, up and down switch to it. Only the fight gets its own number.
@@ -222,6 +224,8 @@ void EnterFight(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook enter_fight{0x822C3848, EnterFight};
 
+uint32_t of_side(const Memory& memory, uint32_t first, uint32_t side) { return memory.get(memory.get(memory.get(0x8264C31C) + 60) + first + side * 4); }
+
 // The list of what a fighter can turn into. The game leaves out all numbers from 100 up, so they are filled in behind it.
 // Whether a form is unlocked is not asked: the save file does not know them.
 Hook next_form{0x82193C78, nullptr}, form_record{0x82193988, nullptr}, loaded_record{0x821937E0, nullptr}, same_record{0x821938A0, nullptr},
@@ -276,6 +280,28 @@ void AttackNames(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook attack_names{0x8226B928, AttackNames};
 
+// The course of a rush attack: (attack) with its side in +24. The table knows the base game's characters only, and the game reads on
+// through nothing when an added one is not in it.
+extern Hook find_rush;
+void FindRush(PPCContext& __restrict ctx, uint8_t* base) {
+    const Memory memory{base};
+    const uint32_t attack = ctx.r3.u32, side = memory.get(attack + 24);
+    const uint32_t at = side < 2 && GetAddedCharacters() ? of_side(memory, 18556, side) + 36 : 0;
+    const auto* const form = at ? added_form(memory.get(at)) : nullptr;
+    if (!form) return find_rush.game(ctx, base);
+    uint32_t row = 0;
+    for (const uint32_t character : {form->attacks, form->donor})
+        if (!row) memory.set(at, character), row = call(find_rush, ctx, base, {attack});
+    memory.set(at, form->id);
+    static uint32_t nothing = 0;  // a course without steps
+    if (!row && !nothing) {
+        nothing = rex::kernel::ThreadState::Get()->GetAddressSpace()->SystemHeapAlloc(100, 4);
+        for (uint32_t i = 0; i < 100; i += 4) memory.set(nothing + i, i % 12 == 8 ? 0xFFFF0000 : 0);
+    }
+    ctx.r3.u64 = row ? row : nothing;
+}
+Hook find_rush{0x821CD600, FindRush};
+
 // After a fight: marks in the save file who took part. That has room for the base game's characters only, and would write behind them.
 extern Hook remember_fighters;
 void RememberFighters(PPCContext& __restrict ctx, uint8_t* base) {
@@ -326,7 +352,6 @@ bool can_rise(const Memory& memory, uint32_t input) {
     const uint32_t mode = memory.get(memory.get(0x8264C384) + 16);
     return SuperRiseAssist() && mode != 7 && mode != 8 && memory.get(input + Input::kSource) == 1 && memory.get(input + Input::kSide) < 2;
 }
-uint32_t of_side(const Memory& memory, uint32_t first, uint32_t side) { return memory.get(memory.get(memory.get(0x8264C31C) + 60) + first + side * 4); }
 
 // Turns the buttons of a side into commands: (input).
 extern Hook find_commands;
@@ -519,7 +544,7 @@ void TexturesReady(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook textures_ready{0x823BF058, TexturesReady};
 
-Hook* const all[] = {&textures_ready, &save_checksum, &read_pad, &map_select, &song_title, &play_song, &play_sound, &draw_bloom, &shrink_scene, &lay_over_scene, &set_pixel_centre, &draw, &find_commands, &change_state, &state_message, &move_fighters, &find_file, &place_of_file, &make_room, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &find_forms, &strip_open, &strip_update, &strip_move, &strip_confirm, &enter_fight, &next_form, &form_record, &loaded_record, &same_record, &find_display, &is_forbidden, &form_menu, &attack_names, &remember_fighters};
+Hook* const all[] = {&textures_ready, &save_checksum, &read_pad, &map_select, &song_title, &play_song, &play_sound, &draw_bloom, &shrink_scene, &lay_over_scene, &set_pixel_centre, &draw, &find_commands, &change_state, &state_message, &move_fighters, &find_file, &place_of_file, &make_room, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &find_forms, &strip_open, &strip_update, &strip_move, &strip_confirm, &enter_fight, &next_form, &form_record, &loaded_record, &same_record, &find_display, &is_forbidden, &form_menu, &attack_names, &find_rush, &remember_fighters};
 
 }  // namespace
 

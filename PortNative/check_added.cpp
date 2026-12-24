@@ -11,7 +11,7 @@ using namespace rb2::modloader;
 int main(int argc, char** argv) try {
     const auto folders = scan_mod_folders(argv[1]);
     const CharacterRegistry registry = register_characters(folders.mods);
-    const AddedCharacters added(registry);
+    AddedCharacters added(registry);
     for (const auto& form : added.forms()) std::printf("%u from %u: %s/%s\n", form.id, form.donor, form.name.c_str(), form.form_name.c_str());
 
     PackedFile tables{1, 16, {}};
@@ -20,6 +20,7 @@ int main(int argc, char** argv) try {
         for (int i = 0; i < 100; ++i) part.data.insert(part.data.end(), size_t(size), uint8_t(i));
         tables.parts.push_back(std::move(part));
     }
+    tables.parts.push_back({{}, "db_op_prm_resident_skill.dat", Bytes(4 + 100 * 92, 5)});
     const PackedFile before = tables;
     PackedFile file{1, 2048, {{{}, "operate_resident_param.pak", pack(tables)}}};
     added.extend_fight_file(file);
@@ -27,12 +28,36 @@ int main(int argc, char** argv) try {
     for (size_t t = 0; t < 2; ++t) {
         const Bytes &from = before.parts[t].data, &to = after.parts.at(t).data;
         const size_t row = from.size() / 100;
-        if (after.parts[t].name != before.parts[t].name || to.size() != row * 128 || !std::equal(from.begin(), from.end(), to.begin())) throw std::runtime_error("the base game's rows changed");
+        if (after.parts[t].name != before.parts[t].name || to.size() != row * 128) throw std::runtime_error("wrong size");
+        for (size_t i = 0; i < from.size(); ++i)
+            if (from[i] != to[i] && std::ranges::find(added.edited(), i / row, &AddedForm::id) == added.edited().end()) throw std::runtime_error("the base game's rows changed");
+        for (const auto& form : added.edited()) {
+            std::printf("%u:", form.id);
+            for (size_t i = 0; i < row; ++i)
+                if (from[form.id * row + i] != to[form.id * row + i]) std::printf(" %zu=%u", i, to[form.id * row + i]);
+            std::printf("\n");
+        }
         for (const auto& form : added.forms()) {
             for (size_t i = 0; i < std::min<size_t>(row, 19); ++i) std::printf("%u ", to[form.id * row + i]);
             std::printf("\n");
         }
     }
+    if (after.parts.at(2).data != Bytes(4 + 128 * 92, 5)) throw std::runtime_error("wrong table of skills");
+    for (const auto* list : {&folders.diagnostics, &registry.diagnostics, &added.diagnostics()})
+        for (const auto& d : *list) std::printf("%s %s\n", d.status.c_str(), d.message.c_str());
+
+    // The menus' table: which words of the rows differ from those of the character they come from.
+    PackedFile menus{1, 16, {{{}, "game_resident_character_param.dat", Bytes(100 * 56, 1)}, {{}, "game_resident_transformer_info.dat", Bytes(100 * 33, 1)}}};
+    PackedFile menu_file{1, 2048, {{{}, "game_resident_param_m.pak", pack(menus)}}};
+    added.extend_menu_file(menu_file);
+    const Bytes menu = read_nested_file(menu_file.parts.at(0).data).parts.at(0).data;
+    for (const auto& list : {added.edited(), added.forms()})
+        for (const auto& form : list) {
+            std::printf("%u:", form.id);
+            for (size_t i = 0; i < 14; ++i)
+                if (const uint32_t word = read_u32(menu, form.id * 56 + i * 4); word != 0x01010101) std::printf(" %zu=%u", i, word);
+            std::printf("\n");
+        }
     for (int i = 2; i < argc; ++i) {
         const AddedFile found = added.find(argv[i]);
         const std::string path = argv[i];

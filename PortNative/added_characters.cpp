@@ -1,13 +1,16 @@
 #include "added_characters.h"
 
 #include <algorithm>
+#include <bit>
 #include <fstream>
 #include <functional>
 #include <iterator>
+#include <map>
 #include <stdexcept>
 
 #include "asset_name.h"
 #include "paths.h"
+#include "third_party/nlohmann/json.hpp"
 
 namespace rb2::modloader {
 namespace {
@@ -17,7 +20,7 @@ using Part = PartSource PartSources::*;
 
 constexpr uint32_t kBaseCharacters = 100;
 constexpr uint8_t kNobody = 100;
-constexpr size_t kDefinitionRow = 56, kParameterRow = 148, kTransformerRow = 33;
+constexpr size_t kDefinitionRow = 56, kParameterRow = 148, kTransformerRow = 33, kSpecialRow = 92;
 
 const Form* config_of(const AddedForm& added) {
     const auto& config = added.form->mod->config;
@@ -65,6 +68,51 @@ void put_name(Bytes& table, size_t at, const std::string& name) {
     for (const char16_t c : wide.substr(0, AddedCharacters::kNameSize / 2 - 2)) put(c);
 }
 
+// A character's parameters as .json. `source_id` is the character that everything not named comes from, `bytes` the whole row,
+// `fields` have names, `patches` have places.
+Bytes parameters_from_json(const fs::path& file, const Bytes& table, uint32_t source) {
+    using nlohmann::json;
+    std::ifstream stream(file, std::ios::binary);
+    const json root = json::parse(stream);
+    if (root.at("schema_version") != 1) throw std::runtime_error("schema_version must be 1");
+    if (root.contains("source_id")) source = root["source_id"].get<uint32_t>();
+    if (source >= kBaseCharacters) throw std::runtime_error("source_id must be 0 through 99");
+    Bytes row(table.begin() + ptrdiff_t(source * kParameterRow), table.begin() + ptrdiff_t((source + 1) * kParameterRow));
+    const auto write = [&](const json& bytes, size_t at) {
+        if (at > row.size() || bytes.size() > row.size() - at) throw std::runtime_error("the bytes do not fit");
+        for (const json& byte : bytes) {
+            if (!byte.is_number_unsigned() || byte.get<uint64_t>() > 255) throw std::runtime_error("bytes must be 0 through 255");
+            row[at++] = byte.get<uint8_t>();
+        }
+    };
+    if (root.contains("bytes")) {
+        if (root["bytes"].size() != row.size()) throw std::runtime_error("bytes must have 148 numbers");
+        write(root["bytes"], 0);
+    }
+    enum Type { kByte, kWord, kFloat };
+    struct Field { size_t at; Type type; };
+    static const std::map<std::string, Field> kFields = {
+        {"health", {0, kWord}}, {"height", {4, kFloat}}, {"camera_cutscene", {4, kFloat}}, {"camera_height", {8, kFloat}}, {"camera_idle", {8, kFloat}}, {"hit_box", {12, kFloat}},
+        {"effect_scale", {16, kFloat}}, {"aura_idle", {28, kFloat}}, {"aura_dash", {32, kFloat}}, {"aura_charge", {36, kFloat}}, {"lightning_size", {44, kByte}}, {"lightning_color", {45, kByte}},
+        {"glow", {115, kByte}}, {"glow_lightning", {115, kByte}}, {"voice_profile", {140, kByte}}, {"attack_pursuit_profile", {141, kByte}}};
+    if (root.contains("fields"))
+        for (const auto& [name, value] : root["fields"].items()) {
+            Field field{};
+            const uint32_t costume = uint32_t(name.back() - '0');
+            if (const auto known = kFields.find(name); known != kFields.end()) field = known->second;
+            else if (costume < 8 && name == "damage_costume_" + std::to_string(costume)) field = {20 + costume, kByte};
+            else if (costume < 8 && name == "costume_tint_" + std::to_string(costume)) field = {116 + costume * 4, kWord};
+            else throw std::runtime_error("unknown field " + name);
+            if (field.type == kFloat) write_u32(row, field.at, std::bit_cast<uint32_t>(value.get<float>()));
+            else if (!value.is_number_unsigned() || value.get<uint64_t>() > (field.type == kByte ? 255 : UINT32_MAX)) throw std::runtime_error(name + " is not a number that fits");
+            else if (field.type == kByte) row[field.at] = value.get<uint8_t>();
+            else write_u32(row, field.at, value.get<uint32_t>());
+        }
+    if (root.contains("patches"))
+        for (const json& patch : root["patches"]) write(patch.at("bytes"), patch.at("offset").get<uint32_t>());
+    return row;
+}
+
 std::string three_digits(uint32_t number) {
     const std::string text = std::to_string(number);
     return std::string(text.size() < 3 ? 3 - text.size() : 0, '0') + text;
@@ -73,24 +121,35 @@ std::string three_digits(uint32_t number) {
 }  // namespace
 
 AddedCharacters::AddedCharacters(const CharacterRegistry& registry) {
-    for (const auto& [id, mod] : registry.added) {
+    std::vector<std::pair<uint32_t, const AcceptedMod*>> characters(registry.added.begin(), registry.added.end());
+    // A base game character that a mod changes keeps its rows and gets the mod's values; what the mod adds to it are forms like any others.
+    for (const auto& [id, mods] : registry.edited) characters.emplace_back(id, mods.back());
+    for (const auto& [id, mod] : characters) {
         std::vector<const RegisteredForm*> own;
         for (const RegisteredForm& form : registry.forms)
-            if (form.character == id && form.mod == mod) own.push_back(&form);
+            if (form.character == id && form.mod == mod) {
+                if (form.number >= kBaseCharacters || id >= kBaseCharacters) own.push_back(&form);
+                else edited_.push_back({form.number, form.number, form.number, form.number, {}, {}, &form});
+            }
         if (own.size() > kLast + 1 - kFirst - forms_.size()) {
             diagnostics_.push_back({"added_character_skipped", mod->manifest.id, "the game has room for 27 added forms", mod->folder});
             continue;
         }
+        if (id < kBaseCharacters && std::ranges::none_of(registry.forms, [&](const RegisteredForm& form) { return form.mod == mod; })) {
+            bare_.push_back({id, 0, id, mod});  // it has no list of forms
+            edited_.push_back({id, id, id, id, {}, {}, &bare_.back()});
+        }
+        if (own.empty()) continue;
         const size_t first = forms_.size();
         for (const RegisteredForm* form : own) {
             AddedForm added{uint32_t(kFirst + forms_.size()), 0, 0, 0, mod->config ? mod->config->name : mod->manifest.name, {}, form};
-            if (const Form* config = config_of(added); config && own.size() > 1) added.form_name = config->name;
+            if (const Form* config = config_of(added); config && (own.size() > 1 || id < kBaseCharacters)) added.form_name = config->name;
             forms_.push_back(added);
         }
         // All forms are in the menus with the same character.
         AddedForm& start = forms_[first];
         const auto from = mod->sources ? mod->sources->extends : mod->manifest.character.clone_from_id;
-        const uint32_t donor = from.value_or(base_of(start, {&PartSources::parameters, &PartSources::moveset, &PartSources::model}));
+        const uint32_t donor = id < kBaseCharacters ? id : from.value_or(base_of(start, {&PartSources::parameters, &PartSources::moveset, &PartSources::model}));
         for (size_t i = first; i < forms_.size(); ++i) {
             forms_[i].donor = donor < kBaseCharacters ? donor : 0;
             const uint32_t icon = base_of(forms_[i], {&PartSources::hud, &PartSources::character_select, &PartSources::model});
@@ -156,9 +215,11 @@ Bytes AddedCharacters::transformer_row(const AddedForm& added) const {
 void AddedCharacters::add_transformers(Bytes& table) const {
     grow(table, kTransformerRow);
     for (const AddedForm& added : forms_) set_row(table, kTransformerRow, added.id, transformer_row(added), 0);
+    for (const AddedForm& edited : edited_)
+        if (edited.form->transformer) set_row(table, kTransformerRow, edited.id, transformer_row(edited), 0);
 }
 
-void AddedCharacters::extend_menu_file(PackedFile& file) const {
+void AddedCharacters::extend_menu_file(PackedFile& file) {
     auto& packed = part_named(file, "game_resident_param_m");
     PackedFile tables = read_nested_file(packed.data);
     bool names = true;
@@ -166,16 +227,19 @@ void AddedCharacters::extend_menu_file(PackedFile& file) const {
         if (!part.name.starts_with("game_resident_character_param") || part.data.size() != kBaseCharacters * kDefinitionRow) continue;
         const Bytes original = part.data;
         grow(part.data, kDefinitionRow);
-        for (const AddedForm& added : forms_) {
-            set_row(part.data, kDefinitionRow, added.id, original, added.donor);
+        const auto define = [&](const AddedForm& added) {
             const size_t row = added.id * kDefinitionRow;
             if (const PartSource* aura = part_of(added, &PartSources::aura)) {
                 const uint32_t from = aura->base.value_or(added.donor);
                 write_u32(part.data, row, aura->local ? added.id : aura->aura_type ? from : read_u32(original, from * kDefinitionRow));
             }
-            if (const Form* form = config_of(added); form && !form->presets.empty())
-                for (size_t i = 0; i < 5; ++i) write_u32(part.data, row + 8 + i * 4, form->presets[0].skills[i]);
-        }
+            const Form* const form = config_of(added);
+            if (form && !form->presets.empty())
+                for (size_t i = 0; i < 5; ++i) write_u32(part.data, row + 4 + i * 4, form->presets[0].skills[i]);
+            if (form && form->power_battle) write_u32(part.data, row + 40, form->power_battle->standard);
+        };
+        for (const AddedForm& edited : edited_) define(edited);
+        for (const AddedForm& added : forms_) set_row(part.data, kDefinitionRow, added.id, original, added.donor), define(added);
         if (names) {
             part.data.resize(kNamesAt + forms_.size() * 2 * kNameSize);
             for (const AddedForm& added : forms_) {
@@ -191,21 +255,40 @@ void AddedCharacters::extend_menu_file(PackedFile& file) const {
     packed.data = pack(tables);
 }
 
-void AddedCharacters::extend_fight_file(PackedFile& file) const {
+void AddedCharacters::extend_fight_file(PackedFile& file) {
     auto& packed = part_named(file, "operate_resident_param");
     PackedFile tables = read_nested_file(packed.data);
     Bytes& parameters = part_named(tables, "db_op_prm_resident_character_inf", kBaseCharacters * kParameterRow).data;
     const Bytes original = parameters;
     grow(parameters, kParameterRow);
-    for (const AddedForm& added : forms_) {
+    const auto define = [&](const AddedForm& added) {
         set_row(parameters, kParameterRow, added.id, original, base_of(added, {&PartSources::parameters}));
         const PartSource* const own = part_of(added, &PartSources::parameters);
-        if (!own || !own->local) continue;
-        // ponytail: the original also reads this row from a .json; add that when a mod turns up that uses it
-        std::ifstream stream(*own->local, std::ios::binary);
-        const Bytes row{std::istreambuf_iterator<char>(stream), {}};
-        if (row.size() == kParameterRow) set_row(parameters, kParameterRow, added.id, row, 0);
-    }
+        const AcceptedMod& mod = *added.form->mod;
+        fs::path from = own && own->local ? *own->local : fs::path{};
+        if (!mod.sources && mod.manifest.character.parameter_record) from = mod.folder / from_utf8(*mod.manifest.character.parameter_record);
+        if (from.empty()) return;
+        try {
+            if (lower(utf8(from.extension())) == ".json")
+                return set_row(parameters, kParameterRow, added.id, parameters_from_json(from, original, base_of(added, {&PartSources::parameters})), 0);
+            std::ifstream stream(from, std::ios::binary);
+            const Bytes row{std::istreambuf_iterator<char>(stream), {}};
+            if (row.size() != kParameterRow) throw std::runtime_error("it must have 148 bytes");
+            set_row(parameters, kParameterRow, added.id, row, 0);
+        } catch (const std::exception& error) {
+            diagnostics_.push_back({"parameters_ignored", mod.manifest.id, error.what(), from});
+        }
+    };
+    for (const AddedForm& edited : edited_) define(edited);
+    for (const AddedForm& added : forms_) define(added);
+    // The special skill of each character, taken by its number; the number of rows is in front.
+    Bytes& specials = part_named(tables, "db_op_prm_resident_skill.", 4 + kBaseCharacters * kSpecialRow).data;
+    Bytes rows(specials.begin() + 4, specials.end());
+    const Bytes special = rows;
+    grow(rows, kSpecialRow);
+    for (const AddedForm& added : forms_) set_row(rows, kSpecialRow, added.id, special, added.donor);
+    specials.resize(4);
+    specials.insert(specials.end(), rows.begin(), rows.end());
     add_transformers(part_named(tables, "db_op_prm_resident_transformer_i", kBaseCharacters * kTransformerRow).data);
     packed.data = pack(tables);
 }

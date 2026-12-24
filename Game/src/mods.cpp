@@ -153,7 +153,7 @@ void collect_files() {
 }
 
 // Writes the game's tables with the added characters in them, and gives the file.
-fs::path write_tables(const mods::Bytes& original, const fs::path& cache, const char* name, void (mods::AddedCharacters::*extend)(mods::PackedFile&) const) {
+fs::path write_tables(const mods::Bytes& original, const fs::path& cache, const char* name, void (mods::AddedCharacters::*extend)(mods::PackedFile&)) {
     mods::PackedFile file = mods::read_packed_data(original);
     (added.characters.get()->*extend)(file);
     const mods::Bytes bytes = mods::pack(file);
@@ -204,11 +204,11 @@ std::shared_ptr<IFileSystemProvider> FindMods(const fs::path& game, const fs::pa
     added.registry = mods::register_characters(added.folders.mods);
     added.characters = std::make_unique<mods::AddedCharacters>(added.registry);
     const auto& found = added.folders;
-    for (const auto* list : std::initializer_list<const std::vector<mods::Diagnostic>*>{&added.folders.diagnostics, &added.registry.diagnostics, &added.characters->diagnostics()})
+    for (const auto* list : std::initializer_list<const std::vector<mods::Diagnostic>*>{&added.folders.diagnostics, &added.registry.diagnostics})
         for (const auto& d : *list) REXLOG_INFO("mods: {} {}: {}", d.status, d.mod, d.message);
 
     std::map<std::string, std::map<uint32_t, fs::path>> by_number;
-    if (!added.characters->forms().empty()) try {
+    if (!added.characters->forms().empty() || !added.characters->edited().empty()) try {
         constexpr uint32_t kMenuFile = 22, kFightFile = 53;
         const std::string boot_file = "st_pack_boot_pt_x360.afs", others_file = "st_pack_battle_others_pt_x360.afs";
         const auto edited = found.replacements.find("operate_resident_param.pak"), packed = found.replacements.find("operate_resident_param.zpak");
@@ -218,14 +218,16 @@ std::shared_ptr<IFileSystemProvider> FindMods(const fs::path& game, const fs::pa
         by_number["battle_others"][kFightFile] = write_tables(mod != found.replacements.end() ? read_file(mod->second.path) : mods::read_archived_file(locate(game, others_file), kFightFile),
                                                               cache, "fight.pak", &mods::AddedCharacters::extend_fight_file);
         collect_files();
+        for (const auto& d : added.characters->diagnostics()) REXLOG_INFO("mods: {} {}: {}", d.status, d.mod, d.message);
         for (const auto& form : added.characters->forms())
             REXLOG_INFO("mods: {} {} is character {}, chosen with the base game's {}", form.name, form.form_name, form.id, form.donor);
     } catch (const std::exception& error) {
         REXLOG_WARN("mods: the added characters are left out: {}", error.what());
         added.characters.reset();
         by_number.clear();
-    } else added.characters.reset();
-    if (found.replacements.empty() && !added.characters) return nullptr;
+    }
+    if (added.characters && added.characters->forms().empty()) added.characters.reset();
+    if (found.replacements.empty() && by_number.empty()) return nullptr;
 
     auto overlay = std::make_shared<Overlay>();
     const std::pair<const char*, std::string_view> archives[] = {

@@ -2,6 +2,7 @@
 #pragma once
 #include <cstdint>
 #include <filesystem>
+#include <list>
 #include <string>
 #include <vector>
 
@@ -31,12 +32,14 @@ class AddedCharacters {
 public:
     explicit AddedCharacters(const CharacterRegistry& registry);
     const std::vector<AddedForm>& forms() const { return forms_; }
+    // Forms of the base game that mods give other rows; they have their own number.
+    const std::vector<AddedForm>& edited() const { return edited_; }
     const std::vector<Diagnostic>& diagnostics() const { return diagnostics_; }
 
     // The game has these tables twice: for the menus (game_resident_param) and for fights (operate_resident_param).
     // Both get rows for the added characters. They throw std::runtime_error if the file is not what it should be.
-    void extend_menu_file(PackedFile& file) const;
-    void extend_fight_file(PackedFile& file) const;
+    void extend_menu_file(PackedFile& file);
+    void extend_fight_file(PackedFile& file);
 
     // `path` as the game asks for it, "battle\\character\\common\\chara_101_common_m.pak". Both empty for other files.
     AddedFile find(const std::string& path) const;
@@ -49,7 +52,8 @@ public:
     static constexpr size_t kNamesAt = (kLast + 1) * 56;
 
 private:
-    std::vector<AddedForm> forms_;
+    std::vector<AddedForm> forms_, edited_;
+    std::list<RegisteredForm> bare_;
     std::vector<Diagnostic> diagnostics_;
     Bytes transformer_row(const AddedForm& form) const;
     void add_transformers(Bytes& table) const;
