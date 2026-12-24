@@ -54,6 +54,7 @@ int main(int argc, char** argv) try {
 
     // The menus' table: which words of the rows differ from those of the character they come from.
     PackedFile menus{1, 16, {{{}, "game_resident_character_param.dat", Bytes(100 * 56, 1)}, {{}, "game_resident_transformer_info.dat", Bytes(100 * 33, 1)}}};
+    for (size_t i = 0; i < 100 * 56; ++i) menus.parts[0].data[i] = uint8_t(i / 56);
     PackedFile menu_file{1, 2048, {{{}, "game_resident_param_m.pak", pack(menus)}}};
     added.extend_menu_file(menu_file);
     const Bytes menu = read_nested_file(menu_file.parts.at(0).data).parts.at(0).data;
@@ -61,7 +62,7 @@ int main(int argc, char** argv) try {
         for (const auto& form : list) {
             std::printf("%u:", form.id);
             for (size_t i = 0; i < 14; ++i)
-                if (const uint32_t word = read_u32(menu, form.id * 56 + i * 4); word != 0x01010101) std::printf(" %zu=%u", i, word);
+                if (const uint32_t word = read_u32(menu, form.id * 56 + i * 4); word != form.donor * 0x01010101) std::printf(" %zu=%u", i, word);
             std::printf("\n");
         }
     // The texts of the attacks: 353 of the game and the mods' behind them.

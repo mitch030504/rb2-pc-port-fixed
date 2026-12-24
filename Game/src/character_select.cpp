@@ -225,7 +225,7 @@ void GridTick(PPCContext& __restrict ctx, uint8_t* base) {
         if (item != item_under(memory, grid)) {
             if (both) split(true);
             else find_item(memory, grid, player, item), fill(ctx, base);
-        } else if (added_at(item)) pages.fresh[player] = true;
+        } else if (pages.changed) fill(ctx, base);  // the game may have put its own pictures there again
     } else if (here) pages.item[player] = item_under(memory, grid);
     if (pages.split && (!both || (pages.page[0] == 0 && pages.page[1] == 1))) split(false);
 

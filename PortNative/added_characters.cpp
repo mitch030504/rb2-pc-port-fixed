@@ -450,7 +450,12 @@ void AddedCharacters::extend_menu_file(PackedFile& file) {
             if (form && form->power_battle) write_u32(part.data, row + 40, form->power_battle->standard);
         };
         for (const AddedForm& edited : edited_) define(edited);
-        for (const AddedForm& added : forms_) set_row(part.data, kDefinitionRow, added.id, original, added.donor), define(added);
+        for (const AddedForm& added : forms_) {
+            set_row(part.data, kDefinitionRow, added.id, original, added.donor);
+            // Its five attacks must be some that the character has whose attacks it uses.
+            std::copy_n(original.begin() + added.attacks * kDefinitionRow + 4, 20, part.data.begin() + added.id * kDefinitionRow + 4);
+            define(added);
+        }
         if (names) {
             part.data.resize(kNamesAt + forms_.size() * 2 * kNameSize);
             for (const AddedForm& added : forms_) {

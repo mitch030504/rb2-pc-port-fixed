@@ -30,6 +30,16 @@ inline void write_text(uint8_t* base, uint32_t at, const std::string& utf8, size
     put(0);
 }
 
+// The number under which a text of our own is among those of the game that start at `texts`: 48 * number leads to an entry with the way to the
+// text. Any distance in 32 bits can be such a number, as long as it is a multiple of 16. `at` is such a place, with room for text_size() bytes.
+constexpr uint32_t text_size(uint32_t longest) { return (16 + 2 * (longest + 2) + 15) & ~15u; }
+inline uint32_t own_text(uint8_t* base, uint32_t texts, uint32_t at, const std::string& text, uint32_t longest) {
+    constexpr uint32_t kThird = 0xAAAAAAB, kAll = 0xFFFFFFF;
+    write_text(base, at + 16, text, longest);
+    Memory{base}.set(at, at + 16 - texts);
+    return (at - 16 - texts) / 16 * kThird & kAll;
+}
+
 // The kind of fight; 7 and 8 are online.
 inline uint32_t battle_mode(const Memory& memory) {
     const uint32_t setup = memory.get(0x8264C384), fight = setup ? memory.get(setup) : 0;

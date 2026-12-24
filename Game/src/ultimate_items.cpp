@@ -60,20 +60,12 @@ void fill_menu(PPCContext& ctx, uint8_t* base) {
     for (uint32_t i = 0; i < kItems; ++i)
         if (const uint32_t category = memory.get(order + i * 12 + 4); category < kCategories) length[category] = std::max(length[category], memory.get(order + i * 12 + 8) + 1);
 
-    // A text's number leads to an entry with the way to the text. Ours are numbers behind the last one that lead into our own memory.
-    constexpr uint32_t kText = 16 + 2 * (kLongestName + 2) + 12, kDescription = 16 + 2 * (kLongestText + 2) + 12;
-    static_assert(kText % 16 == 0 && kDescription % 16 == 0);
-    static const uint32_t room = items().empty() ? 0 : rex::kernel::ThreadState::Get()->GetAddressSpace()->SystemHeapAlloc(uint32_t(items().size()) * (kText + kDescription), 16);
-    const auto put_text = [&](uint32_t at, const std::string& text, uint32_t longest) {
-        constexpr uint32_t kThird = 0xAAAAAAB, kAll = 0xFFFFFFF;  // 48 * number = the distance, in 32 bits
-        write_text(base, at + 16, text, longest);
-        memory.set(at, at + 16 - texts);
-        return ((at - 16 - texts) / 16 * kThird) & kAll;
-    };
+    constexpr uint32_t kName = text_size(kLongestName), kSize = kName + text_size(kLongestText);
+    static const uint32_t room = items().empty() ? 0 : rex::kernel::ThreadState::Get()->GetAddressSpace()->SystemHeapAlloc(uint32_t(items().size()) * kSize, 16);
     const uint32_t save = memory.get(memory.get(0x8264C2B8));
     for (size_t i = 0; i < items().size(); ++i) {
         const UltimateItem& item = items()[i];
-        const uint32_t row = rows + item.slot * kRow, at = room + uint32_t(i) * (kText + kDescription);
+        const uint32_t row = rows + item.slot * kRow, at = room + uint32_t(i) * kSize;
         if (length[item.category] >= kLongestList) {
             REXLOG_WARN("mods: no room for {} in its list", item.key);
             continue;
@@ -81,8 +73,8 @@ void fill_menu(PPCContext& ctx, uint8_t* base) {
         memory.set(order + item.slot * 12 + 4, item.category);
         memory.set(order + item.slot * 12 + 8, length[item.category]++);
         if (room && texts % 16 == 0) {
-            if (!item.name.empty()) memory.set(row, put_text(at, item.name, kLongestName));
-            if (!item.description.empty()) memory.set(row + 4, put_text(at + kText, item.description, kLongestText));
+            if (!item.name.empty()) memory.set(row, own_text(base, texts, at, item.name, kLongestName));
+            if (!item.description.empty()) memory.set(row + 4, own_text(base, texts, at + kName, item.description, kLongestText));
         }
         if (!item.of_game || !item.selectable)
             for (uint32_t word = 0; word < 4; ++word) memory.set(characters + item.slot * 20 + 4 + word * 4, item.selectable ? kNone : 0);

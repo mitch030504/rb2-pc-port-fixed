@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <utility>
 
+#include "custom_sets.h"
 #include "hook.h"
 #include "mods.h"
 
@@ -184,8 +185,16 @@ void FighterValues(PPCContext& __restrict ctx, uint8_t* base) {
     if (added) ctx.r6.u64 = ~0ull;
     PPCContext before = ctx;
     fighter_values.game(ctx, base);
-    if (!own || own->presets.empty() || (chosen && !added)) return;
-    const auto& preset = own->presets.at(chosen < own->presets.size() ? chosen : 0);
+    rb2::modloader::FormExtras::Preset preset;
+    if (const CustomSet* const set = added && chosen ? GetCustomSet(character, chosen - 1) : nullptr) {
+        preset.skills = set->skills;
+        for (const uint32_t item : set->items)
+            if (item < preset.items.size() * 32) preset.items[item / 32] |= 1u << item % 32;
+    } else if (own && !own->presets.empty() && (!chosen || added)) {
+        preset = own->presets.at(chosen < own->presets.size() ? chosen : 0);
+    } else {
+        return;
+    }
     for (uint32_t i = 0; i < 5; ++i) memory.set(result + kSkills + i * 4, preset.skills[i]);
     const uint32_t setup = memory.get(0x8264C384), fight = setup ? memory.get(setup) : 0;
     if ((fight && memory.get(fight + 8) & kNoItems) || std::ranges::all_of(preset.items, [](uint32_t bits) { return !bits; })) return;

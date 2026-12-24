@@ -86,6 +86,7 @@ What is different here:
 
 - The items stand in the game's own menu and lists. It has no room for more lists, so the items of an added category are in "Special Item", whatever `menu` says.
 - There is room for 24 added items at once. `Modloader/UltimateCustomize/rows.txt` remembers which item has which place, because the save file only has numbers. Keep it with your save.
+- The sets that you make for an added character are in `Modloader/UltimateCustomize/sets.txt`, not in the save file, which has room for the game's own characters only. LB and RB do not turn to another form there.
 - The cost is always shown, and `icon` and `page_size` do nothing.
 - `aura_override` and `replace_bound_skill` are refused. The original knows their names, but refuses them as well.
 

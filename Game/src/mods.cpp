@@ -128,6 +128,7 @@ struct Added {
     std::vector<mods::Aura> auras;
     mods::Features features;
     mods::UltimateItems ultimate_items;
+    fs::path modloader;
     std::vector<fs::path> files;          // go behind the others in the archive of characters
     std::vector<AddedFilePlace> places;   // of these
 };
@@ -187,6 +188,7 @@ const std::vector<fs::path>& GetSongs() { return added.songs; }
 const std::vector<mods::Aura>& GetAuras() { return added.auras; }
 const mods::Features& GetFeatures() { return added.features; }
 const mods::UltimateItems& GetUltimateItems() { return added.ultimate_items; }
+fs::path GetUltimateFile(const char* name) { return added.modloader / "UltimateCustomize" / name; }
 const AddedFilePlace* GetAddedFile(const fs::path& file) {
     const size_t place = size_t(std::ranges::find(added.files, file) - added.files.begin());
     return place < added.places.size() ? &added.places[place] : nullptr;
@@ -211,6 +213,7 @@ std::shared_ptr<IFileSystemProvider> FindMods(const fs::path& game, const fs::pa
         REXLOG_WARN("no PlayStation button pictures: {}", error.what());
     }
     added = {};
+    added.modloader = modloader;
     if (const auto packed = mods::install_rb2mods(modloader); packed.mods)
         REXLOG_INFO("mods: {} .rb2mod files, {} refused (see Modloader/Cache/Logs/rb2mod.log)", packed.mods, packed.rejected);
     added.folders = mods::scan_mod_folders(modloader);
@@ -259,7 +262,7 @@ std::shared_ptr<IFileSystemProvider> FindMods(const fs::path& game, const fs::pa
     added.songs = mods::find_songs(modloader, stage_diagnostics);
     added.auras = mods::find_auras(modloader, stage_diagnostics);
     added.features = mods::find_features(modloader, stage_diagnostics);
-    added.ultimate_items = mods::find_ultimate_items(modloader, modloader / "UltimateCustomize" / "rows.txt", stage_diagnostics);
+    added.ultimate_items = mods::find_ultimate_items(modloader, GetUltimateFile("rows.txt"), stage_diagnostics);
     if (!added.features.sound.empty()) REXLOG_INFO("mods: the rain has a sound");
     added.files.insert(added.files.end(), added.songs.begin(), added.songs.end());
     for (const auto& d : stage_diagnostics) REXLOG_INFO("mods: {} {}: {}", d.status, d.mod, d.message);

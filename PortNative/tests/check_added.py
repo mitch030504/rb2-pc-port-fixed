@@ -3,7 +3,7 @@
 import json, pathlib, shutil, struct, subprocess, sys, tempfile, zlib
 
 MOD = {"schema_version": 4, "id": 304, "name": "Mixed Fighter", "extends": "rb2:characters/007", "forms": [
-    {"id": 304, "name": "Base", "model": "rb2:characters/012", "audio": {"voice": "local:voice", "voice_layout": "rb2:voices/012"}}, {"id": 306, "name": "Second Form", "model": "rb2:characters/005"}]}
+    {"id": 304, "name": "Base", "model": "rb2:characters/012", "audio": {"voice": "local:voice", "voice_layout": "rb2:voices/012"}}, {"id": 306, "name": "Second Form", "model": "rb2:characters/005", "attacks": "rb2:attacks/012"}]}
 MOD["forms"][0]["transformer"] = {"branches": [{"destination_id": 306, "ki_cost": 30, "animation": 0, "state": 0, "start_voice": False, "arrival_face": False}],
     "fusion": {"trigger_partner_id": 306, "visual_partner_id": 306, "branches": [{"destination_id": 17, "ki_cost": 0, "animation": 0}]}}
 MOD["forms"][0].update(power_battle={"default": 17}, selection_rules={"category_mask": 5}, presets=[{"name": "P", "items": [3, *[None] * 8, 377], "skills": [2, 6, 3, 7, 9]}] * 4)
@@ -161,7 +161,7 @@ assert lines[10] == "101 0 100 102 100 100 100 30 0 0 0 0 0 0 0 0 8 8 8 101 102 
 assert lines[11] == "101 0 100 101 100 100 100 0 0 0 0 0 0 0 0 7 8 8 8 67 100 17 ", lines[11]
 assert lines[13:18].count("parameters_ignored the bytes do not fit") == 1, lines[13:18]
 # The menus' words: the five attacks behind the aura, and the cost in Power Battle.
-assert lines[18:23] == ["5: 10=4", "9:", "101: 1=2 2=6 3=3 4=7 5=9 10=17", "102:", "103:"], lines[18:23]
+assert lines[18:23] == ["5: 10=4", "9:", "101: 1=2 2=6 3=3 4=7 5=9 10=17", "102:" + "".join(f" {i}={0x0C0C0C0C}" for i in range(1, 6)), "103:"], lines[18:23]
 # The names of attacks: UTF-16 behind the game's 353.
 names = [line for line in lines if " = text " in line]
 assert names == ["101 attack 2 = text 353: feff 48 69 20 e9", "101 attack 3 = text 354: feff 41 6c 6c", "102 attack 2 = text 355: feff 6e 6f", "102 attack 3 = text 356: feff 41 6c 6c"], names
