@@ -28,6 +28,7 @@
 #include "world_effects.h"
 #include <rex/kernel/heap.h>
 #include <rex/kernel/thread_state.h>
+#include <rex/logging/log_category.h>
 
 // Added characters: the menus and the save file know only the base game's 100, so there an added one stands behind the
 // character it starts from. In the strip of forms, up and down switch to it. Only the fight gets its own number.
