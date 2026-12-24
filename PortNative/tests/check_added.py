@@ -171,7 +171,7 @@ stages = [line for line in lines if line.startswith("stage")]
 assert stages == [f"stage Night Plains like 3, picture map_000.png, {len(small)} bytes: map_03.zpak map_03_i.zpak map_03_v.pak", f"stage From a Package like 3, picture , {len(small)} bytes: map_03.zpak map_03_i.zpak map_03_v.pak",
                   "stage_ignored Too High: base_stage_id must be 0 through 13", "stage_ignored No Folder: its folder is missing or not inside Maps",
                   "stage_ignored No Files: it needs map_NN, map_NN_i and map_NN_v (.zpak or .pak)", "stage_ignored Wrong Base: map_03.zpak has no map_07.spr, so it does not fit base_stage_id 7",
-                  "stage_ignored Too Large: it is too large: the game has room for 64 MB of files larger than its own, and this has 65 MB"], stages
+                  "stage_ignored Too Large: it is too large: the game has room for 56 MB of files larger than its own, and this has 65 MB"], stages
 lines = [line for line in lines if line not in stages]
 pictures = [line for line in lines if line.startswith("picture")]
 assert pictures == ["picture 101 chara_up_chips_l_304.png", "picture 101 sc_chara_304.png 65536 bytes: ff010203 ff010203 ff090909", "picture 102 versus_chara_306.png 262144 bytes: ffff0000 ffff0000 800000ff"], pictures

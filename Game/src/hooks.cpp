@@ -158,7 +158,7 @@ Hook list_block{0x823B8740, ListBlock};
 // heap gets a part of the rest, right in front of it.
 extern Hook make_heap;
 void MakeHeap(PPCContext& __restrict ctx, uint8_t* base) {
-    constexpr uint32_t kMore = 32u << 20;
+    constexpr uint32_t kMore = 24u << 20;  // with 32 the opening video has no room the second time
     if (ctx.r3.u32 == 0 && std::ranges::any_of(GetStages(), &rb2::modloader::Stage::large)) {
         const bool done = rex::kernel::ThreadState::Get()->GetAddressSpace()->LookupHeapByType(true, 0x10000)->AllocFixed(ctx.r4.u32 - kMore, kMore, 0x10000,
             rex::kernel::kMemoryAllocationReserve | rex::kernel::kMemoryAllocationCommit, rex::kernel::kMemoryProtectRead | rex::kernel::kMemoryProtectWrite);

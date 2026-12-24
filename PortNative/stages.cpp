@@ -75,7 +75,7 @@ Stage read_stage(const std::map<std::string, std::string>& row, const fs::path& 
     stage.water = read_water(folder / "water_region.txt");
     // The game keeps places in memory as large as its own largest stage needs. A larger file gets memory of its own (MakeRoom in hooks.cpp), of which
     // there is this much for all three.
-    constexpr uint64_t kRoom = 64u << 20;
+    constexpr uint64_t kRoom = 56u << 20;
     uint64_t larger = 0;
     for (const auto& [file, room] : {std::pair{&stage.scene, 0x5A2800u}, {&stage.indices, 0x99F000u}, {&stage.vertices, 0x26B9000u}})
         if (const uint64_t size = unpacked_size(*file); size > room) larger += size;
