@@ -1,7 +1,9 @@
 // Stages that mods add: Maps/maps.tsv with one line for each, and a folder with its three files. And songs: Music/<title>.adx.
 #pragma once
+#include <array>
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -15,6 +17,7 @@ struct Stage {
     std::string name;
     std::filesystem::path scene, indices, vertices;  // map_03.zpak, map_03_i.zpak, map_03_v.zpak
     bool large = false;                              // a file does not fit into the game's place for it
+    std::optional<std::array<float, 3>> water;       // x, z and radius of the sea, from water_region.txt
     std::filesystem::path picture;                   // Thumbnails/map_<slot_id, 3 digits>.png beside maps.tsv, or empty
 };
 

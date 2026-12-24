@@ -11,6 +11,7 @@
 #include "mod_file.h"
 #include "packed_file.h"
 #include "paths.h"
+#include "stage_extras.h"
 
 namespace rb2::modloader {
 namespace {
@@ -28,7 +29,20 @@ std::vector<std::string> fields_of(std::string line) {
     }
 }
 
-Stage read_stage(const std::map<std::string, std::string>& row, const fs::path& maps, const DiscFile& disc, const fs::path& cache) {
+// Words with a number behind each.
+std::optional<std::array<float, 3>> read_water(const fs::path& file) {
+    if (!is_file(file) || is_link(file)) return {};
+    std::istringstream stream = open_mod_file(file);
+    std::array<std::optional<float>, 3> found;
+    std::string word;
+    for (float value; stream >> word >> value;)
+        for (const auto& [name, i] : {std::pair{"center_x", 0u}, {"center_z", 1u}, {"radius", 2u}})
+            if (word == name) found[i] = value;
+    if (!found[0] || !found[1] || !found[2] || !(*found[2] > 0)) return {};
+    return {{*found[0], *found[1], *found[2]}};
+}
+
+Stage read_stage(const std::map<std::string, std::string>& row, const fs::path& maps, const DiscFile& disc, const fs::path& cache, std::vector<Diagnostic>& diagnostics) {
     Stage stage;
     const std::string &base = row.at("base_stage_id"), &name = row.at("display_name"), &directory = row.at("directory");
     const auto [stop, error] = std::from_chars(base.data(), base.data() + base.size(), stage.base);
@@ -53,6 +67,12 @@ Stage read_stage(const std::map<std::string, std::string>& row, const fs::path& 
     std::string cache_name = maps.parent_path().parent_path().filename() == "Rb2Mods" ? utf8(maps.parent_path().filename()) + "-" + directory : directory;
     std::ranges::replace_if(cache_name, [](char c) { return c == '/' || c == '\\'; }, '-');
     convert_ps3_stage(stage.scene, stage.indices, stage.vertices, stage.base, row.at("import_mode") == "paired", disc, cache / from_utf8(cache_name));
+    if (row.at("import_mode") == "converted") try {
+            apply_stage_extras(stage.scene, stage.indices, stage.vertices, folder, cache.parent_path() / "StageExtras" / from_utf8(cache_name));
+        } catch (const std::exception& e) {
+            diagnostics.push_back({"stage_extras_ignored", stage.name, e.what(), folder});
+        }
+    stage.water = read_water(folder / "water_region.txt");
     // The game keeps places in memory as large as its own largest stage needs. A larger file gets memory of its own (MakeRoom in hooks.cpp), of which
     // there is this much for all three.
     constexpr uint64_t kRoom = 64u << 20;
@@ -114,7 +134,7 @@ std::vector<Stage> find_stages(const fs::path& modloader, std::vector<Diagnostic
             std::map<std::string, std::string> row{{"slot_id", ""}, {"base_stage_id", ""}, {"directory", ""}, {"display_name", ""}, {"import_mode", ""}};
             for (size_t i = 0; i < std::min(names.size(), fields.size()); ++i) row[names[i]] = fields[i];
             try {
-                stages.push_back(read_stage(row, maps, disc, modloader / "Cache" / "PS3Maps"));
+                stages.push_back(read_stage(row, maps, disc, modloader / "Cache" / "PS3Maps", diagnostics));
             } catch (const std::exception& e) {
                 diagnostics.push_back({"stage_ignored", row["display_name"], e.what(), list});
             }

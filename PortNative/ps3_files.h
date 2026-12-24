@@ -22,6 +22,17 @@ struct Texture {
 bool is_block_format(uint8_t format);  // pixels stored as compressed blocks of 4 by 4
 uint32_t half(uint32_t size);          // the next smaller size of a texture
 
+// Something an .spr file describes: a texture (TX2D), a shader, a list of vertices (VBUF).
+struct SprEntry {
+    std::string type, name;
+    size_t at, size;  // of its description
+};
+struct SprEntries {
+    size_t descriptions;  // positions in a description count from here
+    std::vector<SprEntry> list;
+    explicit SprEntries(const Bytes& data);  // throws std::runtime_error
+};
+
 // These throw std::runtime_error with the original's text.
 void check_structure(const Bytes& structure);
 std::vector<Texture> read_textures(const Bytes& structure);

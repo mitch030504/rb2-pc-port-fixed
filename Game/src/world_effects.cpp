@@ -573,7 +573,17 @@ extern Hook draw_sea;
 void DrawSea(PPCContext& __restrict ctx, uint8_t* base) {
     const Memory memory{base};
     if (const uint32_t place = memory.get(ctx.r3.u32 + 0x94)) rain.see_sea(get_float(memory, place + 0x48));
+    // A mod's stage may have the middle of the sea elsewhere, and only its inner rings: rows of 68 bytes with the radius in +12.
+    const auto* const stage = CurrentStage(base);
+    if (!stage || !stage->water) return draw_sea.game(ctx, base);
+    const auto [x, z, radius] = *stage->water;
+    const uint32_t sea = ctx.r3.u32, rings = memory.get(sea + 0x130), count = memory.get(sea + 0x134);
+    const uint32_t was[] = {memory.get(sea + 0x70), memory.get(sea + 0x78)};
+    uint32_t inner = 0;
+    while (inner < count && inner < 0x1000 && get_float(memory, rings + inner * 68 + 12) <= radius + .01f) ++inner;
+    memory.set(sea + 0x70, std::bit_cast<uint32_t>(x)), memory.set(sea + 0x78, std::bit_cast<uint32_t>(z)), memory.set(sea + 0x134, std::max(inner, 1u));
     draw_sea.game(ctx, base);
+    memory.set(sea + 0x70, was[0]), memory.set(sea + 0x78, was[1]), memory.set(sea + 0x134, count);
 }
 Hook draw_sea{0x8214B970, DrawSea};
 

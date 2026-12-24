@@ -11,7 +11,7 @@ that is not in the form folder is taken from the mod's folder, for all forms.
 |---|---|
 | `CharacterSelect/SuperAttacks/Skill_<n>_US.txt` | Name of an attack, one line of UTF-8. `n` is the number of the attack, or form × 100 + attack for one form only |
 | parameters as `.json` | In `character.json`: `"parameters": "local:params.json"`. `schema_version` 1, then `source_id` (the character it starts from), `fields` with names such as `health`, `patches` with `offset` and `bytes`, or all 148 `bytes`. A `.bin` with the 148 bytes works too |
-| `CharacterSelect/<picture>_<id>.png` | Own pictures, for the form with the number `id`: `chara_up_chips_l_` and `chara_up_chips_r_` (large, left and right side, 1024 × 1024), `versus_chara_` (128 × 512), `sc_chara_` or `character_face_` (beside the health bar, 128 × 128). Other sizes are scaled. 8 bits per colour, not interlaced. In the form folder or the mod's folder. The game's pictures beside the health bar are round with clear corners; a square one shows its corners |
+| `CharacterSelect/<picture>_<id>.png` | Own pictures, for the form with the number `id`: `chara_up_chips_l_` and `chara_up_chips_r_` (large, left and right side, 1024 × 1024), `versus_chara_` (128 × 512), `sc_chara_` or `character_face_` (beside the health bar, 128 × 128). Other sizes are scaled. Not interlaced. In the form folder or the mod's folder. The game's pictures beside the health bar are round with clear corners; a square one shows its corners |
 | `sounds.json`, form folder | `"transformation_sound": n` uses the sounds of effect 0 to 10 when it transforms, 11 is silent. `"transformation_sounds": [...]` does that for each effect. `"interactions": {"intro": [[opponent, line, order]], "victory": [[opponent, line]]}` chooses the line said to this opponent; order 2 lets the opponent speak first. `"clips": {"<movement>": n}` plays sound `n` of the common bank when that movement begins |
 | `cancels.json`, form folder | `{"cancel": [32 numbers]}`: which action may break off which, as in the game's own table |
 | `transformation.json`, form folder | `{"whole_loop": true}`: the waiting part of a transformation plays its animation to the end |
@@ -95,7 +95,15 @@ The files may be larger than the game's own. All files of a stage that are large
 
 The three files can be from the PS3 game. They are converted once, when the game starts, into `Modloader/Cache/PS3Maps`. The disc's own stage with that number
 gives the shaders and every part that the mod leaves out; parts and shaders that the disc does not have are refused with a message in the log. For such a stage
-`import_mode` `paired` takes the light (`.dat`) from the disc, too; `native` and `converted` keep the mod's. For others `import_mode` is not looked at.
+`import_mode` `paired` takes the light (`.dat`) from the disc, too; `native` and `converted` keep the mod's. For others `import_mode` only matters for the files below.
+
+Beside its three files the folder of a stage can have:
+
+| File | What it does |
+|---|---|
+| `Textures/<name>.png` | Replaces the stage's texture with this name (without its ending; capitals count). If several textures have the name, `<name>__tx2d_<number>.png` is for the one with that number in the file, from 0. Sides become powers of two, 2048 at most, and smaller if the stage's textures would need more than 48 MB. Only with `converted` |
+| `vertex_streams.bin`, `vertex_streams.tsv` | Vertices for a stage larger than the console allowed. The table starts with the line `vbuf_name`, `offset`, `size`, then has a line for each list of vertices. Only with `converted`; a list whose size is not that in the stage is left out |
+| `water_region.txt` | `center_x`, `center_z` and `radius`, each with a number behind it: the middle of the sea and how far it goes |
 
 ## Music
 
@@ -163,5 +171,3 @@ Beside the game's own kinds of events, these work, for either player:
 ## Drawing
 
 A material whose name ends in `twosided` is drawn from both sides, for capes and hair.
-
-Not supported: `Thumbnails`, `Textures`, `vertex_streams` and `water_region.txt` of stages.

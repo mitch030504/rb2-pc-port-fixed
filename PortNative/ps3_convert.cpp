@@ -194,7 +194,9 @@ void put_blocks(Bytes& out, Page page, uint32_t left, uint32_t top, const uint8_
 
 constexpr uint32_t not_tiled = 0x80;  // in a texture's flags
 
-void convert_texture(Bytes& structure, const Texture& texture, const Bytes& pixels, Bytes& out, TextureUse use) {
+}  // namespace
+
+void add_texture(Bytes& structure, const Texture& texture, const Bytes& pixels, Bytes& out, TextureUse use) {
     if (texture.offset > pixels.size() || texture.size > pixels.size() - texture.offset) fail("TX2D texture points outside PS3 VRAM");
     const uint8_t* source = pixels.data() + texture.offset;
     const size_t start = out.size();
@@ -250,14 +252,12 @@ void convert_texture(Bytes& structure, const Texture& texture, const Bytes& pixe
     write_u16(structure, texture.descriptor + 22, mips);
 }
 
-}  // namespace
-
 void convert_ps3_textures(Bytes& structure, Bytes& pixels, TextureUse use) {
     rebase_driven_animations(structure);
     const std::vector<Texture> textures = read_textures(structure);
     if (std::memcmp(structure.data(), "SPRP", 4) == 0) repair_materials(structure, textures, pixels);
     Bytes out;
-    for (const Texture& texture : textures) convert_texture(structure, texture, pixels, out, use);
+    for (const Texture& texture : textures) add_texture(structure, texture, pixels, out, use);
     write_u32(structure, 0x30, uint32_t(out.size()));
     std::memcpy(structure.data(), "SPR3", 4);
     pixels = std::move(out);

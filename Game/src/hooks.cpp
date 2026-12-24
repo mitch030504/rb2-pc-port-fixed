@@ -52,6 +52,10 @@ struct {
 } own_stage;
 uint32_t game_mode(const Memory& memory) { return memory.get(memory.get(0x8264C39C) + 4); }
 
+}  // namespace
+const rb2::modloader::Stage* CurrentStage(uint8_t* base) { return own_stage.number < 0 || own_stage.mode != game_mode(Memory{base}) ? nullptr : &GetStages()[size_t(own_stage.number)]; }
+namespace {
+
 // "battle\\map\\map03_i.pak", with "_2p" behind the number for a divided screen. Its effects and sounds stay those of the game's stage.
 const std::filesystem::path* file_of_stage(const Memory& memory, const std::string& path) {
     static const std::regex pattern(R"(battle\\map\\map\d\d(?:_2p)?_([imv])\.pak)");

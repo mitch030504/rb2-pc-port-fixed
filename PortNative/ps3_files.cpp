@@ -92,6 +92,25 @@ void check_structure(const Bytes& data) {
     if (data.size() < 0x40 || (start != "SPRP" && start != "SPR3" && start != std::string_view("SPR\0", 4))) throw std::runtime_error("PS3 character structure does not contain SPRP");
 }
 
+SprEntries::SprEntries(const Bytes& data) {
+    const auto fail = [](const char* message) { throw std::runtime_error(message); };
+    if (data.size() < 0x40) fail("invalid SPR layout");
+    const size_t types = read_u32(data, 8), names = 0x40 + size_t(read_u32(data, 0x14)), entries = names + read_u32(data, 0x18);
+    descriptions = entries + read_u32(data, 0x1c);
+    if (descriptions > data.size() || types > (names - 0x40) / 12) fail("invalid SPR layout");
+    size_t entry = entries;
+    for (size_t type = 0x40; type < 0x40 + types * 12; type += 12) {
+        const size_t count = read_u32(data, type + 8);
+        if (count > (descriptions - entry) / 32) fail("the entries exceed their SPR declaration");
+        for (size_t i = 0; i < count; ++i, entry += 32) {
+            SprEntry found{{data.begin() + ptrdiff_t(type), data.begin() + ptrdiff_t(type + 4)}, {}, descriptions + read_u32(data, entry + 12), read_u32(data, entry + 16)};
+            if (found.size && (found.at > data.size() || found.size > data.size() - found.at)) fail("an entry points outside the SPR");
+            for (size_t c = names + read_u32(data, entry + 8); c < entries && data[c]; ++c) found.name += char(data[c]);
+            list.push_back(std::move(found));
+        }
+    }
+}
+
 std::vector<Texture> read_textures(const Bytes& data) {
     check_structure(data);
     // Header, list of types, names, list of entries, descriptions.

@@ -30,39 +30,12 @@ Part* find(PackedFile& packed, const std::string& name) {
 // map_03.spr -> map_03.vram
 std::string beside(const Part& structure, const char* ending) { return structure.name.substr(0, structure.name.size() - 4) + ending; }
 
-// Something an .spr file describes: a texture, a shader, a list of vertices.
-struct Entry {
-    std::string type, name;
-    size_t at, size;  // of its description
-};
-
-struct Entries {
-    size_t descriptions;  // positions in a description count from here
-    std::vector<Entry> list;
-    explicit Entries(const Bytes& data) {
-        const size_t types = read_u32(data, 8), names = 0x40 + size_t(read_u32(data, 0x14)), entries = names + read_u32(data, 0x18);
-        descriptions = entries + read_u32(data, 0x1c);
-        if (data.size() < 0x40 || descriptions > data.size() || types > (names - 0x40) / 12) fail("invalid SPR layout");
-        size_t entry = entries;
-        for (size_t type = 0x40; type < 0x40 + types * 12; type += 12) {
-            const size_t count = read_u32(data, type + 8);
-            if (count > (descriptions - entry) / 32) fail("the entries exceed their SPR declaration");
-            for (size_t i = 0; i < count; ++i, entry += 32) {
-                Entry found{{data.begin() + ptrdiff_t(type), data.begin() + ptrdiff_t(type + 4)}, {}, descriptions + read_u32(data, entry + 12), read_u32(data, entry + 16)};
-                if (found.size && (found.at > data.size() || found.size > data.size() - found.at)) fail("an entry points outside the SPR");
-                for (size_t c = names + read_u32(data, entry + 8); c < entries && data[c]; ++c) found.name += char(data[c]);
-                list.push_back(std::move(found));
-            }
-        }
-    }
-};
-
 // The vertices are the same on both consoles, but for the colours: RGBA there, ARGB here.
 // The original knows only some layouts by heart and refuses the others, more than half of the PS3 game's own stages among them; this reads the layout.
 // It also turns the whole colour around, which swaps red and blue; the same stages of both games show that only the last byte goes to the front.
-void convert_colours(const Bytes& structure, const Entries& entries, Bytes& vertices) {
+void convert_colours(const Bytes& structure, const SprEntries& entries, Bytes& vertices) {
     const Bytes original = vertices;  // two lists may share their vertices
-    for (const Entry& list : entries.list) {
+    for (const SprEntry& list : entries.list) {
         if (list.type != "VBUF") continue;
         if (list.size < 0x20) fail("the description of the vertices of " + list.name + " is too short");
         const size_t start = read_u32(structure, list.at + 8), count = read_u32(structure, list.at + 16), elements = read_u16(structure, list.at + 24);
@@ -84,12 +57,12 @@ struct Shader {
 };
 using Shaders = std::map<std::string, Shader>;  // by key_of, and again with the part of the stage in front: map_03_scatter.spr has programs of its own
 
-bool is_shader(const Entry& entry) { return entry.type == "VSHD" || entry.type == "PSHD"; }
+bool is_shader(const SprEntry& entry) { return entry.type == "VSHD" || entry.type == "PSHD"; }
 // Some shaders of the same name exist for vertices of two layouts, which their descriptions tell by their size.
-std::string key_of(const Entry& shader) { return shader.type + std::to_string(shader.size) + ":" + lower(shader.name); }
+std::string key_of(const SprEntry& shader) { return shader.type + std::to_string(shader.size) + ":" + lower(shader.name); }
 
 // Where a shader's program is, from the start of the .spr.
-std::pair<size_t, size_t> program_of(const Bytes& data, const Entries& entries, const Entry& shader) {
+std::pair<size_t, size_t> program_of(const Bytes& data, const SprEntries& entries, const SprEntry& shader) {
     const size_t start = entries.descriptions + read_u32(data, shader.at + 4), size = read_u32(data, shader.at + 12);
     if (shader.size < 16 || start > data.size() || size > data.size() - start) fail("the program of the shader " + shader.name + " is outside the SPR");
     return {start, size};
@@ -98,8 +71,8 @@ std::pair<size_t, size_t> program_of(const Bytes& data, const Entries& entries, 
 void collect_shaders(const PackedFile& stage, Shaders& shaders) {
     for (const Part& part : stage.parts) {
         if (!ends_with(part, ".spr")) continue;
-        const Entries entries(part.data);
-        for (const Entry& entry : entries.list) {
+        const SprEntries entries(part.data);
+        for (const SprEntry& entry : entries.list) {
             if (!is_shader(entry)) continue;
             const auto [start, size] = program_of(part.data, entries, entry);
             const auto bytes = [&](size_t at, size_t count) { return Bytes(part.data.begin() + ptrdiff_t(at), part.data.begin() + ptrdiff_t(at + count)); };
@@ -111,9 +84,9 @@ void collect_shaders(const PackedFile& stage, Shaders& shaders) {
 }
 
 // Puts the Xbox 360's shader of the same name in the place of each. It is smaller, so everything else stays where it is.
-void convert_shaders(Part& part, const Entries& entries, const Shaders& shaders) {
+void convert_shaders(Part& part, const SprEntries& entries, const Shaders& shaders) {
     Bytes& structure = part.data;
-    for (const Entry& entry : entries.list) {
+    for (const SprEntry& entry : entries.list) {
         if (!is_shader(entry)) continue;
         const auto of_part = shaders.find(lower(part.name) + key_of(entry));
         const Shader& shader = of_part != shaders.end() ? of_part->second : shaders.at(key_of(entry));
@@ -137,7 +110,7 @@ Shaders find_shaders(const PackedFile& scene, const PackedFile& own, const DiscF
     std::map<std::string, std::string> missing;  // and the name as the mod has it
     for (const Part& part : scene.parts)
         if (is_ps3(part))
-            for (const Entry& entry : Entries(part.data).list)
+            for (const SprEntry& entry : SprEntries(part.data).list)
                 if (is_shader(entry)) missing.emplace(key_of(entry), entry.name);
     Shaders shaders;
     collect_shaders(own, shaders);
@@ -168,8 +141,8 @@ void convert(PackedFile& structures, const fs::path& scene, const fs::path& indi
             for (const Part& light : own.parts)
                 if (lower(light.name) == lower(part.name)) part.data = light.data;
         if (!is_ps3(part)) continue;
-        const Entries entries(part.data);
-        if (std::ranges::contains(entries.list, "VBUF", &Entry::type)) {
+        const SprEntries entries(part.data);
+        if (std::ranges::contains(entries.list, "VBUF", &SprEntry::type)) {
             Part* const list = find(lists, beside(part, ".ioram"));
             if (!list) fail(part.name + " has no " + beside(part, ".ioram"));
             convert_colours(part.data, entries, list->data);
