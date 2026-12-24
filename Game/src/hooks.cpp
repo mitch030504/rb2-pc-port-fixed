@@ -453,17 +453,22 @@ void SkillList(PPCContext& __restrict ctx, uint8_t* base) {
     const Memory memory{base};
     const uint32_t page = ctx.r3.u32, side = memory.get(page + 68);
     const auto* const characters = GetAddedCharacters();
-    std::vector<std::pair<uint32_t, uint16_t>> changed;
+    std::vector<std::pair<uint32_t, uint32_t>> changed;
     if (characters && side < 2) {
         const uint32_t row = memory.get(page + 112) + side * 28, table = memory.get(memory.get(page + 40) + 128);
+        const uint32_t character = memory.get(of_side(memory, 18556, side) + 36);
+        const auto* const own = characters->extras(character);
         for (uint32_t i = 1; i < 6; ++i) {
-            const uint32_t attack = memory.get(row + i * 4), name = characters->attack_name(memory.get(of_side(memory, 18556, side) + 36), attack);
-            const uint32_t at = table + (memory.get(row) * 14 + attack + 4) * 4;
-            if (name) changed.emplace_back(at, memory.get16(at)), memory.set16(at, uint16_t(name));
+            const uint32_t attack = memory.get(row + i * 4), name = characters->attack_name(character, attack);
+            if (attack >= 14) continue;
+            const uint32_t at = table + (memory.get(row) * 14 + attack + 4) * 4, was = memory.get(at);
+            uint32_t texts = own && own->move_list != decltype(own->move_list){} ? own->move_list[attack] : was;
+            if (name) texts = name << 16 | (texts & 0xFFFF);
+            if (texts != was) changed.emplace_back(at, was), memory.set(at, texts);
         }
     }
     skill_list.game(ctx, base);
-    for (const auto& [at, name] : changed) memory.set16(at, name);
+    for (const auto& [at, was] : changed) memory.set(at, was);
 }
 Hook skill_list{0x8222AE90, SkillList};
 

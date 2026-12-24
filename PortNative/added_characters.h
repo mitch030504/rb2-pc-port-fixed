@@ -5,11 +5,13 @@
 #include <filesystem>
 #include <list>
 #include <map>
+#include <span>
 #include <string>
 #include <vector>
 
 #include "character_registry.h"
 #include "packed_file.h"
+#include "resident_tables.h"
 
 namespace rb2::modloader {
 
@@ -66,6 +68,7 @@ struct FormExtras {
     uint32_t cancel_row = 0;        // where these are in the game's table
     std::map<uint32_t, uint32_t> clip_sounds;  // a sound of the common bank for a movement
     bool whole_loop = false;        // the waiting part of a transformation plays to its end
+    std::array<uint32_t, 14> move_list{};  // for the Skill List: numbers of the texts with name (upper half) and description of each attack; all 0 if the mod has none
 };
 
 // Where a file is that the game asks for by a number from 101 up.
@@ -125,6 +128,8 @@ private:
     void read_extras(const AddedForm& form);
     void read_pictures(const AddedForm& form);
     std::vector<std::filesystem::path> folders_of(const AddedForm& form) const;
+    bool change_row(const AddedForm& form, const std::string& name, Bytes& table, size_t at, std::span<const uint8_t> game, size_t size, std::span<const RowField> fields, uint32_t source);
+    void read_move_lists(const PackedFile& file);
     uint8_t number_in_game(uint32_t in_mod) const;
     std::string costume_text(uint32_t id, uint32_t costume, std::map<uint32_t, std::string> Form::*texts) const;
     void read_attack_names(const AddedForm& form);

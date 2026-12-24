@@ -14,7 +14,6 @@
 #include "paths.h"
 #include "png.h"
 #include "ps3_convert.h"
-#include "resident_tables.h"
 #include "third_party/nlohmann/json.hpp"
 
 namespace rb2::modloader {
@@ -82,6 +81,22 @@ const std::vector<RowField>& parameter_fields() {
             {"effect_scale", 16, kFloat}, {"aura_idle", 28, kFloat}, {"aura_dash", 32, kFloat}, {"aura_charge", 36, kFloat}, {"lightning_size", 44, kU8}, {"lightning_color", 45, kU8},
             {"glow", 115, kU8}, {"glow_lightning", 115, kU8}, {"voice_profile", 140, kU8}, {"attack_pursuit_profile", 141, kU8}};
         for (uint32_t i = 0; i < 8; ++i) made.push_back({"damage_costume_" + std::to_string(i), 20 + i, kU8}), made.push_back({"costume_tint_" + std::to_string(i), 116 + i * 4, kU32});
+        return made;
+    }();
+    return all;
+}
+
+const std::vector<RowField>& loadout_fields() {
+    using enum RowField::Type;
+    static const std::vector<RowField> all = {{"aura_type", 3, kU8}, {"blast_up", 7, kU8}, {"blast_right", 11, kU8}, {"blast_down", 15, kU8}, {"blast_left", 19, kU8}, {"blast_push", 23, kU8}};
+    return all;
+}
+
+const std::vector<RowField>& move_list_fields() {
+    static const auto all = [] {
+        std::vector<RowField> made;
+        for (uint32_t i = 0; i < 14; ++i)
+            for (const uint32_t part : {0, 1}) made.push_back({"attack_" + std::string(i < 10 ? "0" : "") + std::to_string(i) + (part ? "_description_id" : "_name_id"), i * 4 + part * 2, RowField::kU16});
         return made;
     }();
     return all;
@@ -167,6 +182,23 @@ const FormExtras* AddedCharacters::extras(uint32_t id) const {
 }
 
 // Forms/<number>_<name>, and for all forms the mod's folder.
+// A row from <name>.json or .bin of the form or its mod. Returns whether there was one.
+bool AddedCharacters::change_row(const AddedForm& added, const std::string& name, Bytes& table, size_t at, std::span<const uint8_t> game, size_t size, std::span<const RowField> fields, uint32_t source) {
+    for (const fs::path& folder : folders_of(added))
+        for (const char* end : {".json", ".bin"}) {
+            const fs::path file = folder / (name + end);
+            if (!is_own_file(file, added.form->mod->folder)) continue;
+            try {
+                std::ranges::copy(read_row(file, game, size, fields, source), table.begin() + ptrdiff_t(at));
+                return true;
+            } catch (const std::exception& error) {
+                diagnostics_.push_back({"form_file_ignored", added.form->mod->manifest.id, error.what(), file});
+                return false;
+            }
+        }
+    return false;
+}
+
 std::vector<fs::path> AddedCharacters::folders_of(const AddedForm& added) const {
     std::vector<fs::path> folders;
     std::error_code error;
@@ -413,6 +445,7 @@ void AddedCharacters::extend_menu_file(PackedFile& file) {
         grow(part.data, kDefinitionRow);
         const auto define = [&](const AddedForm& added) {
             const size_t row = added.id * kDefinitionRow;
+            change_row(added, "loadout", part.data, row, std::span(original).first(kBaseCharacters * kDefinitionRow), kDefinitionRow, loadout_fields(), added.donor);
             if (const PartSource* aura = part_of(added, &PartSources::aura)) {
                 const uint32_t from = aura->base.value_or(added.donor);
                 write_u32(part.data, row, aura->local ? added.id : aura->aura_type ? from : read_u32(original, from * kDefinitionRow));
@@ -469,12 +502,29 @@ void AddedCharacters::extend_fight_file(PackedFile& file) {
     };
     for (const AddedForm& edited : edited_) define(edited);
     for (const AddedForm& added : forms_) define(added);
+    // How it follows up a hit: 8 rows for each profile, and the parameters say which profile. A form with its own gets a new one.
+    constexpr size_t kPursuitTable = 22, kProfile = 128, kProfileAt = 141;
+    Bytes& pursuits = tables.parts.at(kPursuitTable).data;
+    const Bytes profiles = pursuits;
+    for (const auto* list : {&edited_, &forms_})
+        for (const AddedForm& added : *list) {
+            uint8_t& profile = parameters[added.id * kParameterRow + kProfileAt];
+            const size_t next = (pursuits.size() + kProfile - 1) / kProfile;
+            Bytes own(kProfile);
+            if (next > 255 || !change_row(added, "attack_pursuit", own, 0, profiles, kProfile, {}, profile)) continue;
+            pursuits.resize(next * kProfile);
+            pursuits.insert(pursuits.end(), own.begin(), own.end());
+            profile = uint8_t(next);
+        }
+    read_move_lists(file);
     // The special skill of each character, taken by its number; the number of rows is in front.
     Bytes& specials = part_named(tables, "db_op_prm_resident_skill.", 4 + kBaseCharacters * kSpecialRow).data;
     Bytes rows(specials.begin() + 4, specials.end());
     const Bytes special = rows;
     grow(rows, kSpecialRow);
     for (const AddedForm& added : forms_) set_row(rows, kSpecialRow, added.id, special, added.donor);
+    for (const auto* list : {&edited_, &forms_})
+        for (const AddedForm& added : *list) change_row(added, "resident_skill", rows, added.id * kSpecialRow, special, kSpecialRow, {}, added.donor);
     specials.resize(4);
     specials.insert(specials.end(), rows.begin(), rows.end());
     Bytes& cancels = part_named(tables, "db_op_prm_resident_cancel_info", kGameCancelRows * kCancelRow).data;
@@ -485,6 +535,27 @@ void AddedCharacters::extend_fight_file(PackedFile& file) {
     }
     add_transformers(part_named(tables, "db_op_prm_resident_transformer_i", kBaseCharacters * kTransformerRow).data);
     packed.data = pack(tables);
+}
+
+// The Skill List of the pause menu has two numbers of texts for each of 14 attacks, by character.
+void AddedCharacters::read_move_lists(const PackedFile& file) {
+    constexpr size_t kHead = 16, kRow = 56;
+    const auto part = [](const PackedFile& in, const char* name) {
+        const auto found = std::ranges::find_if(in.parts, [&](const auto& one) { return one.name.starts_with(name); });
+        return found == in.parts.end() ? Bytes{} : found->data;
+    };
+    const Bytes menu = part(file, "pause_menu_ALL_m");
+    if (menu.empty()) return;
+    const Bytes table = part(read_nested_file(part(read_nested_file(menu), "pause_menu_param")), "move_list_blast_exp_table");
+    if (table.size() < kHead + kBaseCharacters * kRow) return;
+    for (const auto* list : {&edited_, &forms_})
+        for (const AddedForm& added : *list) {
+            Bytes own(kRow);
+            if (!change_row(added, "move_list", own, 0, std::span(table).subspan(kHead, kBaseCharacters * kRow), kRow, move_list_fields(), added.attacks)) continue;
+            auto extras = std::ranges::find(extras_, added.id, &FormExtras::id);
+            if (extras == extras_.end()) extras = extras_.insert(extras_.end(), FormExtras{added.id});
+            for (size_t i = 0; i < extras->move_list.size(); ++i) extras->move_list[i] = read_u32(own, i * 4);
+        }
 }
 
 AddedFile AddedCharacters::find(const std::string& path) const {

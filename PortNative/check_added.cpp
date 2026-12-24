@@ -33,6 +33,10 @@ int main(int argc, char** argv) try {
     tables.parts[16] = {{}, "db_op_prm_resident_skill.dat", Bytes(4 + 100 * 92, 5)};
     const PackedFile before = tables;
     PackedFile file{1, 2048, {{{}, "operate_resident_param.pak", pack(tables)}}};
+    // The numbers of the Skill List's texts: 14 of name and description for each character, here the character and the attack.
+    Bytes texts_of(16 + 100 * 56);
+    for (size_t i = 0; i < 1400; ++i) texts_of[16 + i * 4 + 1] = uint8_t(i / 14), texts_of[16 + i * 4 + 3] = uint8_t(i % 14);
+    file.parts.push_back({{}, "pause_menu_ALL_m.pak", pack(PackedFile{1, 16, {{{}, "pause_menu_param.pak", pack(PackedFile{1, 16, {{{}, "move_list_blast_exp_table.dat", texts_of}}})}}})});
     added.extend_fight_file(file);
     const PackedFile after = read_nested_file(file.parts.at(0).data);
     for (const size_t t : {3, 11}) {
@@ -52,7 +56,13 @@ int main(int argc, char** argv) try {
             std::printf("\n");
         }
     }
-    if (after.parts.at(16).data != Bytes(4 + 128 * 92, 5)) throw std::runtime_error("wrong table of skills");
+    for (size_t i = 0; i < 4 + 128 * 92; ++i)
+        if (const uint8_t byte = after.parts.at(16).data.at(i); byte != 5) std::printf("skill of %zu: %zu=%u\n", (i - 4) / 92, (i - 4) % 92, byte);
+    for (const auto* list : {&added.edited(), &added.forms()})
+        for (const auto& form : *list) {
+            if (const uint8_t profile = after.parts.at(3).data.at(form.id * 148 + 141); profile >= 26) std::printf("pursuit of %u: %u\n", form.id, profile);
+            if (const FormExtras* own = added.extras(form.id); own && own->move_list[13]) std::printf("move list of %u: %x %x %x\n", form.id, own->move_list[0], own->move_list[1], own->move_list[13]);
+        }
     for (size_t t = 0; t < before.parts.size(); ++t) {
         const Bytes &from = before.parts[t].data, &to = after.parts.at(t).data;
         if (t == 3 || t == 11 || t == 16 || from == to) continue;

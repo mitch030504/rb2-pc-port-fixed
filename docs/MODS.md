@@ -15,6 +15,10 @@ that is not in the form folder is taken from the mod's folder, for all forms.
 | `sounds.json`, form folder | `"transformation_sound": n` uses the sounds of effect 0 to 10 when it transforms, 11 is silent. `"transformation_sounds": [...]` does that for each effect. `"interactions": {"intro": [[opponent, line, order]], "victory": [[opponent, line]]}` chooses the line said to this opponent; order 2 lets the opponent speak first. `"clips": {"<movement>": n}` plays sound `n` of the common bank when that movement begins |
 | `cancels.json`, form folder | `{"cancel": [32 numbers]}`: which action may break off which, as in the game's own table |
 | `transformation.json`, form folder | `{"whole_loop": true}`: the waiting part of a transformation plays its animation to the end |
+| `loadout.json`, form folder | The row of the menus: `fields` are `aura_type`, `blast_up`, `blast_right`, `blast_down`, `blast_left` and `blast_push`, the numbers of the attacks at the start. `presets` in `character.json` win |
+| `move_list.json`, form folder | The Skill List of the pause menu: numbers of the game's texts, `attack_00_name_id` and `attack_00_description_id` to `attack_13_…`. A name from `SuperAttacks` wins |
+| `attack_pursuit.json`, form folder | How the fighter follows up a hit: the 128 bytes of a profile, `source_id` 0 to 25 is one of the game's |
+| `resident_skill.json`, form folder | The 92 bytes of the special skill; `source_id` is a character |
 | `Resident/<table>/<row>.json` or `.bin`, form folder | Changes a row of a table that all fighters share, see [Tables of the fight](#tables-of-the-fight) |
 | `start_voice`, `arrival_voice`, `start_face`, `arrival_face` | In a branch of `transformer` in `character.json`. `false` leaves out the game's own line or expression |
 | `transformer.fusion` in `character.json` | Fusions with and into characters of mods; the partner has to be in the team, in any of its forms |
@@ -25,7 +29,7 @@ that is not in the form folder is taken from the mod's folder, for all forms.
 ## Tables of the fight
 
 The game keeps attacks, cameras, vibration and more in tables for all fighters (`operate_resident_param`). A mod changes row 25 of one with
-`Resident/vibration/25.json`, or with a `.bin` that has the bytes of the row. The `.json` has `schema_version` 1, then `source_id` (the row it starts
+`Resident/vibration/25.json`, or with a `.bin` that has the bytes of the row. The `.json`, also of the four files above, has `schema_version` 1, then `source_id` (the row it starts
 from; left out: the row itself), `fields` with names, `patches` with `offset` and `bytes`, or all `bytes`. If two mods change the same row, the first one
 has it, and the log names the other.
 

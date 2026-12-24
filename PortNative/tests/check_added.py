@@ -50,7 +50,9 @@ with tempfile.TemporaryDirectory() as temp:
     (form / "cancels.json").write_text(json.dumps({"cancel": [1]}))
     # Rows of the fight's tables: changed ones, one behind the game's, whole tables; then what the game could not read.
     animation = struct.pack(">IIIf8I", 0, 48, 5, 30, 1, 52, 0, 0, 0, 0, 0, 0) + b"abc\0" + struct.pack(">12I", 48, 0, 1, 0, 0, 100, 0, 0, 104, 0, 0, 0) + bytes(20)
-    for name, data in {"Resident/item_lv/2.json": {"schema_version": 1, "fields": {"negative_limit": -2, "scale_1": 1.5, "curve_id": -1}}, "Resident/skill_attack/80.json": {"schema_version": 1, "source_id": 7, "patches": [{"offset": 1, "bytes": [9]}]},
+    for name, data in {"Resident/item_lv/2.json": {"schema_version": 1, "fields": {"negative_limit": -2, "scale_1": 1.5, "curve_id": -1}}, "attack_pursuit.json": {"schema_version": 1, "source_id": 25, "patches": [{"offset": 127, "bytes": [3]}]}, "Forms/306_Second/move_list.json": {"schema_version": 1, "fields": {"attack_01_name_id": 291}},
+                       "loadout.json": {"schema_version": 1, "source_id": 3, "fields": {"blast_push": 11}}, "resident_skill.json": {"schema_version": 1, "patches": [{"offset": 91, "bytes": [6]}]}, "Forms/306_Second/loadout.bin": bytes(55),
+                       "Resident/skill_attack/80.json": {"schema_version": 1, "source_id": 7, "patches": [{"offset": 1, "bytes": [9]}]},
                        "Resident/animation_special/5.bin": bytes(16), "Resident/transform_in.bin": animation, "Resident/common_character.json": {"schema_version": 1, "fields": {"threshold_821D5348_u8_11c": 50}},
                        "Resident/transform_out.bin": animation[:-8], "Resident/common_blast.bin": bytes(28096), "Resident/skill_attack/128.bin": bytes(120), "Resident/item_status/385.bin": bytes(72), "Resident/part_animation/188.bin": bytes(156),
                        "Resident/blur/x.bin": bytes(28), "Resident/blur/1.bin": bytes(27), "Resident/blur/2.txt": b"", "Resident/skill/1.bin": bytes(92), "Resident/blur.bin": bytes(1400), "Resident/part_move/90.json": {"schema_version": 1},
@@ -138,12 +140,15 @@ assert auras == ["aura Red for 2, first 304: shape 1, heart 1, edge 1 0.2 0, spe
 lines = [line for line in lines if line not in auras]
 tables = [line for line in lines if line.startswith(("table ", "resident_ignored"))]
 assert tables == ["table 2: 1024 of 960 bytes, 960=1 961=2 1023=7", "table 5: 288 of 288 bytes, 284=50", "table 19: 9720 of 9480 bytes, 9600=7 9601=9 9602=7 9603=7 9604=7 9605=7", "table 21: 352 of 352 bytes, 80=0 81=0 82=0 83=0 84=0 85=0",
-                  "table 23: 120 of 64 bytes, 7=48 11=5 12=65 13=240 19=1 23=52", "table 30: 1260 of 1260 bytes, 42=255 43=254 48=63 49=192 50=0 51=0"] + ["resident_ignored " + why for why in (
+                  "table 22: 3584 of 3328 bytes, 3328=200 3329=200 3330=200 3331=200 3332=200 3333=200", "table 23: 120 of 64 bytes, 7=48 11=5 12=65 13=240 19=1 23=52", "table 30: 1260 of 1260 bytes, 42=255 43=254 48=63 49=192 50=0 51=0"] + ["resident_ignored " + why for why in (
                   "it must have 28 bytes", "it must be .json or .bin", "its name must be the number of a row", "only single rows of this table can be changed", "it is not a table of attacks that the game can read",
                   "positive_limit is not a number that fits", "the game cannot use a row of this number", "the game cannot use a row of this number", "it needs source_id, the row that the rest comes from",
                   "the game has no table of this name that mods can change here", "the game cannot use a row of this number", "this table can only be replaced as a whole", "it is not an animation that the game can read",
                   "another file has this already")], tables
 lines = [line for line in lines if line not in tables]
+rows = [line for line in lines if line.startswith(("skill of", "move list", "pursuit of"))]
+assert rows == ["skill of 101: 91=6", "skill of 102: 91=6", "pursuit of 101: 26", "pursuit of 102: 27", "move list of 102: c0000 1230001 c000d"], rows
+lines = [line for line in lines if line not in rows]
 features = [line for line in lines if line.startswith("feature")]
 assert features == ["features: speed 30, wind -1 2, colour 0.75 0.82 0.92 0.35, sound 8: 0.25 0.5 0.25, health 30, tint 0:10 0.8",
                     "feature_ignored raging_rain.ini: color must be 4 number(s) from 0 to 1", "feature_ignored rain.wav: must be a wave file with 16 bits and one or two channels"], features
@@ -178,8 +183,8 @@ assert lines[8:10] == ["5:", "9:"], lines[8:10]
 assert lines[10] == "101 0 100 102 100 100 100 30 0 0 0 0 0 0 0 0 8 8 8 101 102 17 ", lines[10]
 assert lines[11] == "101 0 100 101 100 100 100 0 0 0 0 0 0 0 0 7 8 8 8 67 100 17 ", lines[11]
 assert lines[13:18].count("parameters_ignored the bytes do not fit") == 1, lines[13:18]
-# The menus' words: the five attacks behind the aura, and the cost in Power Battle.
-assert lines[18:23] == ["5: 10=4", "9:", "101: 1=2 2=6 3=3 4=7 5=9 10=17", "102:" + "".join(f" {i}={0x0C0C0C0C}" for i in range(1, 6)), "103:"], lines[18:23]
+# The menus' words: the five attacks behind the aura, and the cost in Power Battle. The first form has a loadout.json, but its own set wins.
+assert lines[18:23] == ["5: 10=4", "9:", f"101: 0={0x03030303} 1=2 2=6 3=3 4=7 5=9 " + " ".join(f"{i}={0x03030303}" for i in range(6, 10)) + " 10=17 " + " ".join(f"{i}={0x03030303}" for i in range(11, 14)), "102:" + "".join(f" {i}={0x0C0C0C0C}" for i in range(1, 6)), "103:"], lines[18:23]
 # The names of attacks: UTF-16 behind the game's 353.
 names = [line for line in lines if " = text " in line]
 assert names == ["101 attack 2 = text 353: feff 48 69 20 e9", "101 attack 3 = text 354: feff 41 6c 6c", "102 attack 2 = text 355: feff 6e 6f", "102 attack 3 = text 356: feff 41 6c 6c"], names
