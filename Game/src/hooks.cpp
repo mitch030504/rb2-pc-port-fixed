@@ -14,6 +14,7 @@
 
 #include "character_list.h"
 #include "character_select.h"
+#include "clip_camera.h"
 #include "custom_sets.h"
 #include "form_extras.h"
 #include "giants.h"
@@ -1092,13 +1093,18 @@ void SetAddedChoice(uint8_t* base, uint32_t row, uint32_t form) { Memory{base}.s
 
 bool InstallHooks(const GameCode& code) {
     std::vector<Hook*> hooks(std::begin(all), std::end(all));
-    for (const auto more : {WorldEffectHooks(), PhotoModeHooks(), Fps120Hooks(), FormExtrasHooks(), ModelExtrasHooks(), MovesetEventHooks(), AuraHooks(), CharacterSelectHooks(), SelectFightersHooks(), CharacterListHooks(), UltimateItemHooks(), CustomSetHooks(), GiantHooks()}) hooks.insert(hooks.end(), more.begin(), more.end());
+    for (const auto more : {WorldEffectHooks(), ClipCameraHooks(), PhotoModeHooks(), Fps120Hooks(), FormExtrasHooks(), ModelExtrasHooks(), MovesetEventHooks(), AuraHooks(), CharacterSelectHooks(), SelectFightersHooks(), CharacterListHooks(), UltimateItemHooks(), CustomSetHooks(), GiantHooks()}) hooks.insert(hooks.end(), more.begin(), more.end());
     for (Hook* hook : hooks) {
         const GameHook* place = code.hooks;
         while (place->address && place->address != hook->address) place++;
         if (!place->address) return false;
         hook->game = reinterpret_cast<PPCFunc*>(place->original);
-        if (hook->run) __atomic_store_n(place->replacement, reinterpret_cast<void*>(hook->run), __ATOMIC_RELEASE);
+        if (!hook->run) continue;
+        for (const Hook* earlier : hooks) {  // two files may change the same function: the later one then calls the earlier one
+            if (earlier == hook) break;
+            if (earlier->address == hook->address && earlier->run) hook->game = earlier->run;
+        }
+        __atomic_store_n(place->replacement, reinterpret_cast<void*>(hook->run), __ATOMIC_RELEASE);
     }
     return true;
 }

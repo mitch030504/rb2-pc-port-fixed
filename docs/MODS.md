@@ -193,8 +193,12 @@ Beside the game's own kinds of events, these work, for either player:
 |---|---|---|
 | 20 | bone | Starts an effect of the moveset file: slot 0 to 7 (banks 17: 0 to 2, 18: 0 and 1, 19: 0 to 2), flags (1: goes on until a signal, 2: ends with the action), size, height |
 | 21 | slot 0 to 7, or 255 for the effects of the attack itself, or 256 + bone | Signal 0 to 31; 2 ends an effect of kind 20 |
+| 25 | 254 | 0 leaves the camera of this movement to the game, another number takes the movement's own again |
 | 29 | 0 behind and 1 in front of the opponent, 2 and 3 the effect of vanishing | Distance (3 if left out), or seconds for value 3. Only in special attacks |
 | 33 | | Sound of the character's own bank, in the intro too |
+
+A movement with a camera of its own (track kind 1 or 2, as the game's films have it) is seen through that camera in every attack and in the intro, and the camera shakes
+with the attack. Auras are not drawn then, and in the first steps of an attack the opponent is not either.
 
 The description of an effect in a file has room for its place: how much larger it is (at 0x64; 1 is twice as large), how far it is moved in metres (three numbers at 0x68)
 and turned in degrees (three at 0x74). The game leaves them alone, and they are 0 in its own files.

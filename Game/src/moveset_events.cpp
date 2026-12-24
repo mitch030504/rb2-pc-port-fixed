@@ -5,6 +5,7 @@
 #include <cmath>
 #include <numbers>
 
+#include "clip_camera.h"
 #include "hook.h"
 #include "mods.h"
 #include "world_draw.h"
@@ -12,7 +13,8 @@
 namespace {
 
 // What stands in a moveset at a time of a movement: the time, the kind (16 bits), a value (16 bits) and where the rest is.
-enum Kind : uint32_t { kFirstTrigger = 5, kLastTrigger = 14, kOwnEffect = 20, kSignal = 21, kTeleport = 29, kIntroSound = 33 };
+enum Kind : uint32_t { kFirstTrigger = 5, kLastTrigger = 14, kOwnEffect = 20, kSignal = 21, kCamera = 25, kTeleport = 29, kIntroSound = 33 };
+constexpr uint32_t kOfMovement = 0xFE;  // value of kCamera
 constexpr uint32_t kSkillEffects = 0xFF, kWithBone = 0x100;  // values of kSignal: the effects of the attack itself, and at another bone
 
 // One side's part of the screen; the events of this tick are in here.
@@ -164,6 +166,7 @@ void IsDrawn(PPCContext& __restrict ctx, uint8_t* base) {
     const uint32_t side = ctx.r3.u32, bank = ctx.r4.u32;
     is_drawn.game(ctx, base);
     if (!ctx.r3.u32 && of_moveset({base}, side, bank)) ctx.r3.u64 = 1;
+    if (IsHiddenByCamera({base}, side)) ctx.r3.u64 = 0;
 }
 Hook is_drawn{0x8223F180, IsDrawn};
 
@@ -274,7 +277,7 @@ void MovesetEvents(const PPCContext& ctx, uint8_t* base, uint32_t view) {
     const auto seen = [&](uint32_t kind) { return base[view + View::kSeen + kind / 8] >> (kind % 8) & 1; };
     for (uint32_t kind = kFirstTrigger; kind <= kLastTrigger; ++kind)
         if (const uint32_t value = seen(kind) ? memory.get(view + View::kValues + kind * 4) : 0; value & kWithBone) of.trigger_bone = value & 0xFF;
-    if (seen(kOwnEffect) || seen(kSignal) || seen(kTeleport) || seen(kIntroSound)) {
+    if (seen(kOwnEffect) || seen(kSignal) || seen(kCamera) || seen(kTeleport) || seen(kIntroSound)) {
         const uint32_t model = call(model_of, ctx, base, {side});
         const uint32_t movement = !model ? 0 : memory.get(model + 0x5C) ? memory.get(model + 0x5C) : memory.get(model + 0x58);
         const uint32_t list = movement ? memory.get(movement + 0x40) : 0;
@@ -284,6 +287,7 @@ void MovesetEvents(const PPCContext& ctx, uint8_t* base, uint32_t view) {
             if (kind == kTeleport) teleport(ctx, base, side, at, value, data);
             if (!data) continue;
             const uint32_t number = memory.get(data);
+            if (kind == kCamera && value == kOfMovement) CutClipCamera(memory, side, !number);
             if (kind == kIntroSound && clip >= 336 && clip < 346) add_sound(ctx, base, side, 1, number);  // in a fight the game does it
             if (kind != kSignal || number >= 32) continue;
             if (value < 8) signal(ctx, base, side, value, number);
