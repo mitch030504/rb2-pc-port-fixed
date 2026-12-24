@@ -227,4 +227,6 @@ void MeasureGiant(const Memory& memory, uint32_t model) {
     }
 }
 
+bool IsGiant(const Memory& memory, uint32_t place) { return giant(memory, place) > 0; }
+
 std::span<Hook* const> GiantHooks() { return all; }

@@ -22,7 +22,7 @@ using namespace rb2::modloader;
 float get_float(const Memory& memory, uint32_t at) { return std::bit_cast<float>(memory.get(at)); }
 
 struct Model {
-    static constexpr uint32_t kSkeleton = 100, kBones = 104, kTurn = 272, kPoses = 176, kNextPoses = 80, kEyes = 708, kMouth = 712, kGlow = 1332;
+    static constexpr uint32_t kSkeleton = 100, kBones = 104, kTurn = 272, kPlace = 112, kPoses = 176, kLocals = 180, kNextPoses = 80, kEyes = 708, kMouth = 712, kGlow = 1332;
 };
 // Who wears a model: a place of the fight, which begins with a copy of what the game sets it up with.
 struct Place {
@@ -116,6 +116,70 @@ void move_face(const Memory& memory, uint32_t model) {
     }
 }
 
+// A model with bones that swing.
+struct Body {
+    Wearer wearer;
+    uint32_t skeleton = 0, turn = ~0u;  // `turn` of the last step
+    std::vector<SwingBone> bones;
+    std::vector<Swing> swings;
+    std::vector<Placed> left;  // the bones as they were left then
+
+    Body(const Memory& memory, uint32_t model, const Wearer& now) : wearer(now), skeleton(memory.get(model + Model::kSkeleton)) {
+        constexpr uint32_t kRow = 172, kMostBones = 1024;
+        const uint32_t table = skeleton ? memory.get(skeleton + 48) : 0, count = table ? memory.get(table + 4) : 0, rows = table ? memory.get(table + 12) : 0;
+        if (!now.costume || !count || count > kMostBones || count != memory.get(model + Model::kBones)) return;
+        const auto chains = with_name_of(now, [](const std::filesystem::path& folder, uint32_t number) { return GetModelFiles().swings(folder, number); });
+        if (chains.empty()) return;
+        bones.resize(count);
+        for (uint32_t i = 0; i < count; ++i) {
+            const uint32_t row = rows + i * kRow, children = memory.get(row + 12), rest = memory.get(row + 16);
+            bones[i].name = reinterpret_cast<const char*>(memory.base + memory.get(row + 4));
+            if (rest) bones[i].length = std::hypot(get_float(memory, rest + 48), get_float(memory, rest + 52), get_float(memory, rest + 56));
+            for (uint32_t c = 0; c < memory.get(row + 8) && c < count; ++c)
+                if (const uint32_t child = (memory.get(children + c * 4) - rows) / kRow; child < count && child > i) bones[child].parent = int(i);
+        }
+        for (const SwingChain* chain : chains)
+            if (Swing swing(*chain, bones); !swing.empty()) swings.push_back(std::move(swing));
+        REXLOG_INFO("mods: {} of {} chains of bones of {} swing", swings.size(), chains.size(), now.character);
+    }
+};
+std::unordered_map<uint32_t, Body> bodies;  // by model
+
+Placed get_placed(const Memory& memory, uint32_t at) {
+    Placed out;
+    for (uint32_t row = 0; row < 4; ++row)
+        for (uint32_t i = 0; i < 3; ++i) (row < 3 ? out.axes[row] : out.place)[i] = get_float(memory, at + row * 16 + i * 4);
+    return out;
+}
+
+// `poses`: of all bones, beside their parents.
+void move_swings(const Memory& memory, uint32_t model, uint32_t poses) {
+    const Wearer wearer = wearer_of(memory, model);
+    const std::lock_guard lock(faces_lock);
+    auto known = bodies.find(model);
+    if (known == bodies.end() || known->second.wearer != wearer || known->second.skeleton != memory.get(model + Model::kSkeleton))
+        known = bodies.insert_or_assign(model, Body(memory, model, wearer)).first;
+    Body& body = known->second;
+    const uint32_t turn = memory.get(model + Model::kTurn);
+    if (body.swings.empty()) return;
+    std::vector<Placed> local;
+    for (uint32_t i = 0; i < body.bones.size(); ++i) local.push_back(get_placed(memory, poses + i * 64));
+    if (turn == body.turn && local == body.left) return;
+    const std::vector<Placed> before = local;
+    for (Swing& swing : body.swings) {
+        const std::vector<Placed> pose = place_bones(local, body.bones);
+        if (turn != body.turn) swing.step(pose, get_placed(memory, model + Model::kPlace + turn % 2 * Model::kNextPoses));  // the game may do a picture twice
+        swing.apply(pose, local);
+    }
+    body.turn = turn, body.left = local;
+    for (uint32_t i = 0; i < local.size(); ++i)
+        for (uint32_t row = 0; row < 4; ++row) {
+            const Vec3 &to = row < 3 ? local[i].axes[row] : local[i].place, &from = row < 3 ? before[i].axes[row] : before[i].place;
+            for (uint32_t n = 0; n < 3; ++n)
+                if (to[n] != from[n]) memory.set(poses + i * 64 + row * 16 + n * 4, std::bit_cast<uint32_t>(to[n]));
+        }
+}
+
 // The look of Raging Blast 1, for costumes whose mod asks for it. As in the original port its shaders are the player's own, and the game sets
 // them up the way it does with its own: in a table of 0x510 bytes with their file, then the shaders by number and by name.
 constexpr uint32_t kShaders = 0x8264C2C0, kTableSize = 0x510, kFirstShader = 4, kEndOfShaders = 0x42C;
@@ -191,6 +255,22 @@ void FinishBones(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook finish_bones{0x8212ACC8, FinishBones};
 
+// Puts the bones of a model where they belong: (what to do). It has the poses beside the parents at 40 and the number of bones at 52.
+extern Hook place_model;
+void PlaceModel(PPCContext& __restrict ctx, uint8_t* base) {
+    const Memory memory{base};
+    const uint32_t poses = memory.get(ctx.r3.u32 + 40), battle = memory.get(0x8264C31C), fight = battle ? memory.get(battle + 60) : 0;
+    const bool any = poses && fight && !(GetModelFiles().swinging.empty() && GetModelFiles().tails.empty());
+    for (uint32_t place = fight; any && place < fight + Place::kPlaces * Place::kSize; place += Place::kSize)
+        if (const uint32_t model = memory.get(place + Place::kModel); model && memory.get(model + Model::kBones) == memory.get(ctx.r3.u32 + 52) &&
+                                                                       memory.get(model + Model::kLocals + memory.get(model + Model::kTurn) % 2 * Model::kNextPoses) == poses) {
+            if (!IsGiant(memory, (place - fight) / Place::kSize)) move_swings(memory, model, poses);  // as in the original
+            break;
+        }
+    place_model.game(ctx, base);
+}
+Hook place_model{0x823E9230, PlaceModel};
+
 // Draws a model: (model, a number for each view). How much it glows is a number in the model.
 extern Hook draw_model;
 void DrawModel(PPCContext& __restrict ctx, uint8_t* base) {
@@ -205,7 +285,7 @@ void DrawModel(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook draw_model{0x8212C7C0, DrawModel};
 
-Hook* const all[] = {&finish_bones, &draw_model, &make_shaders, &take_object, &make_file, &open_file, &fill_table};
+Hook* const all[] = {&finish_bones, &place_model, &draw_model, &make_shaders, &take_object, &make_file, &open_file, &fill_table};
 
 }  // namespace
 

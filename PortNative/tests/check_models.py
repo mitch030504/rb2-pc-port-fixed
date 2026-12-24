@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """check_models.py CHECK_MODELS: made-up files as the original port's converters write them. No real one was at hand."""
-import pathlib, random, struct, subprocess, sys, tempfile
+import json, pathlib, random, struct, subprocess, sys, tempfile
 
 text = lambda name: struct.pack("<H", len(name)) + name.encode()
 many = lambda items: struct.pack("<I", len(items)) + b"".join(items)
@@ -58,6 +58,30 @@ with tempfile.TemporaryDirectory() as temp:
     assert sum("costume_glow.json: " in line for line in lines) == 7 and "model_file_ignored b/Forms/305_x/costume_glow.json: no_glow is a list of costumes from 1 to 8" in lines, lines
     for name in glow: (root / f"Characters/{name}/costume_glow.json").unlink()
 
+    # Bones that swing: what they do on the model that check_models makes up, at the end of its way and long after it.
+    node = lambda **more: {"root": "A1", "world_damping_location": 0, "world_damping_rotation": 0, "stiffness": 0, "damping": .05, "gravity": [0, -20, 0], **more}
+    nodes = {"hangs": node(), "stiff": node(stiffness=1), "follows": node(world_damping_location=1, gravity=[0, 0, 0]), "floor": node(planes=[{"bone": "ROOT", "point": [0, .7, 0], "normal": [0, 2, 0]}], radius=.1),
+             "limit": node(limit_angle=10), "ball": node(spheres=[{"bone": "A1", "center": [0, 0, 0], "radius": .3, "inner": True}], radius=0), "only": node(exclude=["A3"]), "other": node(root="B")}
+    put("Characters/s/Forms/304_x/sz_physics.json", json.dumps({"nodes": list(nodes.values()), "rigs": [{}]}).encode())
+    put("Characters/s/Forms/304_x/tail_physics.json", b"{}")
+    put("Characters/s/Forms/305_x/sz_physics.json", json.dumps({"nodes": {"a": node(root="TAIL1", tail=True, wind={})}}).encode())
+    put("Characters/s/Forms/305_x/tail_physics.json", b'{"kind": "Oozaru"}')
+    lines = run()
+    swings = [line.split(": ")[1] for line in lines[lines.index("sz_physics.json of 304") + 1:][:len(nodes)]]
+    assert dict(zip(nodes, swings)) == {"hangs": "-0.80 0.96 0.02 0.00 0.20 0.00", "stiff": "0.00 1.00 0.80 0.00 1.00 0.80", "follows": "0.00 1.00 0.80 0.00 1.00 0.80", "floor": "-0.80 0.96 0.02 -0.59 0.80 0.06",
+                                        "limit": "-0.14 0.99 0.79 0.00 0.86 0.79", "ball": "-0.23 0.99 -0.20 -0.17 0.76 -0.07", "only": "-0.20 0.99 0.60 -0.00 0.80 0.60", "other": "no bones"}, swings
+    assert [line for line in lines if line.startswith("swing TAIL1")] == ["swing TAIL1: " + end for end in ("-0.80 0.96 0.02 0.00 0.20 0.00", "-0.01 1.00 0.80 0.00 1.00 0.80", "-0.02 1.00 0.80 -0.00 1.00 0.80")], lines
+    # A tail of sz_physics.json is taken instead of the other file's.
+    assert [line for line in lines if line.startswith(("304 has", "305 has"))] == ["304 has A1"] * 7 + ["304 has B", "304 has TAIL1", "305 has TAIL1"], lines
+    assert [line for line in lines if line.startswith("model_file_in_part")] == [f"model_file_in_part s/Forms/{form}_x/sz_physics.json: not supported in it: {what}" for form, what in ((304, "rigs"), (305, "wind"))], lines
+    wrong = {b'{"nodes": 5}': "", b"[]": "", b'{"nodes": []}': "it has no nodes", b'{"nodes": [{}]}': "", b'{"nodes": [{"root": "A1", "damping": 1e30}]}': "a number is too large",
+             b'{"nodes": [{"root": "A1", "gravity": [1, 2]}]}': "gravity is not three numbers", b'{"nodes": [{"root": "A1", "curves": {"radius": 7}, "spheres": [{}]}]}': ""}
+    for i, data in enumerate(wrong): put(f"Characters/v{i}/Forms/306_x/sz_physics.json", data)
+    lines = run()
+    for i, error in enumerate(wrong.values()): assert any(line.startswith(f"model_file_ignored v{i}/Forms/306_x/sz_physics.json: {error}") for line in lines), (i, lines)
+    whole = json.dumps({"nodes": [node(tail=True, strength=.5, dummy_bone_length=.1, depth_rate=True, curves={"damping": [1, .5], "limit_angle": [0, 1, 2]}, limit_angle=20, capsules=[{"bone": "A1", "a": [0, 0, 0], "b": [0, 1, 0], "radius": .1}],
+                                       **{k: v for k, v in nodes[name].items() if k in ("planes", "spheres")}) for name in ("floor", "ball")]}).encode()
+
     # What a player took from Raging Blast 1 lies beside the folder Modloader, as for the original port.
     put("game/content/rb1/characters/r/chara_001_1p.xv2face", FACE)
     first = lambda: subprocess.run([sys.argv[1], root / "game" / "Modloader"], capture_output=True, encoding="utf-8", check=True).stdout.splitlines()
@@ -82,4 +106,13 @@ with tempfile.TemporaryDirectory() as temp:
         put(f"Characters/z/{i}/chara_304_1p.xv2face", bytes(data))
     lines = run()
     assert sum(line.startswith(("face ", "model_file_ignored z")) for line in lines) == 500 + 4 + 0, len(lines)
+    for i in range(500):
+        data = bytearray(whole)
+        for _ in range(chance.randrange(1, 4)):
+            at = chance.choice([i for i, c in enumerate(data) if i % 3 == 0 or chr(c).isdigit()])
+            data[at:at + 1] = chance.choice((b"", b"0", b"-9", b"999", b"1e30", b"-1e-30", b"null", b'"', b"[", bytes([chance.randrange(256)])))
+        put(f"Characters/y/{i}/Forms/307_x/sz_physics.json", bytes(data))
+    lines = run()
+    used, refused = lines.count("sz_physics.json of 307"), sum(line.startswith("model_file_ignored y/") for line in lines)
+    assert used + refused == 500 and min(used, refused) > 50 and not any("STRETCHED" in line for line in lines), (used, refused, [line for line in lines if "STRETCHED" in line])
 print("all as expected")

@@ -1,6 +1,9 @@
 #include "moveset_events.h"
 
 #include <algorithm>
+#include <array>
+#include <cmath>
+#include <numbers>
 
 #include "hook.h"
 #include "mods.h"
@@ -164,7 +167,84 @@ void IsDrawn(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook is_drawn{0x8223F180, IsDrawn};
 
-Hook* const all[] = {&model_of, &sounds_of, &place_of_bone, &turn_of_bone, &start_effect, &signal_effect, &pursue, &triggers, &effect_tick, &goes_on, &is_drawn};
+// Where a file puts an effect besides its place in the game. The game leaves these words alone; they are 0 in its own files.
+struct EffectFile {
+    static constexpr uint32_t kLarger = 0x64, kMoved = 0x68, kTurned = 0x74;
+};
+using Three = std::array<float, 3>;
+Three get_three(const Memory& memory, uint32_t at) { return {get_float(memory, at), get_float(memory, at + 4), get_float(memory, at + 8)}; }
+void set_three(const Memory& memory, uint32_t at, const Three& to) {
+    for (uint32_t i = 0; i < 3; ++i) set_float(memory, at + i * 4, to[i]);
+}
+bool is_set(const Three& of) { return of != Three{} && std::ranges::all_of(of, [](float n) { return std::abs(n) < 1000; }); }
+
+// Gives a part of an effect its place: (part, places).
+extern Hook place_part;
+void PlacePart(PPCContext& __restrict ctx, uint8_t* base) {
+    constexpr uint32_t kFlags = 0x3E0, kStays = 0xA0, kPlace = 0x3B0, kFile = 0x6A4;
+    const Memory memory{base};
+    const uint32_t part = ctx.r3.u32;
+    const bool stays = (memory.get(part + kFlags) & kStays) == kStays;
+    place_part.game(ctx, base);
+    const uint32_t file = stays ? 0 : memory.get(part + kFile);
+    if (const Three by = file ? get_three(memory, file + EffectFile::kMoved) : Three{}; is_set(by)) {
+        Three place = get_three(memory, part + kPlace);
+        for (size_t i = 0; i < 3; ++i) place[i] += by[i];
+        set_three(memory, part + kPlace, place);
+    }
+}
+Hook place_part{0x823ACFC0, PlacePart};
+
+// The same for an effect between two places, such as a beam: (effect).
+extern Hook place_line;
+void PlaceLine(PPCContext& __restrict ctx, uint8_t* base) {
+    constexpr uint32_t kFiles = 0x14, kFrom = 0x220, kTo = 0x230;
+    const Memory memory{base};
+    const uint32_t effect = ctx.r3.u32, files = memory.get(effect + kFiles), file = files ? memory.get(files) : 0;
+    const Three by = file ? get_three(memory, file + EffectFile::kMoved) : Three{};
+    if (!is_set(by)) return place_line.game(ctx, base);
+    const Three from = get_three(memory, effect + kFrom), to = get_three(memory, effect + kTo);
+    Three moved_from = from, moved_to = to;
+    for (size_t i = 0; i < 3; ++i) moved_from[i] += by[i], moved_to[i] += by[i];
+    set_three(memory, effect + kFrom, moved_from), set_three(memory, effect + kTo, moved_to);
+    place_line.game(ctx, base);
+    set_three(memory, effect + kFrom, from), set_three(memory, effect + kTo, to);
+}
+Hook place_line{0x823AC188, PlaceLine};
+
+// Moves a particle: (particle). It ends up at 0x470, going to 0x480, from the middle at 0x3B0.
+extern Hook move_particle;
+void MoveParticle(PPCContext& __restrict ctx, uint8_t* base) {
+    constexpr uint32_t kMiddle = 0x3B0, kPlace = 0x470, kWay = 0x480, kFile = 0x6A4;
+    const Memory memory{base};
+    const uint32_t particle = ctx.r3.u32;
+    move_particle.game(ctx, base);
+    const uint32_t file = memory.get(particle + kFile);
+    if (!file) return;
+    const float larger = get_float(memory, file + EffectFile::kLarger);
+    const Three angles = get_three(memory, file + EffectFile::kTurned);
+    if (!(std::abs(larger) < 1000) || (larger == 0 && !is_set(angles))) return;
+    const auto turned = [&](Three v) {
+        for (size_t axis = 0; axis < 3 && is_set(angles); ++axis) {
+            const float angle = angles[axis] * std::numbers::pi_v<float> / 180, c = std::cos(angle), s = std::sin(angle);
+            float &a = v[(axis + 1) % 3], &b = v[(axis + 2) % 3];
+            const float was = a;
+            a = c * was - s * b, b = s * was + c * b;
+        }
+        return v;
+    };
+    const Three middle = get_three(memory, particle + kMiddle);
+    Three place = get_three(memory, particle + kPlace);
+    for (size_t i = 0; i < 3; ++i) place[i] = (place[i] - middle[i]) * (larger + 1);
+    place = turned(place);
+    for (size_t i = 0; i < 3; ++i) place[i] += middle[i];
+    set_three(memory, particle + kPlace, place);
+    set_three(memory, particle + kWay, turned(get_three(memory, particle + kWay)));
+}
+Hook move_particle{0x823AF8F8, MoveParticle};
+
+Hook* const all[] = {&model_of, &sounds_of, &place_of_bone, &turn_of_bone, &start_effect, &signal_effect, &pursue, &triggers, &effect_tick, &goes_on, &is_drawn,
+                     &place_part, &place_line, &move_particle};
 
 }  // namespace
 

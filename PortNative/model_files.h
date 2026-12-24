@@ -10,6 +10,7 @@
 #include "character_folders.h"
 #include "face_poses.h"
 #include "packed_file.h"
+#include "spring_bones.h"
 
 namespace rb2::modloader {
 
@@ -23,12 +24,19 @@ struct ModelFace : ModelName {
     FacePoses poses;
 };
 
+struct ModelSwings : ModelName {  // for all costumes
+    std::vector<SwingChain> chains;
+};
+
 struct ModelFiles {
     std::list<ModelFace> faces;
     std::vector<ModelName> models;  // .xv2char
     std::vector<ModelName> without_glow;  // costume_glow.json
+    std::vector<ModelSwings> swinging, tails;  // sz_physics.json, tail_physics.json
 
     bool glows(const std::filesystem::path& folder, uint32_t character, uint32_t costume) const;  // `folder` as below
+    // The chains of bones that swing. tail_physics.json counts only without a tail in sz_physics.json.
+    std::vector<const SwingChain*> swings(const std::filesystem::path& folder, uint32_t character) const;
 
     // The face of a character's costume (from 1 up). Without one of its own it is that of the clothes when whole, then of another costume.
     // `folder` is the mod's; empty for a character of the base game, whose costumes may come from any mod.

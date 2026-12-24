@@ -63,7 +63,14 @@ anywhere in the mod. This was made from the original's reader; it was not tried 
 | `.xv2face` | Moves the bones of the face for each picture of the eyes and the mouth, in fights. A costume without one takes that of another costume, if its model has all the bones |
 | `.xv2char` | Is turned into a model of the game when the game starts, and shown in place of the normal one. Torn clothes without a file of their own show the whole ones. See below for what is lost |
 | `Forms/304_name/costume_glow.json` | `{"no_glow": [1, 3]}`: costumes 1 and 3 of form 304 do not glow in fights |
-| `.szchar`, `.szshade`, `.szface`, `.xv2anim`, `.xv2pack`, `.utfur`, `tail_physics.json`, `sz_physics.json` | Nothing yet. The log says so for each file; the character is there with its normal model |
+| `Forms/304_name/tail_physics.json` | The bones `TAIL1`, `TAIL2`... of form 304 swing in fights. As in the original only words in the file count: `daima` and `ape` or `oozaru` are two other kinds of tail |
+| `Forms/304_name/sz_physics.json` | The chains of bones in its `nodes` swing in fights, by the numbers of Sparking! ZERO. A chain with `"tail": true` is taken instead of `tail_physics.json`. Giants (`hit_box` 2 or more) keep the game's own movement in both kinds, as in the original. `rigs`, `wind`, `snake` and the original's extra steps for skirts are not supported; the log says so for the first three |
+| `.szchar`, `.szshade`, `.szface`, `.xv2anim`, `.xv2pack`, `.utfur` | Nothing yet. The log says so for each file; the character is there with its normal model |
+
+A chain in `sz_physics.json` has `root` (a bone; all below it belong to the chain, but for those in `exclude`), and may have `damping`, `stiffness`, `radius`, `limit_angle`,
+`world_damping_location`, `world_damping_rotation` (each times its list of numbers from root to tip in `curves`, if there is one), `gravity`, `dummy_bone_length`,
+`teleport_distance`, `teleport_rotation`, `depth_rate`, `depth_rate_offset`, `strength`, `collide_from_depth`, and `spheres`, `capsules` and `planes` on other bones that stop it. Lengths are in metres,
+angles in degrees. The original also gives tails to forms 233, 234 and 238 without such a file; this port does not.
 
 The original draws an `.xv2char` with the shaders of Xenoverse 2 that are in it. This port cannot run those, so it draws the model like the game's own
 characters: with their light and shadow, their outlines, and the first picture of each material. What is different or lost:
@@ -188,6 +195,9 @@ Beside the game's own kinds of events, these work, for either player:
 | 21 | slot 0 to 7, or 255 for the effects of the attack itself, or 256 + bone | Signal 0 to 31; 2 ends an effect of kind 20 |
 | 29 | 0 behind and 1 in front of the opponent, 2 and 3 the effect of vanishing | Distance (3 if left out), or seconds for value 3. Only in special attacks |
 | 33 | | Sound of the character's own bank, in the intro too |
+
+The description of an effect in a file has room for its place: how much larger it is (at 0x64; 1 is twice as large), how far it is moved in metres (three numbers at 0x68)
+and turned in degrees (three at 0x74). The game leaves them alone, and they are 0 in its own files.
 
 ## Drawing
 

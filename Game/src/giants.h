@@ -7,4 +7,5 @@ struct Hook;
 struct Memory;
 // For each model, when its bones have their places.
 void MeasureGiant(const Memory& memory, uint32_t model);
+bool IsGiant(const Memory& memory, uint32_t place);  // 0..7
 std::span<Hook* const> GiantHooks();

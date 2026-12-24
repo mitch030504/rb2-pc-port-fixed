@@ -29,8 +29,6 @@ const std::map<std::string, std::string> kUnused = {
     {".xv2anim", "animations from Xenoverse 2 are not supported"},
     {".xv2pack", "effects from Xenoverse 2, which need that game's compiled shaders"},
     {".utfur", "fur of a model from Ultimate Tenkaichi is not supported"},
-    {"tail_physics.json", "moving tails are not supported"},
-    {"sz_physics.json", "moving hair and clothes from Sparking! ZERO are not supported"},
 };
 
 Bytes read_file(const fs::path& path) {
@@ -54,13 +52,19 @@ ModelName name_of(const fs::path& file) {
     return out;
 }
 
-// Forms/304_name/costume_glow.json with {"no_glow": [1, 3]}: costumes of form 304.
-std::vector<ModelName> read_costume_glow(const fs::path& file) {
+// Forms/304_name/costume_glow.json is for form 304.
+uint32_t form_of(const fs::path& file) {
     const std::string form = utf8(file.parent_path().filename());
     uint32_t number = 0;
-    std::vector<ModelName> without_glow;
     if (lower(utf8(file.parent_path().parent_path().filename())) != "forms" || form.size() < 3 || std::from_chars(form.data(), form.data() + 3, number).ptr != form.data() + 3)
         throw std::runtime_error("it is not in a folder such as Forms/304_name");
+    return number;
+}
+
+// {"no_glow": [1, 3]}: costumes.
+std::vector<ModelName> read_costume_glow(const fs::path& file) {
+    const uint32_t number = form_of(file);
+    std::vector<ModelName> without_glow;
     const auto root = nlohmann::json::parse(read_file(file));
     for (const auto& costume : root.at("no_glow")) {
         const auto value = costume.get<int64_t>();
@@ -74,6 +78,18 @@ std::vector<ModelName> read_costume_glow(const fs::path& file) {
 
 bool ModelFiles::glows(const fs::path& folder, uint32_t character, uint32_t costume) const {
     return std::ranges::none_of(without_glow, [&](const ModelName& m) { return m.character == character && m.costume == costume && (folder.empty() || is_inside(m.file, folder)); });
+}
+
+std::vector<const SwingChain*> ModelFiles::swings(const fs::path& folder, uint32_t character) const {
+    std::vector<const SwingChain*> chains;
+    const auto add = [&](const std::vector<ModelSwings>& files) {
+        const auto file = std::ranges::find_if(files, [&](const ModelSwings& f) { return f.character == character && (folder.empty() || is_inside(f.file, folder)); });
+        if (file == files.end()) return;
+        for (const SwingChain& chain : file->chains) chains.push_back(&chain);
+    };
+    add(swinging);
+    if (std::ranges::none_of(chains, &SwingChain::tail)) add(tails);
+    return chains;
 }
 
 const ModelFace* ModelFiles::face(const fs::path& folder, uint32_t character, uint32_t costume, bool damaged) const {
@@ -115,12 +131,21 @@ ModelFiles find_model_files(const fs::path& modloader, std::vector<Diagnostic>& 
         for (const fs::path& file : files) {
             const std::string name = lower(utf8(file.filename())), kind = lower(utf8(file.extension()));
             const auto unused = kUnused.contains(name) ? kUnused.find(name) : kUnused.find(kind);
-            if ((unused == kUnused.end() && kind != ".xv2face" && kind != ".xv2char" && name != "costume_glow.json") || !is_own_file(file, characters)) continue;
+            if ((unused == kUnused.end() && kind != ".xv2face" && kind != ".xv2char" && name != "sz_physics.json" && name != "tail_physics.json" && name != "costume_glow.json") || !is_own_file(file, characters)) continue;
             try {
                 if (unused != kUnused.end()) throw std::runtime_error(unused->second);
                 if (name == "costume_glow.json") {
                     const std::vector<ModelName> more = read_costume_glow(file);
                     found.without_glow.insert(found.without_glow.end(), more.begin(), more.end());
+                    continue;
+                }
+                if (kind == ".json") {
+                    const bool tail = name == "tail_physics.json";
+                    ModelSwings swings{{.file = file, .character = form_of(file)}, {}};
+                    SwingFile read = tail ? read_tail_physics(read_file(file)) : read_sz_physics(read_file(file));
+                    for (const std::string& what : read.ignored) diagnostics.push_back({"model_file_in_part", utf8(file.lexically_relative(characters)), "not supported in it: " + what, file});
+                    swings.chains = std::move(read.chains);
+                    (tail ? found.tails : found.swinging).push_back(std::move(swings));
                     continue;
                 }
                 const ModelName model = name_of(file);
