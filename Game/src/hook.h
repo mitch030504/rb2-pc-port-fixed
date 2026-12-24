@@ -20,6 +20,12 @@ struct Memory {
     uint16_t get16(uint32_t at) const { return __builtin_bswap16(*reinterpret_cast<uint16_t*>(base + at)); }
 };
 
+// The kind of fight; 7 and 8 are online.
+inline uint32_t battle_mode(const Memory& memory) {
+    const uint32_t setup = memory.get(0x8264C384), fight = setup ? memory.get(setup) : 0;
+    return fight ? memory.get(fight + 16) : 0;
+}
+
 // Calls a function of the game from a hook, whose own registers stay as they are.
 inline uint32_t call(const Hook& hook, const PPCContext& ctx, uint8_t* base, std::initializer_list<uint32_t> arguments) {
     PPCContext own = ctx;

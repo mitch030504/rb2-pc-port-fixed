@@ -4,6 +4,7 @@
 #include <array>
 #include <bit>
 #include <cstring>
+#include <regex>
 #include <vector>
 
 #include "form_extras.h"
@@ -29,13 +30,30 @@ const rb2::modloader::AddedForm* added_form(uint32_t id) {
 
 constexpr uint32_t kCharacterArchive = 1;
 
+// The stage of a mod that was chosen on Map Select, for as long as the game stays in that mode. For the game it is the one it is based on.
+struct {
+    int number = -1;
+    uint32_t mode = 0;
+} own_stage;
+uint32_t game_mode(const Memory& memory) { return memory.get(memory.get(0x8264C39C) + 4); }
+
+// "battle\\map\\map03_i.pak", with "_2p" behind the number for a divided screen. Its effects and sounds stay those of the game's stage.
+const std::filesystem::path* file_of_stage(const Memory& memory, const std::string& path) {
+    static const std::regex pattern(R"(battle\\map\\map\d\d(?:_2p)?_([imv])\.pak)");
+    std::smatch part;
+    if (own_stage.number < 0 || own_stage.mode != game_mode(memory) || !std::regex_match(path, part, pattern)) return nullptr;
+    const auto& stage = GetStages()[size_t(own_stage.number)];
+    return part.str(1) == "m" ? &stage.scene : part.str(1) == "i" ? &stage.indices : &stage.vertices;
+}
+
 // The number of the archive and the file in it, by name.
 extern Hook find_file;
 void FindFile(PPCContext& __restrict ctx, uint8_t* base) {
     const auto* added = GetAddedCharacters();
-    if (!added) return find_file.game(ctx, base);
+    if (!added && GetStages().empty()) return find_file.game(ctx, base);
     char* const path = reinterpret_cast<char*>(base + ctx.r5.u32);
-    if (char* const minus = std::strstr(path, "_-")) std::memmove(minus + 1, minus + 2, std::strlen(minus + 1));  // see LoadPicture
+    char* const minus = std::strstr(path, "_-");  // see LoadPicture
+    if (minus) std::memmove(minus + 1, minus + 2, std::strlen(minus + 1));
     const Memory memory{base};
     const uint32_t archive = ctx.r3.u32, number = ctx.r4.u32;
     const auto use = [&](const std::filesystem::path& mod) {
@@ -44,6 +62,8 @@ void FindFile(PPCContext& __restrict ctx, uint8_t* base) {
         return place != nullptr;
     };
     const std::string wanted = path;
+    if (const auto* const stage = file_of_stage(memory, wanted); stage && use(*stage)) return;
+    if (!added || (!minus && wanted.find("chara_up_chips_") != std::string::npos)) return find_file.game(ctx, base);
     const auto file = added->find(wanted);
     if (use(file.mod)) return;
     if (!file.game.empty()) std::memcpy(path, file.game.c_str(), file.game.size() + 1);  // never longer than it was
@@ -122,11 +142,27 @@ void TakePicture(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook take_picture{0x82377890, TakePicture};
 
-// Loads that picture: (loader, 0 for the left and 1 for the right side, character...). From 100 up it would always be the left one,
-// so the number goes in as a negative one, and FindFile gets "chara_up_chips_r_-101_m.pak".
+// What a player chose is a row of 20 bytes: flags, character, form... The game copies it whole, so the added form goes with it in
+// a part of the flags that the game does not use.
+constexpr uint32_t kAddedShift = 16, kAddedMask = 0x7Fu << kAddedShift;
+uint32_t selection_rows(const Memory& memory) { return memory.get(0x8264C39C); }
+
+// The versus screen loads the same pictures as the select screen, but asks for the character that the added form is based on.
+bool after_map_select = false;
+
+// Loads that picture: (loader, 0 for the left and 1 for the right side, character...). From 100 up it would always be the left one, and
+// the game has such files itself: 100 + a character is for Power Battle. So the number goes in as a negative one, and FindFile gets
+// "chara_up_chips_r_-101_m.pak".
 extern Hook load_picture;
 void LoadPicture(PPCContext& __restrict ctx, uint8_t* base) {
-    if (added_form(ctx.r5.u32) && ctx.r4.u32 == 1) ctx.r5.s64 = -int64_t(ctx.r5.u32);
+    const Memory memory{base};
+    if (after_map_select && ctx.r4.u32 < 2)
+        for (uint32_t row = selection_rows(memory) + 16 + ctx.r4.u32 * 100, end = row + 100; row < end; row += 20)
+            if (const auto* form = added_form((memory.get(row) & kAddedMask) >> kAddedShift); form && form->donor == ctx.r5.u32 && memory.get16(row + 4) == form->donor) {
+                ctx.r5.u64 = form->id;
+                break;
+            }
+    if (added_form(ctx.r5.u32)) ctx.r5.s64 = -int64_t(ctx.r5.u32);
     load_picture.game(ctx, base);
 }
 Hook load_picture{0x82381180, LoadPicture};
@@ -160,6 +196,7 @@ extern Hook strip_update;
 void StripUpdate(PPCContext& __restrict ctx, uint8_t* base) {
     const Memory memory{base};
     const uint32_t strip = ctx.r3.u32, player = memory.get(strip + Strip::kPlayer);
+    after_map_select = false;
     const auto* added = GetAddedCharacters();
     if (added && player < chosen.size() && memory.get(strip + Strip::kState) == 1 && memory.get(strip + Strip::kOpen)) {
         const uint32_t input = memory.get(strip + Strip::kInput), buttons = memory.get(input + 16);
@@ -191,11 +228,6 @@ void StripMove(PPCContext& __restrict ctx, uint8_t* base) {
     strip_move.game(ctx, base);
 }
 Hook strip_move{0x822B41E8, StripMove};
-
-// What a player chose is a row of 20 bytes: flags, character, form... The game copies it whole, so the added form goes with it in
-// a part of the flags that the game does not use.
-constexpr uint32_t kAddedShift = 16, kAddedMask = 0x7Fu << kAddedShift;
-uint32_t selection_rows(const Memory& memory) { return memory.get(0x8264C39C); }
 
 extern Hook strip_confirm;
 void StripConfirm(PPCContext& __restrict ctx, uint8_t* base) {
@@ -402,7 +434,7 @@ struct Input {  // what one side presses
 struct { uint64_t frame; bool done; } rise[2];
 
 bool can_rise(const Memory& memory, uint32_t input) {
-    const uint32_t mode = memory.get(memory.get(0x8264C384) + 16);
+    const uint32_t mode = battle_mode(memory);
     return SuperRiseAssist() && mode != 7 && mode != 8 && memory.get(input + Input::kSource) == 1 && memory.get(input + Input::kSide) < 2;
 }
 
@@ -561,7 +593,7 @@ void Draw(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook draw{0x823C2CF0, Draw};
 
-// Map Select, once per frame: (menu). Y opens a list of all songs that are unlocked.
+// Map Select, once per frame: (menu). Y opens a list of all songs that are unlocked, X one of the stages that mods add.
 Hook song_title{0x822BC0A8, nullptr}, play_song{0x822BC950, nullptr}, play_sound{0x82273968, nullptr};
 struct {
     bool open;
@@ -580,16 +612,66 @@ std::string song_name(const Memory& memory, uint32_t at) {
     return name;
 }
 
+// What the cursor does in one of the two lists. True when it moved.
+bool move_in_list(uint32_t keys, int rows, int& row) {
+    const int was = row;
+    if (keys & 0x1001) row = (row + rows - 1) % rows;
+    if (keys & 0x2002) row = (row + 1) % rows;
+    if (keys & 0x4004) row = std::max(row - SongList::kPage, 0);
+    if (keys & 0x8008) row = std::min(row + SongList::kPage, rows - 1);
+    return row != was;
+}
+
+constexpr uint32_t kCursorSound = 9, kY = 0x10, kX = 0x80;  // buttons in the menus
+struct {
+    bool open;
+    int row;
+} stage_list;
+
+// True while the list of stages is on the screen. The first row is the game's own stage under the cursor.
+bool ChooseStage(PPCContext& ctx, uint8_t* base, uint32_t menu, uint32_t input) {
+    constexpr uint32_t kPlace = 184, kStage = 192;
+    const Memory memory{base};
+    const auto& stages = GetStages();
+    if (own_stage.number >= 0 && memory.get(menu + kStage) != stages[size_t(own_stage.number)].base) own_stage.number = -1;  // moved on
+    const bool pressed = memory.get(input + 48) & kX;
+    if (stages.empty() || (!stage_list.open && !pressed)) return false;
+    if (!stage_list.open) {
+        stage_list = {true, own_stage.number + 1};
+        call(play_sound, ctx, base, {kCursorSound});
+    } else {
+        const bool moved = move_in_list(memory.get(input + 60), int(stages.size()) + 1, stage_list.row);
+        const bool chosen = memory.get(input + 64), back = memory.get(input + 68) || pressed;
+        if (chosen) {
+            own_stage = {stage_list.row - 1, game_mode(memory)};
+            if (own_stage.number >= 0) for (const uint32_t at : {kPlace, kStage}) memory.set(menu + at, stages[size_t(own_stage.number)].base);
+        }
+        stage_list.open = !chosen && !back;
+        if (moved || !stage_list.open) call(play_sound, ctx, base, {kCursorSound});
+    }
+    SongList shown{{}, stage_list.row, "Stages"};
+    if (stage_list.open) {
+        shown.titles.push_back("The game's own");
+        for (const auto& stage : stages) shown.titles.push_back(stage.name);
+    }
+    ShowSongs(std::move(shown));
+    return true;
+}
+
 extern Hook map_select;
 void MapSelect(PPCContext& __restrict ctx, uint8_t* base) {
     const Memory memory{base};
-    const uint32_t menu = ctx.r3.u32, input = memory.get(menu + 88), mode = memory.get(memory.get(0x8264C39C) + 4);
+    const uint32_t menu = ctx.r3.u32, input = memory.get(menu + 88), mode = game_mode(memory);
     auto& list = song_list;
+    after_map_select = true;
     if (memory.get(menu + 84) != 3 || !input || mode == 5 || mode == 6) {  // not choosing yet, or online
-        list = {};
+        list = {}, stage_list = {};
+        if (memory.get(menu + 84) < 3 || mode == 5 || mode == 6) own_stage.number = -1;
         return map_select.game(ctx, base);
     }
-    constexpr uint32_t kSongs = 27, kOfStage = 56, kCursorSound = 9;
+    const auto game_without_keys = [&] { with_values(map_select, ctx, base, {{input + 60, 0}, {input + 64, 0}, {input + 68, 0}}); };
+    if (!list.open && ChooseStage(ctx, base, menu, input)) return game_without_keys();
+    constexpr uint32_t kSongs = 27, kOfStage = 56;
     const auto song = [](uint32_t index) { return index == kSongs - 1 ? kOfStage : 6 + index; };
     const uint32_t save = memory.get(memory.get(0x8264C2B8)) + 23272;
     const uint64_t unlocked = uint64_t(memory.get(save)) << 32 | memory.get(save + 4);
@@ -597,33 +679,30 @@ void MapSelect(PPCContext& __restrict ctx, uint8_t* base) {
     for (uint32_t i = 0; i < kSongs; ++i)
         if (song(i) == kOfStage || unlocked >> song(i) & 1) indices.push_back(i);
 
-    const bool pressed = memory.get(input + 48) & 0x10;
+    const bool pressed = memory.get(input + 48) & kY;
     const auto play = [&](uint32_t id) { if (id != list.playing) call(play_song, ctx, base, {menu, list.playing = id}); };
     if (!list.open) {
-        if (!pressed) return ShowSongs({}), map_select.game(ctx, base);
+        SongList hint;
+        if (!GetStages().empty()) hint.stages = own_stage.number < 0 ? "More stages" : GetStages()[size_t(own_stage.number)].name;
+        if (!pressed) return ShowSongs(std::move(hint)), map_select.game(ctx, base);
         list.open = true, list.rested = 0, list.before = list.playing = memory.get(menu + 196);
         list.row = int(std::ranges::find(indices, list.before, song) - indices.begin()) % int(indices.size());
         call(play_sound, ctx, base, {kCursorSound});
     } else {
-        const uint32_t keys = memory.get(input + 60);
-        const int rows = int(indices.size()), was = list.row;
-        if (keys & 0x1001) list.row = (list.row + rows - 1) % rows;
-        if (keys & 0x2002) list.row = (list.row + 1) % rows;
-        if (keys & 0x4004) list.row = std::max(list.row - SongList::kPage, 0);
-        if (keys & 0x8008) list.row = std::min(list.row + SongList::kPage, rows - 1);
+        const bool moved = move_in_list(memory.get(input + 60), int(indices.size()), list.row);
         const uint32_t index = indices[size_t(list.row)];
         const bool chosen = memory.get(input + 64), back = memory.get(input + 68) || pressed;
-        if (list.row != was) list.rested = 0;
+        if (moved) list.rested = 0;
         else if (++list.rested == 24) play(song(index));
         if (chosen) play(song(index)), memory.set(menu + 188, index), memory.set(menu + 196, song(index));
         else if (back) play(list.before);
         list.open = !chosen && !back;
-        if (list.row != was || !list.open) call(play_sound, ctx, base, {kCursorSound});
+        if (moved || !list.open) call(play_sound, ctx, base, {kCursorSound});
     }
     SongList shown{{}, list.row};
     if (list.open) for (const uint32_t index : indices) shown.titles.push_back(song_name(memory, call(song_title, ctx, base, {menu, song(index)})));
     ShowSongs(std::move(shown));
-    with_values(map_select, ctx, base, {{input + 60, 0}, {input + 64, 0}, {input + 68, 0}});  // the map does not hear these
+    game_without_keys();
 }
 Hook map_select{0x822BA830, MapSelect};
 

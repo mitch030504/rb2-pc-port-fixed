@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """check_added.py CHECK_ADDED: the characters that mods add get numbers from 101, rows in the game's tables, and files."""
-import json, pathlib, subprocess, sys, tempfile
+import json, pathlib, shutil, struct, subprocess, sys, tempfile, zlib
 
 MOD = {"schema_version": 4, "id": 304, "name": "Mixed Fighter", "extends": "rb2:characters/007", "forms": [
     {"id": 304, "name": "Base", "model": "rb2:characters/012", "audio": {"voice": "local:voice", "voice_layout": "rb2:voices/012"}}, {"id": 306, "name": "Second Form", "model": "rb2:characters/005"}]}
@@ -17,8 +17,15 @@ WANT = {
     r"battle\character\model\chara_012_1p_model_m.pak": "|",  # the base game's own
     r"sound\US\character\cv_101502_us.adx": r"sound\US\character\cv_012502_us.adx|Krillin_0_502_US.adx",
     r"sound\US\character\cv_101503_us.adx": r"sound\US\character\cv_012503_us.adx|",
+    r"battle\character\screen\character_face_101_v.pak": "|character_face_101_v.pak",
+    r"battle\character\screen\character_face_101_m.pak": r"battle\character\screen\character_face_012_m.pak|",
+    r"progress\versus_chara\versus_chara_102_v.pak": "|versus_chara_102_v.pak",
+    r"progress\chara_up_chips\chara_up_chips_l_101_v.pak": r"progress\chara_up_chips\chara_up_chips_l_012_v.pak|",  # its picture was broken
     r"sound\US\bgm\BTL_101_us.adx": "|",  # a number, but not of a character
 }
+def png(width, height, rows):
+    part = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    return b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)) + part(b"IDAT", zlib.compress(b"".join(b"\0" + row for row in rows))) + part(b"IEND", b"")
 with tempfile.TemporaryDirectory() as temp:
     folder = pathlib.Path(temp, "Characters/304_mixed_0")
     (folder / "voice").mkdir(parents=True)
@@ -37,6 +44,11 @@ with tempfile.TemporaryDirectory() as temp:
     (folder / "transformation.json").write_text('{"whole_loop": true}')
     (folder / "cancels.json").write_text(json.dumps({"cancel": [258, *[0] * 30, 7]}))
     (form / "cancels.json").write_text(json.dumps({"cancel": [1]}))
+    # Pictures, stored in tiles of 32 x 32, so the 65th pixel is still at the left: red over half clear blue, 2 x 2. One of the form, one for the game's name of the picture, one that is broken.
+    (form / "CharacterSelect").mkdir()
+    (form / "CharacterSelect/versus_chara_306.png").write_bytes(png(2, 2, [bytes([255, 0, 0, 255] * 2), bytes([0, 0, 255, 128] * 2)]))
+    (folder / "CharacterSelect/sc_chara_304.png").write_bytes(png(2, 2, [bytes([1, 2, 3, 255, 9, 9, 9, 255])] * 2))
+    (folder / "CharacterSelect/chara_up_chips_l_304.png").write_bytes(b"\x89PNG")
     other = pathlib.Path(temp, "Characters/005_changed_0")
     other.mkdir()
     (other / "character.json").write_text(json.dumps(EDIT))
@@ -47,12 +59,32 @@ with tempfile.TemporaryDirectory() as temp:
     (bare / "row.bin").write_bytes(bytes([9] * 147 + [77]))
     (other / "p.json").write_text(json.dumps(PARAMETERS))
     (other / "bad.json").write_text('{"schema_version": 1, "patches": [{"offset": 147, "bytes": [1, 2]}]}')
+    # Stages: one in Modloader/Maps, one of a .rb2mod, and three that cannot be used.
+    small = b"STPK" + struct.pack(">III", 1, 1, 16) + struct.pack(">IIII", 64, 40, 0, 0) + b"map_03.spr".ljust(32, b"\0") + b"x" * 40
+    for maps, rows in {"Maps": ["0\t3\tnight\tNight Plains\tnative", "1\t14\tnight\tToo High\tnative", "2\t3\t../Maps/none\tNo Folder\tnative", "3\t3\tempty\tNo Files\tnative"], "Cache/Rb2Mods/x/Maps": ["0\t3\tnight\tFrom a Package\tnative", "1\t7\tnight\tWrong Base\tnative", "2\t3\tlarge\tToo Large\tnative"]}.items():
+        for name in ("map_03.zpak", "map_03_i.zpak", "map_03_v.pak", "map_03_2p.zpak"):
+            path = pathlib.Path(temp, maps, "night", name)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(small)
+        pathlib.Path(temp, maps, "empty").mkdir()
+        shutil.copytree(pathlib.Path(temp, maps, "night"), pathlib.Path(temp, maps, "large"))
+        pathlib.Path(temp, maps, "large/map_03_i.zpak").write_bytes(b"STPZ" + bytes(12) + b"SCD0" + struct.pack(">I", 0x99F001) + bytes(8))
+        pathlib.Path(temp, maps, "maps.tsv").write_text("slot_id\tbase_stage_id\tdirectory\tdisplay_name\timport_mode\r\n" + "\r\n".join(rows) + "\r\n")
     done = subprocess.run([sys.argv[1], temp, *WANT], capture_output=True, text=True)
 assert done.returncode == 0, done.stdout
 lines = done.stdout.splitlines()
 ignored = [line for line in lines if line.startswith("attack_name_ignored")]
 assert len(ignored) == 2, done.stdout
 lines = [line for line in lines if line not in ignored]
+stages = [line for line in lines if line.startswith("stage")]
+assert stages == [f"stage Night Plains like 3, {len(small)} bytes: map_03.zpak map_03_i.zpak map_03_v.pak", f"stage From a Package like 3, {len(small)} bytes: map_03.zpak map_03_i.zpak map_03_v.pak",
+                  "stage_ignored Too High: base_stage_id must be 0 through 13", "stage_ignored No Folder: its folder is missing or not inside Maps",
+                  "stage_ignored No Files: it needs map_NN, map_NN_i and map_NN_v (.zpak or .pak)", "stage_ignored Wrong Base: map_03.zpak has no map_07.spr, so it does not fit base_stage_id 7",
+                  "stage_ignored Too Large: map_03_i.zpak is too large: 10088449 bytes, and the game has room for 10088448"], stages
+lines = [line for line in lines if line not in stages]
+pictures = [line for line in lines if line.startswith("picture")]
+assert pictures == ["picture 101 chara_up_chips_l_304.png", "picture 101 sc_chara_304.png 65536 bytes: ff010203 ff010203 ff090909", "picture 102 versus_chara_306.png 262144 bytes: ffff0000 ffff0000 800000ff"], pictures
+lines = [line for line in lines if line not in pictures]
 extras = [line for line in lines if " extras: " in line or line.startswith("form_file_ignored")]
 assert extras == ["form_file_ignored cancel must have 32 numbers",
                   "101 extras: sounds" + " 4" * 12 + ", intro 1 20 2, intro 102 21 1, victory 103 30 1, to 102 quiet 1001, loop 1, cancels 15 of 16: 258 7",

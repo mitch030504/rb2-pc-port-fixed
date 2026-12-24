@@ -12,6 +12,8 @@
 
 #include "asset_name.h"
 #include "paths.h"
+#include "png.h"
+#include "ps3_convert.h"
 #include "third_party/nlohmann/json.hpp"
 
 namespace rb2::modloader {
@@ -169,7 +171,7 @@ AddedCharacters::AddedCharacters(const CharacterRegistry& registry) {
         }
     }
     for (const auto* list : {&edited_, &forms_})
-        for (const AddedForm& form : *list) read_attack_names(form), read_extras(form);
+        for (const AddedForm& form : *list) read_attack_names(form), read_extras(form), read_pictures(form);
 }
 
 uint8_t AddedCharacters::number_in_game(uint32_t in_mod) const {
@@ -183,15 +185,59 @@ const FormExtras* AddedCharacters::extras(uint32_t id) const {
     return found == extras_.end() ? nullptr : &*found;
 }
 
-// The files are in Forms/<number>_<name>, or for all forms in the mod's folder.
+// Forms/<number>_<name>, and for all forms the mod's folder.
+std::vector<fs::path> AddedCharacters::folders_of(const AddedForm& added) const {
+    std::vector<fs::path> folders;
+    std::error_code error;
+    for (const auto& entry : fs::directory_iterator(added.form->mod->folder / "Forms", error))
+        if (utf8(entry.path().filename()).starts_with(std::to_string(added.form->number) + "_")) folders.push_back(entry.path());
+    folders.push_back(added.form->mod->folder);
+    return folders;
+}
+
+// CharacterSelect/<name of the game's picture>.png with the mod's number: "chara_up_chips_l_304.png".
+void AddedCharacters::read_pictures(const AddedForm& added) {
+    struct Kind {
+        const char *file, *picture;  // what the names begin with, of the game's file and of the picture in it
+        uint32_t width, height;
+    };
+    constexpr Kind kinds[] = {{"chara_up_chips_l_", "chara_up_chips_l_", 1024, 1024}, {"chara_up_chips_r_", "chara_up_chips_r_", 1024, 1024},
+                              {"versus_chara_", "versus_chara_", 128, 512}, {"character_face_", "character_face_", 128, 128}, {"character_face_", "sc_chara_", 128, 128}};
+    const fs::path& mod = added.form->mod->folder;
+    for (const Kind& kind : kinds) {
+        if (std::ranges::any_of(pictures_, [&](const OwnPicture& own) { return own.id == added.id && own.prefix == kind.file; })) continue;
+        for (const fs::path& folder : folders_of(added)) {
+            const fs::path file = folder / "CharacterSelect" / (kind.picture + three_digits(added.form->number) + ".png");
+            if (!is_own_file(file, mod)) continue;
+            pictures_.push_back({added.id, kind.file, kind.width, kind.height, file, {}});
+            break;
+        }
+    }
+}
+
+void AddedCharacters::convert_pictures(const fs::path& cache) {
+    for (OwnPicture& own : pictures_) try {
+            const std::string name = own.prefix + std::to_string(own.id);
+            const Bytes rows = read_png(own.picture, own.width, own.height);
+            Bytes tiled(rows.size());
+            for (uint32_t y = 0; y < own.height; ++y)
+                for (uint32_t x = 0; x < own.width; ++x) std::copy_n(rows.begin() + (size_t(y) * own.width + x) * 4, 4, tiled.begin() + tiled_offset(x, y, own.width, 2));
+            PackedFile file{1, 4096, {{{}, name + ".vram", std::move(tiled)}}};
+            const Bytes bytes = pack(file);
+            fs::create_directories(cache);
+            const fs::path path = cache / (name + "_v.pak");
+            std::ofstream out(path, std::ios::binary);
+            if (!out.write(reinterpret_cast<const char*>(bytes.data()), std::streamsize(bytes.size())).flush()) throw std::runtime_error("cannot write " + utf8(path));
+            own.pixels = path;
+        } catch (const std::exception& e) {
+            diagnostics_.push_back({"picture_ignored", utf8(own.picture.filename()), e.what(), own.picture});
+        }
+}
+
 void AddedCharacters::read_extras(const AddedForm& added) {
     using nlohmann::json;
     const AcceptedMod& mod = *added.form->mod;
-    std::vector<fs::path> folders;
-    std::error_code error;
-    for (const auto& entry : fs::directory_iterator(mod.folder / "Forms", error))
-        if (utf8(entry.path().filename()).starts_with(std::to_string(added.form->number) + "_")) folders.push_back(entry.path());
-    folders.push_back(mod.folder);
+    const std::vector<fs::path> folders = folders_of(added);
 
     FormExtras extras{added.id};
     bool any = false;
@@ -442,7 +488,7 @@ AddedFile AddedCharacters::find(const std::string& path) const {
     // Only names that begin with the number of a character: in "BTL_101_us.adx" it is something else.
     const size_t name_at = wanted.rfind('\\') + 1;
     size_t at = 0;
-    for (const std::string start : {"chara_up_chips_l_", "chara_up_chips_r_", "chara_", "character_face_", "effect_aura_type_", "se_chara_us_", "se_chara_jp_", "cv_", "versus_chara_", "picture_"})
+    for (const std::string start : {"chara_up_chips_l_", "chara_up_chips_r_", "chara_", "character_face_", "effect_aura_type_", "se_chara_us_", "se_chara_jp_", "cv_", "versus_chara_"})
         if (!at && wanted.compare(name_at, start.size(), start) == 0) at = name_at + start.size();
     if (!at || wanted.size() < at + 3) return {};
     const auto added = std::ranges::find(forms_, wanted.substr(at, 3), [](const AddedForm& form) { return std::to_string(form.id); });
@@ -481,6 +527,10 @@ AddedFile AddedCharacters::find(const std::string& path) const {
         }
         return {};
     };
+
+    if (last == 'v')
+        for (const OwnPicture& own : pictures_)
+            if (own.id == added->id && !own.pixels.empty() && wanted.compare(name_at, at - name_at, own.prefix) == 0) return {own.pixels, {}};
 
     if (begins("battle\\character\\model\\")) {
         const bool damaged = wanted.compare(at + 3, 3, "_d_") == 0;

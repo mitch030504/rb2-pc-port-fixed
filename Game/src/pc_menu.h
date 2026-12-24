@@ -24,11 +24,13 @@ bool RagingRain();
 bool RisingRocks();
 // Whether an ultimate attack on a weakened opponent is seen from space.
 bool PlanetDestruction();
-// Draws the list of songs over Map Select, or without titles the hint that there is one. To be told every frame.
+// Draws a list over Map Select, of songs or stages, or without titles the hint that there is one. To be told every frame.
 struct SongList {
     static constexpr int kPage = 11, kHintX = 560, kHintY = 143;
     std::vector<std::string> titles;
     int row = 0;
+    std::string heading = "Songs";
+    std::string stages;  // the hint for the stages of mods, or empty
 };
 void ShowSongs(SongList list);
 // Draws the menu of Photo Mode. To be told every frame.

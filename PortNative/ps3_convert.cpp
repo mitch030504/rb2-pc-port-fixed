@@ -9,6 +9,13 @@
 #include "ps3_files.h"
 
 namespace rb2::modloader {
+
+size_t tiled_offset(uint32_t x, uint32_t y, uint32_t width, uint32_t shift) {
+    const uint32_t inner = ((x & 7) + (y & 14) * 4) << shift;
+    const uint32_t part = ((y & 1) << 4 | (inner & 15)) + (inner & ~15u) * 2 + (((width + 31) / 32 * (y / 32) + x / 32) << (shift + 7));
+    return ((part & 0x3f) | (((x >> 3) + (y >> 2 & 2)) * 0x40 & 0xff) | (y & 16) << 7) + (part & ~0x1ffu) * 8 + (part & 0x1c0) * 4;
+}
+
 namespace {
 
 [[noreturn]] void fail(const char* message) { throw std::runtime_error(message); }
@@ -111,13 +118,6 @@ void repair_materials(Bytes& data, const std::vector<Texture>& textures, const B
         write_u32(data, *free_slot, *toon_map);
         write_u32(data, *free_slot + 4, *ramp);
     }
-}
-
-// Where the Xbox 360 keeps block (x, y) of a texture that is `width` blocks wide; a block is 1 << shift bytes.
-size_t tiled_offset(uint32_t x, uint32_t y, uint32_t width, uint32_t shift) {
-    const uint32_t inner = ((x & 7) + (y & 14) * 4) << shift;
-    const uint32_t part = ((y & 1) << 4 | (inner & 15)) + (inner & ~15u) * 2 + (((width + 31) / 32 * (y / 32) + x / 32) << (shift + 7));
-    return ((part & 0x3f) | (((x >> 3) + (y >> 2 & 2)) * 0x40 & 0xff) | (y & 16) << 7) + (part & ~0x1ffu) * 8 + (part & 0x1c0) * 4;
 }
 
 // The green channel of a compressed colour block, as a block with one channel: normal maps need only two channels.

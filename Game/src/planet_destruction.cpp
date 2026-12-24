@@ -109,7 +109,7 @@ public:
         ++time_;
         if (phase_ == Phase::kFades && time_ >= kFadeOut) phase_ = Phase::kNone;
         if (phase_ == Phase::kNone || phase_ == Phase::kFades) {
-            const uint32_t mode = memory.get(memory.get(0x8264C384) + 16);
+            const uint32_t mode = battle_mode(memory);
             if (!PlanetDestruction() || mode == 7 || mode == 8 || !ready(base)) return;  // not online: it changes how long the attack takes
             attacker_ = action(0) == kUltimate ? 0 : 1;
             sound_ = {};

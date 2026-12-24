@@ -5,6 +5,8 @@
 #include <stdexcept>
 
 #include "added_characters.h"
+#include "packed_file.h"
+#include "stages.h"
 
 using namespace rb2::modloader;
 
@@ -73,6 +75,10 @@ int main(int argc, char** argv) try {
         for (size_t i = 0; i + 1 < text.size() && (text[i] || text[i + 1]); i += 2) std::printf(" %x", text[i] | text[i + 1] << 8);
         std::printf("\n");
     }
+    std::vector<Diagnostic> wrong_stages;
+    for (const Stage& stage : find_stages(argv[1], wrong_stages))
+        std::printf("stage %s like %u, %llu bytes: %s %s %s\n", stage.name.c_str(), stage.base, (unsigned long long)unpacked_size(stage.scene), stage.scene.filename().string().c_str(), stage.indices.filename().string().c_str(), stage.vertices.filename().string().c_str());
+    for (const auto& d : wrong_stages) std::printf("%s %s: %s\n", d.status.c_str(), d.mod.c_str(), d.message.c_str());
     // What the fight does differently for a form.
     const Bytes& cancels = after.parts.at(3).data;
     for (const auto& list : {added.edited(), added.forms()})
@@ -88,6 +94,15 @@ int main(int argc, char** argv) try {
             if (own->cancel_row) std::printf(" of %zu: %u %u", cancels.size() / 64, cancels.at(own->cancel_row * 64) << 8 | cancels.at(own->cancel_row * 64 + 1), cancels.at(own->cancel_row * 64 + 63));
             std::printf("\n");
         }
+    added.convert_pictures(std::filesystem::path(argv[1]) / "Cache" / "AddedCharacters");
+    for (const auto& own : added.pictures()) {
+        std::printf("picture %u %s", own.id, own.picture.filename().string().c_str());
+        if (!own.pixels.empty()) {
+            const Bytes pixels = read_packed_file(own.pixels).parts.at(0).data;
+            std::printf(" %zu bytes: %08x %08x %08x", pixels.size(), read_u32(pixels, 0), read_u32(pixels, 256), read_u32(pixels, pixels.size() - 4));
+        }
+        std::printf("\n");
+    }
     for (int i = 2; i < argc; ++i) {
         const AddedFile found = added.find(argv[i]);
         const std::string path = argv[i];

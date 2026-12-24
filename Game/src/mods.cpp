@@ -122,6 +122,7 @@ struct Added {
     mods::ModFolders folders;
     mods::CharacterRegistry registry;
     std::unique_ptr<mods::AddedCharacters> characters;
+    std::vector<mods::Stage> stages;
     std::vector<fs::path> files;          // go behind the others in the archive of characters
     std::vector<AddedFilePlace> places;   // of these
 };
@@ -148,6 +149,8 @@ void collect_files() {
                         if (mods::is_packed_name(mods::utf8(entry.path().filename())) && mods::is_own_file(entry.path(), mod.folder)) files.push_back(entry.path());
             }
     }
+    for (const auto& picture : added.characters->pictures())
+        if (!picture.pixels.empty()) files.push_back(picture.pixels);
     std::ranges::sort(files);
     files.erase(std::ranges::unique(files).begin(), files.end());
 }
@@ -174,6 +177,7 @@ mods::Bytes read_file(const fs::path& path) {
 const mods::ButtonIcons* GetButtonIcons() { return button_icons.get(); }
 mods::Bytes ReadProgressFile(uint32_t number) { return mods::read_archived_file(locate(game_files, "st_pack_progress_pt_x360.afs"), number); }
 const mods::AddedCharacters* GetAddedCharacters() { return added.characters.get(); }
+const std::vector<mods::Stage>& GetStages() { return added.stages; }
 const AddedFilePlace* GetAddedFile(const fs::path& file) {
     const size_t place = size_t(std::ranges::find(added.files, file) - added.files.begin());
     return place < added.places.size() ? &added.places[place] : nullptr;
@@ -227,6 +231,7 @@ std::shared_ptr<IFileSystemProvider> FindMods(const fs::path& game, const fs::pa
                 const uint32_t number = uint32_t(std::ranges::count(names.substr(0, names.find(name + ".zpak")), '\n'));
                 by_number["battle_others"][number] = write_tables(fight_file(name, number), cache, ("names_" + language + ".pak").c_str(), &mods::AddedCharacters::extend_attack_names);
             }
+        added.characters->convert_pictures(cache);
         collect_files();
         for (const auto& d : added.characters->diagnostics()) REXLOG_INFO("mods: {} {}: {}", d.status, d.mod, d.message);
         for (const auto& form : added.characters->forms())
@@ -237,7 +242,15 @@ std::shared_ptr<IFileSystemProvider> FindMods(const fs::path& game, const fs::pa
         by_number.clear();
     }
     if (added.characters && added.characters->forms().empty()) added.characters.reset();
-    if (found.replacements.empty() && by_number.empty()) return nullptr;
+    std::vector<mods::Diagnostic> stage_diagnostics;
+    added.stages = mods::find_stages(modloader, stage_diagnostics);
+    for (const auto& d : stage_diagnostics) REXLOG_INFO("mods: {} {}: {}", d.status, d.mod, d.message);
+    for (const auto& stage : added.stages) {
+        REXLOG_INFO("mods: {} is a stage, like the game's number {}", stage.name, stage.base);
+        for (const auto& file : {stage.scene, stage.indices, stage.vertices})
+            if (!std::ranges::contains(added.files, file)) added.files.push_back(file);
+    }
+    if (found.replacements.empty() && by_number.empty() && added.files.empty()) return nullptr;
 
     auto overlay = std::make_shared<Overlay>();
     const std::pair<const char*, std::string_view> archives[] = {

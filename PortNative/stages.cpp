@@ -1,0 +1,92 @@
+#include "stages.h"
+
+#include <algorithm>
+#include <charconv>
+#include <fstream>
+#include <map>
+#include <stdexcept>
+
+#include "asset_name.h"
+#include "container.h"
+#include "packed_file.h"
+#include "paths.h"
+
+namespace rb2::modloader {
+namespace {
+
+namespace fs = std::filesystem;
+
+std::vector<std::string> fields_of(std::string line) {
+    if (line.ends_with('\r')) line.pop_back();
+    std::vector<std::string> fields;
+    for (size_t at = 0;;) {
+        const size_t tab = line.find('\t', at);
+        fields.push_back(line.substr(at, tab - at));
+        if (tab == std::string::npos) return fields;
+        at = tab + 1;
+    }
+}
+
+Stage read_stage(const std::map<std::string, std::string>& row, const fs::path& maps) {
+    Stage stage;
+    const std::string &base = row.at("base_stage_id"), &name = row.at("display_name"), &directory = row.at("directory");
+    const auto [stop, error] = std::from_chars(base.data(), base.data() + base.size(), stage.base);
+    if (error != std::errc() || stop != base.data() + base.size() || stage.base > 13) throw std::runtime_error("base_stage_id must be 0 through 13");
+    stage.name = name.empty() ? "Stage" : name.substr(0, 64);
+    const fs::path folder = maps / from_utf8(directory);
+    if (directory.empty() || !is_own_folder(folder, maps)) throw std::runtime_error("its folder is missing or not inside Maps");
+    std::error_code failed;
+    for (const auto& entry : fs::directory_iterator(folder, failed)) {
+        const std::string file = lower(utf8(entry.path().filename())), stem = file.substr(0, file.rfind('.'));
+        if (!is_packed_name(file) || !stem.starts_with("map_") || stem.size() < 6 || !is_own_file(entry.path(), folder)) continue;
+        const std::string part = stem.substr(6);  // behind the two digits
+        fs::path* const place = part.empty() ? &stage.scene : part == "_i" ? &stage.indices : part == "_v" ? &stage.vertices : nullptr;
+        if (!place) continue;
+        if (const Container container = inspect_container(entry.path()); !container.packed || container.platform == Platform::Ps3)  // the parts of a stage have no mark of their console
+            throw std::runtime_error(utf8(entry.path().filename()) + (container.platform == Platform::Ps3 ? " is from the PS3 game, which works for characters only" : " cannot be used: " + container.reason));
+        *place = entry.path();
+    }
+    if (stage.scene.empty() || stage.indices.empty() || stage.vertices.empty()) throw std::runtime_error("it needs map_NN, map_NN_i and map_NN_v (.zpak or .pak)");
+    // The game keeps places in memory as large as its own largest stage needs.
+    // shortcut: larger stages are refused; for these the game's memory for graphics has to grow, as Tag Team needs it, too.
+    for (const auto& [file, room] : {std::pair{&stage.scene, 0x5A2800u}, {&stage.indices, 0x99F000u}, {&stage.vertices, 0x26B9000u}})
+        if (const uint64_t size = unpacked_size(*file); size > room)
+            throw std::runtime_error(utf8(file->filename()) + " is too large: " + std::to_string(size) + " bytes, and the game has room for " + std::to_string(room));
+    const std::string landscape = std::string("map_") + char('0' + stage.base / 10) + char('0' + stage.base % 10) + ".spr";  // without it the game stops
+    if (!std::ranges::contains(read_packed_file(stage.scene).parts, landscape, [](const auto& part) { return lower(part.name); }))
+        throw std::runtime_error(utf8(stage.scene.filename()) + " has no " + landscape + ", so it does not fit base_stage_id " + base);
+    return stage;
+}
+
+}  // namespace
+
+std::vector<Stage> find_stages(const fs::path& modloader, std::vector<Diagnostic>& diagnostics) {
+    std::vector<fs::path> folders{modloader / "Maps"};
+    std::error_code error;
+    for (const auto& entry : fs::directory_iterator(modloader / "Cache" / "Rb2Mods", error)) folders.push_back(entry.path() / "Maps");
+    std::sort(folders.begin() + 1, folders.end());
+    std::vector<Stage> stages;
+    for (const fs::path& maps : folders) {
+        const fs::path list = maps / "maps.tsv";
+        if (is_link(maps) || !is_own_file(list, maps)) continue;
+        std::ifstream stream(list, std::ios::binary);
+        std::string line;
+        std::getline(stream, line);
+        if (line.starts_with("\xEF\xBB\xBF")) line.erase(0, 3);
+        const auto names = fields_of(line);
+        while (std::getline(stream, line)) {
+            const auto fields = fields_of(line);
+            if (line.empty() || line == "\r" || line[0] == '#') continue;
+            std::map<std::string, std::string> row{{"base_stage_id", ""}, {"directory", ""}, {"display_name", ""}};
+            for (size_t i = 0; i < std::min(names.size(), fields.size()); ++i) row[names[i]] = fields[i];
+            try {
+                stages.push_back(read_stage(row, maps));
+            } catch (const std::exception& e) {
+                diagnostics.push_back({"stage_ignored", row["display_name"], e.what(), list});
+            }
+        }
+    }
+    return stages;
+}
+
+}  // namespace rb2::modloader

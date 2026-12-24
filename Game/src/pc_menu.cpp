@@ -208,13 +208,13 @@ public:
         };
         const auto box = [&](float x, float y, float width, float height, ImU32 color) { draw.AddRectFilled({left + x * unit, y * unit}, {left + (x + width) * unit, (y + height) * unit}, color); };
         constexpr ImU32 kGold = IM_COL32(255, 196, 40, 255), kWhite = IM_COL32(255, 255, 255, 255), kGrey = IM_COL32(190, 190, 200, 255);
-        if (list.titles.empty()) return text(SongList::kHintX, SongList::kHintY, 18, kWhite, std::string(button_name('Y')) + "  All songs"), true;
+        if (list.titles.empty()) return text(SongList::kHintX, SongList::kHintY, 18, kWhite, std::string(button_name('Y')) + "  All songs"), list.stages.empty() ? void() : text(SongList::kHintX, SongList::kHintY + 24, 18, kWhite, std::string(button_name('X')) + "  " + list.stages), true;
 
         const int count = int(list.titles.size()), first = std::clamp(list.row - SongList::kPage / 2, 0, std::max(0, count - SongList::kPage));
         box(300, 110, 680, 500, IM_COL32(0, 0, 0, 216));
         box(300, 110, 680, 1.5f, kGold);
         box(300, 608.5f, 680, 1.5f, kGold);
-        text(324, 124, 26, kGold, "Songs");
+        text(324, 124, 26, kGold, list.heading);
         const std::string place = std::to_string(list.row + 1) + " / " + std::to_string(count);
         text(956 - font->CalcTextSizeA(20, FLT_MAX, 0, place.c_str()).x, 128, 20, kGrey, place);
         for (int i = 0; i < std::min(SongList::kPage, count); ++i) {

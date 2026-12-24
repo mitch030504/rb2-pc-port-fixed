@@ -28,6 +28,7 @@ void write_u32(Bytes& data, size_t at, uint32_t value);
 // Throws std::runtime_error with the original's text. Not included: protected files.
 PackedFile read_packed_file(const std::filesystem::path& file);
 PackedFile read_packed_data(const Bytes& data);
+uint64_t unpacked_size(const std::filesystem::path& file);  // of its data, from the first bytes only; 0 when it is not a packed file
 PackedFile read_nested_file(const Bytes& data);  // for one inside another: these are never compressed
 
 // Not compressed; the game reads that too.

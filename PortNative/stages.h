@@ -1,0 +1,21 @@
+// Stages that mods add: Maps/maps.tsv with one line for each, and a folder with its three files.
+#pragma once
+#include <cstdint>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+#include "character_folders.h"
+
+namespace rb2::modloader {
+
+struct Stage {
+    uint32_t base = 0;  // the game's stage whose rules, weather and picture it has, 0 to 13
+    std::string name;
+    std::filesystem::path scene, indices, vertices;  // map_03.zpak, map_03_i.zpak, map_03_v.zpak
+};
+
+// Looks in Modloader/Maps and in the unpacked .rb2mod files. What cannot be used is in `diagnostics`.
+std::vector<Stage> find_stages(const std::filesystem::path& modloader, std::vector<Diagnostic>& diagnostics);
+
+}  // namespace rb2::modloader

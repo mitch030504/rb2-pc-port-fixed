@@ -7,6 +7,7 @@
 
 #include "../../PortNative/added_characters.h"
 #include "../../PortNative/button_icons.h"
+#include "../../PortNative/stages.h"
 
 // Goes through modloader/ and logs what it finds. Null when no mod changes a file of the game.
 std::shared_ptr<rex::filesystem::IFileSystemProvider> FindMods(const std::filesystem::path& game, const std::filesystem::path& modloader);
@@ -17,11 +18,13 @@ const rb2::modloader::ButtonIcons* GetButtonIcons();
 rb2::modloader::Bytes ReadProgressFile(uint32_t number);
 // After FindMods. Null when no mod adds a character that can be used.
 const rb2::modloader::AddedCharacters* GetAddedCharacters();
-// The files of added characters are behind the archive of characters. The game gets numbers for them that go on from the archive's last one.
+// The files of added characters and stages are behind the archive of characters. The game gets numbers for them that go on from the archive's last one.
 struct AddedFilePlace {
     uint32_t number;
     uint64_t position, size;  // in the archive
 };
 const AddedFilePlace* GetAddedFile(const std::filesystem::path& file);
 const AddedFilePlace* GetAddedFile(uint32_t number);
+// After FindMods. The stages that mods add; their files are among the added ones, too.
+const std::vector<rb2::modloader::Stage>& GetStages();
 std::string GetSoundName(uint32_t number);  // of a file in the archive of sounds

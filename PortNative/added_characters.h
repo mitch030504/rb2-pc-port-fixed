@@ -21,6 +21,15 @@ struct AddedForm {
     const RegisteredForm* form = nullptr;
 };
 
+// A mod's own picture (.png) in the place of one that the game has for each character.
+struct OwnPicture {
+    uint32_t id = 0;     // the form in the game
+    std::string prefix;  // of the game's file: "chara_up_chips_l_"
+    uint32_t width = 0, height = 0;
+    std::filesystem::path picture;
+    std::filesystem::path pixels;  // the game's kind of file, once convert_pictures() has written it
+};
+
 // The mod's own name for an attack of one of its forms.
 struct AttackName {
     uint32_t id = 0;      // the form in the game
@@ -73,6 +82,10 @@ public:
     // The number of the text with the mod's name for an attack, or 0.
     uint32_t attack_name(uint32_t id, uint32_t attack) const;
 
+    // Writes the mods' pictures into the folder in the game's format. What cannot be read is in diagnostics().
+    void convert_pictures(const std::filesystem::path& cache);
+    const std::vector<OwnPicture>& pictures() const { return pictures_; }
+
     // Null if there is nothing.
     const FormExtras* extras(uint32_t id) const;
 
@@ -92,8 +105,11 @@ private:
     std::list<RegisteredForm> bare_;
     std::vector<AttackName> attack_names_;
     std::vector<FormExtras> extras_;
+    std::vector<OwnPicture> pictures_;
     std::vector<Diagnostic> diagnostics_;
     void read_extras(const AddedForm& form);
+    void read_pictures(const AddedForm& form);
+    std::vector<std::filesystem::path> folders_of(const AddedForm& form) const;
     uint8_t number_in_game(uint32_t in_mod) const;
     void read_attack_names(const AddedForm& form);
     Bytes transformer_row(const AddedForm& form) const;

@@ -6,6 +6,9 @@ namespace rb2::modloader {
 
 enum class TextureUse { Character, Effect };  // the original stores the small textures of effects in plain order
 
+// Where the Xbox 360 keeps block (x, y) of a texture that is `width` blocks wide; a block is 1 << shift bytes.
+size_t tiled_offset(uint32_t x, uint32_t y, uint32_t width, uint32_t shift);
+
 // structure is the .spr part, pixels the .vram part. Throws std::runtime_error with the original's text.
 void convert_ps3_textures(Bytes& structure, Bytes& pixels, TextureUse use);
 

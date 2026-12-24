@@ -106,6 +106,16 @@ PackedFile read_packed_file(const std::filesystem::path& file) {
     return read_packed_data(data);
 }
 
+uint64_t unpacked_size(const std::filesystem::path& file) {
+    Bytes start(0x18);
+    std::ifstream(file, std::ios::binary).read(reinterpret_cast<char*>(start.data()), std::streamsize(start.size()));
+    std::error_code error;
+    if (has_text(start, 0, "STPK")) return std::filesystem::file_size(file, error);
+    if (!has_text(start, 0, "STPZ")) return 0;
+    const uint32_t size = read_u32(start, 0x14);
+    return has_text(start, 0x10, "0DCS") ? __builtin_bswap32(size) : size;
+}
+
 PackedFile read_packed_data(const Bytes& data) {
     if (has_text(data, 0, "STPZ")) return read_nested_file(unpack(data));
     if (!has_text(data, 0, "STPK")) fail("asset is neither STPZ nor STPK");
