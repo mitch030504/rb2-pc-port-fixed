@@ -76,6 +76,7 @@ int main(int argc, char** argv) try {
         std::printf("\n");
     }
     std::vector<Diagnostic> wrong_stages;
+    for (const auto& song : find_songs(argv[1], wrong_stages)) std::printf("song %s\n", song.filename().string().c_str());
     for (const Stage& stage : find_stages(argv[1], wrong_stages))
         std::printf("stage %s like %u, %llu bytes: %s %s %s\n", stage.name.c_str(), stage.base, (unsigned long long)unpacked_size(stage.scene), stage.scene.filename().string().c_str(), stage.indices.filename().string().c_str(), stage.vertices.filename().string().c_str());
     for (const auto& d : wrong_stages) std::printf("%s %s: %s\n", d.status.c_str(), d.mod.c_str(), d.message.c_str());

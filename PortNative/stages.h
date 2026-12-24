@@ -1,4 +1,4 @@
-// Stages that mods add: Maps/maps.tsv with one line for each, and a folder with its three files.
+// Stages that mods add: Maps/maps.tsv with one line for each, and a folder with its three files. And songs: Music/<title>.adx.
 #pragma once
 #include <cstdint>
 #include <filesystem>
@@ -17,5 +17,8 @@ struct Stage {
 
 // Looks in Modloader/Maps and in the unpacked .rb2mod files. What cannot be used is in `diagnostics`.
 std::vector<Stage> find_stages(const std::filesystem::path& modloader, std::vector<Diagnostic>& diagnostics);
+
+// In Modloader/Music and in the unpacked .rb2mod files, by title.
+std::vector<std::filesystem::path> find_songs(const std::filesystem::path& modloader, std::vector<Diagnostic>& diagnostics);
 
 }  // namespace rb2::modloader

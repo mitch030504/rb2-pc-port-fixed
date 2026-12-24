@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <bit>
+#include <chrono>
 #include <cstring>
 #include <regex>
 #include <vector>
@@ -47,11 +49,22 @@ const std::filesystem::path* file_of_stage(const Memory& memory, const std::stri
     return part.str(1) == "m" ? &stage.scene : part.str(1) == "i" ? &stage.indices : &stage.vertices;
 }
 
+// Songs of mods have numbers behind the game's, and their files are "sound\\US\\bgm\\bgm_1NN_us.adx" to the game.
+constexpr uint32_t kFirstOwnSong = 62, kFirstOwnMusic = 100;
+
+const std::filesystem::path* file_of_song(std::string_view wanted) {
+    constexpr std::string_view kName = "\\bgm\\bgm_";
+    const size_t at = wanted.find(kName);
+    if (at == std::string_view::npos) return nullptr;
+    const uint32_t number = uint32_t(std::atoi(wanted.data() + at + kName.size())) - kFirstOwnMusic;
+    return number < GetSongs().size() ? &GetSongs()[number] : nullptr;
+}
+
 // The number of the archive and the file in it, by name.
 extern Hook find_file;
 void FindFile(PPCContext& __restrict ctx, uint8_t* base) {
     const auto* added = GetAddedCharacters();
-    if (!added && GetStages().empty()) return find_file.game(ctx, base);
+    if (!added && GetStages().empty() && GetSongs().empty()) return find_file.game(ctx, base);
     char* const path = reinterpret_cast<char*>(base + ctx.r5.u32);
     char* const minus = std::strstr(path, "_-");  // see LoadPicture
     if (minus) std::memmove(minus + 1, minus + 2, std::strlen(minus + 1));
@@ -64,6 +77,7 @@ void FindFile(PPCContext& __restrict ctx, uint8_t* base) {
     };
     const std::string wanted = path;
     if (const auto* const stage = file_of_stage(memory, wanted); stage && use(*stage)) return;
+    if (const auto* const song = file_of_song(wanted); song && use(*song)) return;
     if (!added || (!minus && wanted.find("chara_up_chips_") != std::string::npos)) return find_file.game(ctx, base);
     const auto file = added->find(wanted);
     if (use(file.mod)) return;
@@ -543,6 +557,28 @@ void FreeMemory(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook free_memory{0x823B8BE8, FreeMemory};
 
+// Close shots of attacks and intros cut into fighters: what is nearer than the near plane is not drawn. While a clip moves the camera, it is four times nearer.
+extern Hook clip_camera, projection;
+std::atomic<int64_t> clip_camera_at;
+int64_t milliseconds() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+
+void ClipCamera(PPCContext& __restrict ctx, uint8_t* base) {  // writes the angle of view if the clip has one
+    const Memory memory{base};
+    constexpr uint32_t kNone = 0xF7FF7F7F;
+    const uint32_t view = ctx.r3.u32 + 180, before = memory.get(view);
+    memory.set(view, kNone);
+    clip_camera.game(ctx, base);
+    if (memory.get(view) == kNone) memory.set(view, before);
+    else clip_camera_at = milliseconds();
+}
+Hook clip_camera{0x821A04B0, ClipCamera};
+
+void Projection(PPCContext& __restrict ctx, uint8_t* base) {  // (matrix; angle, two scales, near, far)
+    if (milliseconds() - clip_camera_at < 100) ctx.f4.f64 *= 0.25;
+    projection.game(ctx, base);
+}
+Hook projection{0x823B9318, Projection};
+
 // How a material is drawn: (state before, ?, material) gives another state, or 0 to keep it. Mods call a material "...twosided" when its
 // back is to be seen too, such as a cape or hair.
 extern Hook material_state;
@@ -627,7 +663,44 @@ void Draw(PPCContext& __restrict ctx, uint8_t* base) {
 Hook draw{0x823C2CF0, Draw};
 
 // Map Select, once per frame: (menu). Y opens a list of all songs that are unlocked, X one of the stages that mods add.
-Hook song_title{0x822BC0A8, nullptr}, play_song{0x822BC950, nullptr}, play_sound{0x82273968, nullptr};
+void SongTitle(PPCContext& __restrict ctx, uint8_t* base);
+extern Hook take_small;
+Hook song_title{0x822BC0A8, SongTitle}, play_song{0x822BC950, nullptr}, play_sound{0x82273968, nullptr};
+// What the game wants to know about a song, in its own memory: 8 bytes with the number of the file and what kind of name it has, then the title.
+uint32_t own_song(PPCContext& ctx, uint8_t* base, uint32_t song) {
+    constexpr uint32_t kLetters = 60, kSize = 8 + 2 * (kLetters + 2);
+    static uint32_t all;
+    const auto& songs = GetSongs();
+    if (song - kFirstOwnSong >= songs.size()) return 0;
+    if (!all) {
+        const uint32_t block = call(take_small, ctx, base, {uint32_t(songs.size()) * kSize});
+        if (!block) return 0;
+        for (uint32_t i = 0; i < songs.size(); ++i) {
+            const Memory memory{base};
+            uint32_t at = block + i * kSize;
+            memory.set(at, kFirstOwnMusic + i), memory.set(at + 4, 0);
+            const auto put = [&](char16_t c) { base[at + 8] = uint8_t(c), base[at + 9] = uint8_t(c >> 8), at += 2; };  // little-endian
+            put(0xFEFF);
+            for (const char16_t c : songs[i].stem().u16string().substr(0, kLetters)) put(c);
+            put(0);
+        }
+        all = block;
+    }
+    return all + (song - kFirstOwnSong) * kSize;
+}
+
+extern Hook song_file;
+void SongFile(PPCContext& __restrict ctx, uint8_t* base) {
+    if (const uint32_t own = own_song(ctx, base, ctx.r3.u32)) ctx.r3.u64 = own;
+    else song_file.game(ctx, base);
+}
+Hook song_file{0x8218B1C0, SongFile};
+
+void SongTitle(PPCContext& __restrict ctx, uint8_t* base) {
+    if (const uint32_t own = own_song(ctx, base, ctx.r4.u32)) ctx.r3.u64 = own + 8;
+    else song_title.game(ctx, base);
+}
+
 struct {
     bool open;
     int row, rested;
@@ -705,12 +778,13 @@ void MapSelect(PPCContext& __restrict ctx, uint8_t* base) {
     const auto game_without_keys = [&] { with_values(map_select, ctx, base, {{input + 60, 0}, {input + 64, 0}, {input + 68, 0}}); };
     if (!list.open && ChooseStage(ctx, base, menu, input)) return game_without_keys();
     constexpr uint32_t kSongs = 27, kOfStage = 56;
-    const auto song = [](uint32_t index) { return index == kSongs - 1 ? kOfStage : 6 + index; };
+    const auto song = [](uint32_t index) { return index >= kSongs ? kFirstOwnSong + index - kSongs : index == kSongs - 1 ? kOfStage : 6 + index; };
     const uint32_t save = memory.get(memory.get(0x8264C2B8)) + 23272;
     const uint64_t unlocked = uint64_t(memory.get(save)) << 32 | memory.get(save + 4);
     std::vector<uint32_t> indices;
     for (uint32_t i = 0; i < kSongs; ++i)
         if (song(i) == kOfStage || unlocked >> song(i) & 1) indices.push_back(i);
+    for (uint32_t i = 0; i < GetSongs().size(); ++i) indices.push_back(kSongs + i);
 
     const bool pressed = memory.get(input + 48) & kY;
     const auto play = [&](uint32_t id) { if (id != list.playing) call(play_song, ctx, base, {menu, list.playing = id}); };
@@ -727,13 +801,20 @@ void MapSelect(PPCContext& __restrict ctx, uint8_t* base) {
         const bool chosen = memory.get(input + 64), back = memory.get(input + 68) || pressed;
         if (moved) list.rested = 0;
         else if (++list.rested == 24) play(song(index));
-        if (chosen) play(song(index)), memory.set(menu + 188, index), memory.set(menu + 196, song(index));
+        if (chosen) {
+            play(song(index)), memory.set(menu + 196, song(index));
+            if (index < kSongs) memory.set(menu + 188, index);  // else LB and RB go on from the game's song before
+        }
         else if (back) play(list.before);
         list.open = !chosen && !back;
         if (moved || !list.open) call(play_sound, ctx, base, {kCursorSound});
     }
     SongList shown{{}, list.row};
-    if (list.open) for (const uint32_t index : indices) shown.titles.push_back(song_name(memory, call(song_title, ctx, base, {menu, song(index)})));
+    if (list.open)
+        for (const uint32_t index : indices) {
+            const uint32_t own = own_song(ctx, base, song(index));
+            shown.titles.push_back(song_name(memory, own ? own + 8 : call(song_title, ctx, base, {menu, song(index)})));
+        }
     ShowSongs(std::move(shown));
     game_without_keys();
 }
@@ -765,7 +846,7 @@ void TexturesReady(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook textures_ready{0x823BF058, TexturesReady};
 
-Hook* const all[] = {&textures_ready, &save_checksum, &read_pad, &map_select, &song_title, &play_song, &play_sound, &draw_bloom, &shrink_scene, &lay_over_scene, &set_pixel_centre, &draw, &find_commands, &change_state, &take_memory, &take_small, &free_memory, &material_state, &state_message, &move_fighters, &find_file, &place_of_file, &make_room, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &find_forms, &strip_open, &strip_update, &strip_move, &strip_confirm, &enter_fight, &next_form, &next_fusion, &form_record, &loaded_record, &same_record, &find_display, &is_forbidden, &form_menu, &attack_names, &attack_bar, &skill_list, &find_rush, &remember_fighters};
+Hook* const all[] = {&textures_ready, &save_checksum, &read_pad, &map_select, &song_title, &song_file, &clip_camera, &projection, &play_song, &play_sound, &draw_bloom, &shrink_scene, &lay_over_scene, &set_pixel_centre, &draw, &find_commands, &change_state, &take_memory, &take_small, &free_memory, &material_state, &state_message, &move_fighters, &find_file, &place_of_file, &make_room, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &find_forms, &strip_open, &strip_update, &strip_move, &strip_confirm, &enter_fight, &next_form, &next_fusion, &form_record, &loaded_record, &same_record, &find_display, &is_forbidden, &form_menu, &attack_names, &attack_bar, &skill_list, &find_rush, &remember_fighters};
 
 }  // namespace
 

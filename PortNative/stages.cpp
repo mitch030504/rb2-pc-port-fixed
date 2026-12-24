@@ -1,6 +1,7 @@
 #include "stages.h"
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <map>
 #include <stdexcept>
@@ -58,15 +59,49 @@ Stage read_stage(const std::map<std::string, std::string>& row, const fs::path& 
     return stage;
 }
 
+// The folders of this name of the player and of the unpacked .rb2mod files.
+std::vector<fs::path> folders_of(const fs::path& modloader, const char* name) {
+    std::vector<fs::path> folders{modloader / name};
+    std::error_code error;
+    for (const auto& entry : fs::directory_iterator(modloader / "Cache" / "Rb2Mods", error)) folders.push_back(entry.path() / name);
+    std::sort(folders.begin() + 1, folders.end());
+    return folders;
+}
+
+// What the game's own player takes: ADX with one or two channels, not encrypted.
+void check_song(const fs::path& file) {
+    std::array<uint8_t, 20> head{};
+    open_mod_file(file).read(reinterpret_cast<char*>(head.data()), head.size());
+    if (head[0] != 0x80 || head[1] || head[4] != 3 || head[5] != 18 || head[6] != 4) throw std::runtime_error("it is not an ADX sound");
+    if (head[7] < 1 || head[7] > 2) throw std::runtime_error("it has more than two channels");
+    if (head[19]) throw std::runtime_error("it is encrypted");
+}
+
 }  // namespace
 
+std::vector<fs::path> find_songs(const fs::path& modloader, std::vector<Diagnostic>& diagnostics) {
+    std::vector<fs::path> songs;
+    for (const fs::path& music : folders_of(modloader, "Music")) {
+        if (is_link(music)) continue;
+        std::error_code error;
+        for (const auto& entry : fs::directory_iterator(music, error)) {
+            const std::string name = utf8(entry.path().filename());
+            if (!lower(name).ends_with(".adx") || !is_own_file(entry.path(), music)) continue;
+            try {
+                check_song(entry.path());
+                songs.push_back(entry.path());
+            } catch (const std::exception& e) {
+                diagnostics.push_back({"song_ignored", name, e.what(), entry.path()});
+            }
+        }
+    }
+    std::ranges::sort(songs, {}, [](const fs::path& song) { return lower(utf8(song.stem())); });
+    return songs;
+}
+
 std::vector<Stage> find_stages(const fs::path& modloader, std::vector<Diagnostic>& diagnostics) {
-    std::vector<fs::path> folders{modloader / "Maps"};
-    std::error_code error;
-    for (const auto& entry : fs::directory_iterator(modloader / "Cache" / "Rb2Mods", error)) folders.push_back(entry.path() / "Maps");
-    std::sort(folders.begin() + 1, folders.end());
     std::vector<Stage> stages;
-    for (const fs::path& maps : folders) {
+    for (const fs::path& maps : folders_of(modloader, "Maps")) {
         const fs::path list = maps / "maps.tsv";
         if (is_link(maps) || !is_own_file(list, maps)) continue;
         std::istringstream stream = open_mod_file(list);

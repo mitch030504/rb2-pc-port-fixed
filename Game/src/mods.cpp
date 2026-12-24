@@ -124,6 +124,7 @@ struct Added {
     mods::CharacterRegistry registry;
     std::unique_ptr<mods::AddedCharacters> characters;
     std::vector<mods::Stage> stages;
+    std::vector<fs::path> songs;
     std::vector<fs::path> files;          // go behind the others in the archive of characters
     std::vector<AddedFilePlace> places;   // of these
 };
@@ -179,6 +180,7 @@ const mods::ButtonIcons* GetButtonIcons() { return button_icons.get(); }
 mods::Bytes ReadProgressFile(uint32_t number) { return mods::read_archived_file(locate(game_files, "st_pack_progress_pt_x360.afs"), number); }
 const mods::AddedCharacters* GetAddedCharacters() { return added.characters.get(); }
 const std::vector<mods::Stage>& GetStages() { return added.stages; }
+const std::vector<fs::path>& GetSongs() { return added.songs; }
 const AddedFilePlace* GetAddedFile(const fs::path& file) {
     const size_t place = size_t(std::ranges::find(added.files, file) - added.files.begin());
     return place < added.places.size() ? &added.places[place] : nullptr;
@@ -245,6 +247,8 @@ std::shared_ptr<IFileSystemProvider> FindMods(const fs::path& game, const fs::pa
     if (added.characters && added.characters->forms().empty()) added.characters.reset();
     std::vector<mods::Diagnostic> stage_diagnostics;
     added.stages = mods::find_stages(modloader, stage_diagnostics);
+    added.songs = mods::find_songs(modloader, stage_diagnostics);
+    added.files.insert(added.files.end(), added.songs.begin(), added.songs.end());
     for (const auto& d : stage_diagnostics) REXLOG_INFO("mods: {} {}: {}", d.status, d.mod, d.message);
     for (const auto& stage : added.stages) {
         REXLOG_INFO("mods: {} is a stage, like the game's number {}", stage.name, stage.base);

@@ -33,6 +33,11 @@ slot_id	base_stage_id	directory	display_name	import_mode
 keeps the rules, sounds, effects and menu picture of that stage of the game. The parts inside must have its number, too (`map_03.spr`). Unpacked, the
 three files have room for 5.9 MB, 10 MB (`_i`) and 40.6 MB (`_v`). X on Map Select opens the list. `slot_id` and `import_mode` are not looked at.
 
+## Music
+
+`.adx` files in `Modloader/Music`, or in `Music` of a `.rb2mod`, are at the end of the list of songs on Map Select (Y); the name of the file is
+the title. One or two channels, not encrypted.
+
 ## Events in movesets
 
 Beside the game's own kinds of events, these work, for either player:

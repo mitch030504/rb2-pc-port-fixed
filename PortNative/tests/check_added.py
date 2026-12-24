@@ -62,6 +62,12 @@ with tempfile.TemporaryDirectory() as temp:
     (bare / "row.bin").write_bytes(bytes([9] * 147 + [77]))
     (other / "p.json").write_text(json.dumps(PARAMETERS))
     (other / "bad.json").write_text('{"schema_version": 1, "patches": [{"offset": 147, "bytes": [1, 2]}]}')
+    # Songs: two that work, a wave file, three channels, an encrypted one.
+    adx = lambda channels=2, encrypted=0: bytes([0x80, 0, 7, 0xFC, 3, 18, 4, channels, *[0] * 10, 4, encrypted])
+    for name, data in {"Music/b.adx": adx(), "Cache/Rb2Mods/x/Music/A.ADX": adx(1), "Music/wave.adx": b"RIFF" + b"\0" * 20, "Music/three.adx": adx(3), "Music/locked.adx": adx(2, 8), "Music/note.txt": b"x"}.items():
+        path = pathlib.Path(temp, name)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
     # Stages: one in Modloader/Maps, one of a .rb2mod, and three that cannot be used.
     small = b"STPK" + struct.pack(">III", 1, 1, 16) + struct.pack(">IIII", 64, 40, 0, 0) + b"map_03.spr".ljust(32, b"\0") + b"x" * 40
     for maps, rows in {"Maps": ["0\t3\tnight\tNight Plains\tnative", "1\t14\tnight\tToo High\tnative", "2\t3\t../Maps/none\tNo Folder\tnative", "3\t3\tempty\tNo Files\tnative"], "Cache/Rb2Mods/x/Maps": ["0\t3\tnight\tFrom a Package\tnative", "1\t7\tnight\tWrong Base\tnative", "2\t3\tlarge\tToo Large\tnative"]}.items():
@@ -79,6 +85,10 @@ lines = done.stdout.splitlines()
 ignored = [line for line in lines if line.startswith("attack_name_ignored")]
 assert len(ignored) == 2, done.stdout
 lines = [line for line in lines if line not in ignored]
+songs = [line for line in lines if line.startswith("song")]
+assert songs[:2] == ["song A.ADX", "song b.adx"], songs
+assert sorted(songs[2:]) == ["song_ignored locked.adx: it is encrypted", "song_ignored three.adx: it has more than two channels", "song_ignored wave.adx: it is not an ADX sound"], songs
+lines = [line for line in lines if line not in songs]
 stages = [line for line in lines if line.startswith("stage")]
 assert stages == [f"stage Night Plains like 3, {len(small)} bytes: map_03.zpak map_03_i.zpak map_03_v.pak", f"stage From a Package like 3, {len(small)} bytes: map_03.zpak map_03_i.zpak map_03_v.pak",
                   "stage_ignored Too High: base_stage_id must be 0 through 13", "stage_ignored No Folder: its folder is missing or not inside Maps",

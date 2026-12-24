@@ -27,4 +27,5 @@ const AddedFilePlace* GetAddedFile(const std::filesystem::path& file);
 const AddedFilePlace* GetAddedFile(uint32_t number);
 // After FindMods. The stages that mods add; their files are among the added ones, too.
 const std::vector<rb2::modloader::Stage>& GetStages();
+const std::vector<std::filesystem::path>& GetSongs();  // that mods add, the same way
 std::string GetSoundName(uint32_t number);  // of a file in the archive of sounds
