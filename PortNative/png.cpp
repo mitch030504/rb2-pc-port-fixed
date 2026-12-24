@@ -2,12 +2,12 @@
 
 #include <algorithm>
 #include <cstdlib>
-#include <fstream>
 #include <iterator>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 
+#include "mod_file.h"
 #include "zip.h"
 
 namespace rb2::modloader {
@@ -30,7 +30,7 @@ uint8_t guess(int filter, int left, int above, int corner) {
 }  // namespace
 
 Bytes read_png(const std::filesystem::path& path, uint32_t width, uint32_t height) {
-    std::ifstream in(path, std::ios::binary);
+    std::istringstream in = open_mod_file(path);
     const std::string file{std::istreambuf_iterator<char>(in), {}};
     const auto fail = [] { throw std::runtime_error("not a PNG picture that the game can read"); };
     if (!file.starts_with("\x89PNG\r\n\x1a\n")) fail();

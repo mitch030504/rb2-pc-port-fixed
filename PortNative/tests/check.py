@@ -9,7 +9,7 @@ import hashlib, json, os, pathlib, re, shutil, subprocess, sys, tempfile, time, 
 import cases
 warnings.filterwarnings("ignore", message="Duplicate name")
 RESULTS = pathlib.Path(__file__).with_name("original_results.json")
-# Expected differences: protected files are left out, and Linux has no device names and tells x.txt from X.txt.
+# Expected differences: protected files need the key, which is not here, and Linux has no device names and tells x.txt from X.txt.
 KNOWN = {"sealed", "sealedshort"}
 KNOWN_LINUX = KNOWN | {"name29", "name32", "twicecase"}
 

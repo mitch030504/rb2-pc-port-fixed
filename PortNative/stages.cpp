@@ -2,12 +2,12 @@
 
 #include <algorithm>
 #include <charconv>
-#include <fstream>
 #include <map>
 #include <stdexcept>
 
 #include "asset_name.h"
 #include "container.h"
+#include "mod_file.h"
 #include "packed_file.h"
 #include "paths.h"
 
@@ -69,7 +69,7 @@ std::vector<Stage> find_stages(const fs::path& modloader, std::vector<Diagnostic
     for (const fs::path& maps : folders) {
         const fs::path list = maps / "maps.tsv";
         if (is_link(maps) || !is_own_file(list, maps)) continue;
-        std::ifstream stream(list, std::ios::binary);
+        std::istringstream stream = open_mod_file(list);
         std::string line;
         std::getline(stream, line);
         if (line.starts_with("\xEF\xBB\xBF")) line.erase(0, 3);

@@ -1,9 +1,10 @@
 #include "packed_file.h"
 
 #include <algorithm>
-#include <fstream>
 #include <iterator>
 #include <stdexcept>
+
+#include "mod_file.h"
 
 namespace rb2::modloader {
 namespace {
@@ -99,7 +100,7 @@ Bytes pack(const PackedFile& packed) {
 }
 
 PackedFile read_packed_file(const std::filesystem::path& file) {
-    std::ifstream stream(file, std::ios::binary);
+    std::istringstream stream = open_mod_file(file);
     if (!stream) fail("could not open PS3 asset");
     Bytes data{std::istreambuf_iterator<char>(stream), {}};
     if (stream.bad()) fail("could not read PS3 asset");
@@ -108,9 +109,9 @@ PackedFile read_packed_file(const std::filesystem::path& file) {
 
 uint64_t unpacked_size(const std::filesystem::path& file) {
     Bytes start(0x18);
-    std::ifstream(file, std::ios::binary).read(reinterpret_cast<char*>(start.data()), std::streamsize(start.size()));
-    std::error_code error;
-    if (has_text(start, 0, "STPK")) return std::filesystem::file_size(file, error);
+    ModFile stream(file);
+    if (!stream.read(start.data(), start.size(), 0)) return 0;
+    if (has_text(start, 0, "STPK")) return stream.size();
     if (!has_text(start, 0, "STPZ")) return 0;
     const uint32_t size = read_u32(start, 0x14);
     return has_text(start, 0x10, "0DCS") ? __builtin_bswap32(size) : size;

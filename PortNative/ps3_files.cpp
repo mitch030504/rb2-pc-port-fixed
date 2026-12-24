@@ -7,6 +7,7 @@
 #include <optional>
 #include <stdexcept>
 
+#include "mod_file.h"
 #include "paths.h"
 #include "ps3_convert.h"
 
@@ -83,8 +84,8 @@ void convert(const fs::path& structure, const fs::path& pixels, const fs::path& 
     packed_pixels.alignment = 0x1000;
     std::error_code error;
     fs::create_directories(cache, error);
-    write_cache_file(cache / structure.filename(), pack(packed_structure));
-    write_cache_file(cache / pixels.filename(), pack(packed_pixels));
+    write_cache_file(cache / structure.filename(), pack(packed_structure), ModFile(structure).encrypted());
+    write_cache_file(cache / pixels.filename(), pack(packed_pixels), ModFile(pixels).encrypted());
     write_cache_file(cache / "adapter.version", Bytes(converter_version.begin(), converter_version.end()));
 }
 
@@ -131,16 +132,15 @@ std::vector<Texture> read_textures(const Bytes& data) {
     throw std::runtime_error("SPRP contains no TX2D descriptors");
 }
 
-void write_cache_file(const fs::path& file, const Bytes& data) {
+void write_cache_file(const fs::path& file, const Bytes& data, bool encrypted) {
     // Under another name first, so that an interrupted conversion never leaves half a file.
     fs::path temporary = file;
     temporary += ".tmp";
-    std::ofstream stream(temporary, std::ios::binary);
-    stream.write(reinterpret_cast<const char*>(data.data()), std::streamsize(data.size()));
-    stream.close();
+    ModFileWriter stream(temporary, encrypted, data.size());
+    const bool written = stream.write(data.data(), data.size()) && stream.close();
     std::error_code error;
-    if (stream) fs::rename(temporary, file, error);
-    if (!stream || error) throw std::runtime_error("could not write PS3 compatibility cache file");
+    if (written) fs::rename(temporary, file, error);
+    if (!written || error) throw std::runtime_error("could not write PS3 compatibility cache file");
 }
 
 AcceptedPs3File accept_ps3_file(const fs::path& file, const fs::path& cache) {

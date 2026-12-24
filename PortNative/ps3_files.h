@@ -24,7 +24,7 @@ uint32_t half(uint32_t size);          // the next smaller size of a texture
 void check_structure(const Bytes& structure);
 std::vector<Texture> read_textures(const Bytes& structure);
 
-void write_cache_file(const std::filesystem::path& file, const Bytes& data);  // throws std::runtime_error
+void write_cache_file(const std::filesystem::path& file, const Bytes& data, bool encrypted = false);  // throws std::runtime_error
 
 struct AcceptedPs3File {
     std::string status;          // the original's word for how it is used, such as "native_ps3_direct"

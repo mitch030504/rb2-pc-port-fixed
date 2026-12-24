@@ -2,13 +2,14 @@
 
 #include <algorithm>
 #include <charconv>
-#include <fstream>
 #include <initializer_list>
 #include <set>
 #include <stdexcept>
 #include <string_view>
 
 #include "third_party/nlohmann/json.hpp"
+
+#include "mod_file.h"
 
 namespace rb2::modloader {
 namespace {
@@ -284,7 +285,7 @@ Form parse_form(const json& value, size_t index, uint32_t version, const std::ve
 }  // namespace
 
 CharacterConfig read_character_config(const std::filesystem::path& file) {
-    std::ifstream in(file, std::ios::binary);
+    std::istringstream in = open_mod_file(file);
     if (!in) throw Error("character.json could not be opened");
     json root;
     try {

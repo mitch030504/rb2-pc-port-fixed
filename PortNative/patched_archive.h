@@ -2,12 +2,12 @@
 #pragma once
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
 #include <map>
 #include <string>
 #include <vector>
 
 #include "character_folders.h"
+#include "mod_file.h"
 
 namespace rb2::modloader {
 
@@ -48,7 +48,7 @@ public:
 
 private:
     const ArchivePatch& patch_;
-    std::ifstream open_;
+    ModFile open_;
     std::filesystem::path open_path_;
 };
 

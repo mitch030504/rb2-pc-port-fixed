@@ -10,6 +10,7 @@
 #include <rex/filesystem/stfs.h>
 #include <rex/logging/log_category.h>
 
+#include "../../PortNative/mod_file.h"
 #include "../../PortNative/patched_archive.h"
 #include "../../PortNative/paths.h"
 #include "../../PortNative/rb2mod_install.h"
@@ -162,13 +163,13 @@ fs::path write_tables(const mods::Bytes& original, const fs::path& cache, const 
     const mods::Bytes bytes = mods::pack(file);
     fs::create_directories(cache);
     const fs::path path = cache / name;
-    std::ofstream out(path, std::ios::binary);
-    if (!out.write(reinterpret_cast<const char*>(bytes.data()), std::streamsize(bytes.size())).flush()) throw std::runtime_error("cannot write " + mods::utf8(path));
+    mods::ModFileWriter out(path, mods::has_key(), bytes.size());  // encrypted if there may be something of a protected mod in it
+    if (!out.write(bytes.data(), bytes.size()) || !out.close()) throw std::runtime_error("cannot write " + mods::utf8(path));
     return path;
 }
 
 mods::Bytes read_file(const fs::path& path) {
-    std::ifstream stream(path, std::ios::binary);
+    std::istringstream stream = mods::open_mod_file(path);
     return {std::istreambuf_iterator<char>(stream), {}};
 }
 

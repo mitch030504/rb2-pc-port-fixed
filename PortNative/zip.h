@@ -3,11 +3,12 @@
 #pragma once
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
+
+#include "mod_file.h"
 
 namespace rb2::zip {
 
@@ -32,8 +33,7 @@ private:
     uint64_t data_offset(const Entry& entry);
     void read_directory();
 
-    std::ifstream file_;
-    uint64_t file_size_ = 0;
+    modloader::ModFile file_;
     std::vector<Entry> entries_;
 };
 

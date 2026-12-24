@@ -1,11 +1,12 @@
 #include "mod_manifest.h"
 
 #include <algorithm>
-#include <fstream>
 #include <stdexcept>
 #include <string_view>
 
 #include "third_party/toml++/toml.hpp"
+
+#include "mod_file.h"
 
 namespace rb2::modloader {
 namespace {
@@ -109,7 +110,7 @@ void check_kind(const ModManifest& mod) {
 }  // namespace
 
 ModManifest read_mod_manifest(const std::filesystem::path& file) {
-    std::ifstream in(file, std::ios::binary);
+    std::istringstream in = open_mod_file(file);
     if (!in) throw Error("manifest could not be opened");
     toml::table root;
     try {

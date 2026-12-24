@@ -37,7 +37,7 @@ On Windows you need Microsoft's [Visual C++ runtime](https://aka.ms/vs/17/releas
 | Everything unlocked | The launcher asks before the first start, and has the button Unlock All. It adds all characters, attacks, stages and extras to your own save and keeps a copy of the old one. Galaxy Mode stays yours to play. |
 | Launcher | Builds the game from your disc, starts it, sets the picture and keys, and says when there is a new version. To give a controller's buttons other tasks, use Options, Controller in the game's main menu |
 | Mod manager | Runs natively on Linux and Windows |
-| Not here, but in the original port | Leaving out pictures on weak graphics cards, protected `.rb2mod` files, the hidden Tag Team mode, and the other looks of the character select screen |
+| Not here, but in the original port | Leaving out pictures on weak graphics cards, the hidden Tag Team mode, and the other looks of the character select screen |
 
 The Windows version was tried in GE-Proton only, not on Windows itself.
 
@@ -76,7 +76,7 @@ For Windows, the other parts and the tests, see [docs/SOURCE.md](docs/SOURCE.md)
 
 ## Mods
 
-Install `.rb2mod` files with the mod manager, or put them in `Modloader/Mods` yourself. Protected ones, which their author locked, only work in the original port.
+Install `.rb2mod` files with the mod manager, or put them in `Modloader/Mods` yourself. Protected ones, which their author locked, also need the program of the original port, any version: copy its `Raging Blast 2.exe` into `Modloader`. It is not started, only the key is read from it. What the game unpacks stays locked.
 
 Any other mod goes in a folder of its own in `Modloader/Characters`, next to the game program. The log in `logs` says what was used.
 

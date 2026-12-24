@@ -231,10 +231,7 @@ std::optional<fs::path> safe_path(std::string_view name) {
 }
 
 Archive::Archive(const fs::path& path) {
-    std::error_code error;
-    file_size_ = fs::file_size(path, error);
-    if (error) throw Error("could not read the file size");
-    file_.open(path, std::ios::binary);
+    file_ = modloader::ModFile(path);
     if (!file_) throw Error("could not open the file");
     read_directory();
 }
@@ -246,18 +243,16 @@ const Entry* Archive::find(std::string_view name) const {
 
 std::string Archive::bytes(uint64_t offset, uint64_t size, const char* error) {
     std::string data(size, '\0');
-    file_.clear();
-    file_.seekg(std::streamoff(offset));
-    if (!file_.read(data.data(), std::streamsize(size))) throw Error(error);
+    if (!file_.read(data.data(), size, offset)) throw Error(error);
     return data;
 }
 
 void Archive::read_directory() {
     constexpr size_t kEnd = 22, kZip64Locator = 20, kZip64End = 56, kEntry = 46;
-    if (file_size_ < kEnd) throw Error("not a ZIP file (too small)");
+    if (file_.size() < kEnd) throw Error("not a ZIP file (too small)");
     // The end record, its longest comment and the ZIP64 locator before it.
-    size_t tail_size = size_t(std::min<uint64_t>(file_size_, kEnd + 0xffff + kZip64Locator));
-    std::string tail = bytes(file_size_ - tail_size, tail_size, "could not read the end of the file");
+    size_t tail_size = size_t(std::min<uint64_t>(file_.size(), kEnd + 0xffff + kZip64Locator));
+    std::string tail = bytes(file_.size() - tail_size, tail_size, "could not read the end of the file");
     size_t end = tail_size - kEnd;
     while (number(tail, end, 4) != 0x06054b50 || end + kEnd + number(tail, end + 20, 2) != tail_size)
         if (end-- == 0) throw Error("not a ZIP file (no central directory)");
@@ -268,7 +263,7 @@ void Archive::read_directory() {
         if (end < kZip64Locator || number(tail, end - kZip64Locator, 4) != 0x07064b50) throw Error("ZIP64 locator is missing");
         constexpr const char* kBroken = "ZIP64 end of central directory is broken";
         uint64_t at = number(tail, end - kZip64Locator + 8, 8);
-        if (file_size_ < kZip64End || at > file_size_ - kZip64End) throw Error(kBroken);
+        if (file_.size() < kZip64End || at > file_.size() - kZip64End) throw Error(kBroken);
         std::string record = bytes(at, kZip64End, kBroken);
         if (number(record, 0, 4) != 0x06064b50) throw Error(kBroken);
         disk = number(record, 16, 4) | number(record, 20, 4);
@@ -277,7 +272,7 @@ void Archive::read_directory() {
         start = number(record, 48, 8);
     }
     if (disk) throw Error("multi-disk ZIP files are not supported");
-    if (size > 0x10000000 || count > 1000000 || start > file_size_ || size > file_size_ - start)
+    if (size > 0x10000000 || count > 1000000 || start > file_.size() || size > file_.size() - start)
         throw Error("central directory is out of range");
 
     std::string directory = bytes(start, size, "could not read the central directory");
@@ -326,11 +321,11 @@ uint64_t Archive::data_offset(const Entry& entry) {
     if (entry.method == 0 && entry.packed_size != entry.size) throw Error("stored entry sizes differ");
     if (entry.method != 0 && entry.method != 8) throw Error("compression method " + std::to_string(entry.method) + " is not supported");
     constexpr const char* kBroken = "local header is broken";
-    if (entry.header_offset > file_size_) throw Error(kBroken);
+    if (entry.header_offset > file_.size()) throw Error(kBroken);
     std::string header = bytes(entry.header_offset, kHeader, kBroken);
     if (number(header, 0, 4) != 0x04034b50) throw Error(kBroken);
     uint64_t start = entry.header_offset + kHeader + number(header, 26, 2) + number(header, 28, 2);
-    if (start > file_size_ || entry.packed_size > file_size_ - start) throw Error("entry data is out of range");
+    if (start > file_.size() || entry.packed_size > file_.size() - start) throw Error("entry data is out of range");
     return start;
 }
 
@@ -347,19 +342,18 @@ void Archive::extract(const Entry& entry, const fs::path& target) {
     // Stored entries can be larger than memory, so they are copied in pieces.
     uint64_t start = entry.method == 0 ? data_offset(entry) : 0;
     std::string piece = entry.method == 0 ? std::string() : read(entry);
-    std::ofstream out(target, std::ios::binary);
+    modloader::ModFileWriter out(target, file_.encrypted(), entry.size);
     if (!out) throw Error(entry.method == 0 ? "could not create the file" : "could not write the file");
     try {
         uint32_t crc = 0;
         for (uint64_t done = 0; entry.method == 0 && done < entry.size; done += piece.size()) {
             piece = bytes(start + done, std::min<uint64_t>(entry.size - done, 1 << 20), "could not read the entry data");
             crc = crc32(piece, crc);
-            if (!out.write(piece.data(), std::streamsize(piece.size()))) throw Error("could not write the file");
+            if (!out.write(piece.data(), piece.size())) throw Error("could not write the file");
         }
         if (entry.method == 0 && crc != entry.crc) throw Error("CRC32 check failed");
-        if (entry.method != 0) out.write(piece.data(), std::streamsize(piece.size()));
-        out.close();
-        if (!out) throw Error("could not write the file");
+        if (entry.method != 0) out.write(piece.data(), piece.size());
+        if (!out.close()) throw Error("could not write the file");
     } catch (...) {
         out.close();
         std::error_code ignored;

@@ -35,4 +35,4 @@ three files have room for 5.9 MB, 10 MB (`_i`) and 40.6 MB (`_v`). X on Map Sele
 
 A material whose name ends in `twosided` is drawn from both sides, for capes and hair.
 
-Not supported: `clips` in `sounds.json`, own auras drawn by the program (`AuraCreator`), stages from the PS3 game, `Thumbnails`, `Textures`, `vertex_streams` and `water_region.txt` of stages, protected `.rb2mod` files.
+Not supported: `clips` in `sounds.json`, own auras drawn by the program (`AuraCreator`), stages from the PS3 game, `Thumbnails`, `Textures`, `vertex_streams` and `water_region.txt` of stages.

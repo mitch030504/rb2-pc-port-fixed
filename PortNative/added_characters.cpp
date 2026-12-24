@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <bit>
 #include <cstdio>
-#include <fstream>
 #include <functional>
 #include <iterator>
 #include <map>
@@ -11,6 +10,7 @@
 #include <string_view>
 
 #include "asset_name.h"
+#include "mod_file.h"
 #include "paths.h"
 #include "png.h"
 #include "ps3_convert.h"
@@ -76,7 +76,7 @@ void put_name(Bytes& table, size_t at, const std::string& name, size_t size = Ad
 // `fields` have names, `patches` have places.
 Bytes parameters_from_json(const fs::path& file, const Bytes& table, uint32_t source) {
     using nlohmann::json;
-    std::ifstream stream(file, std::ios::binary);
+    std::istringstream stream = open_mod_file(file);
     const json root = json::parse(stream);
     if (root.at("schema_version") != 1) throw std::runtime_error("schema_version must be 1");
     if (root.contains("source_id")) source = root["source_id"].get<uint32_t>();
@@ -226,8 +226,8 @@ void AddedCharacters::convert_pictures(const fs::path& cache) {
             const Bytes bytes = pack(file);
             fs::create_directories(cache);
             const fs::path path = cache / (name + "_v.pak");
-            std::ofstream out(path, std::ios::binary);
-            if (!out.write(reinterpret_cast<const char*>(bytes.data()), std::streamsize(bytes.size())).flush()) throw std::runtime_error("cannot write " + utf8(path));
+            ModFileWriter out(path, ModFile(own.picture).encrypted(), bytes.size());
+            if (!out.write(bytes.data(), bytes.size()) || !out.close()) throw std::runtime_error("cannot write " + utf8(path));
             own.pixels = path;
         } catch (const std::exception& e) {
             diagnostics_.push_back({"picture_ignored", utf8(own.picture.filename()), e.what(), own.picture});
@@ -246,7 +246,7 @@ void AddedCharacters::read_extras(const AddedForm& added) {
             const fs::path file = folder / name;
             if (!is_own_file(file, mod.folder)) continue;
             try {
-                std::ifstream stream(file, std::ios::binary);
+                std::istringstream stream = open_mod_file(file);
                 FormExtras more = extras;
                 take(json::parse(stream), more);
                 extras = std::move(more), any = true;
@@ -309,7 +309,7 @@ void AddedCharacters::read_attack_names(const AddedForm& added) {
             if (std::sscanf(file.c_str(), "skill_%5u_us.txt%n", &number, &end) != 1 || size_t(end) != file.size() || !is_own_file(entry.path(), mod.folder)) continue;
             const bool whole = number >= 100;
             if (whole && number / 100 != added.form->number) continue;
-            std::ifstream stream(entry.path(), std::ios::binary);
+            std::istringstream stream = open_mod_file(entry.path());
             std::string text(256, 0);
             text.resize(size_t(stream.read(text.data(), std::streamsize(text.size())).gcount()));
             if (text.starts_with("\xEF\xBB\xBF")) text.erase(0, 3);
@@ -454,7 +454,7 @@ void AddedCharacters::extend_fight_file(PackedFile& file) {
         try {
             if (lower(utf8(from.extension())) == ".json")
                 return set_row(parameters, kParameterRow, added.id, parameters_from_json(from, original, base_of(added, {&PartSources::parameters})), 0);
-            std::ifstream stream(from, std::ios::binary);
+            std::istringstream stream = open_mod_file(from);
             const Bytes row{std::istreambuf_iterator<char>(stream), {}};
             if (row.size() != kParameterRow) throw std::runtime_error("it must have 148 bytes");
             set_row(parameters, kParameterRow, added.id, row, 0);

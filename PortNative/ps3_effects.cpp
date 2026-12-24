@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include <string>
 
+#include "mod_file.h"
 #include "packed_file.h"
 #include "paths.h"
 #include "ps3_convert.h"
@@ -75,7 +76,7 @@ fs::path write(PackedFile& packed, uint32_t alignment, const fs::path& file, con
     std::error_code error;
     fs::create_directories(cache, error);
     const fs::path made = cache / file.filename();
-    write_cache_file(made, pack(packed));
+    write_cache_file(made, pack(packed), ModFile(file).encrypted());
     return made;
 }
 

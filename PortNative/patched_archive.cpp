@@ -17,10 +17,14 @@ void set_little(uint8_t* at, uint32_t value) {
     for (int i = 0; i < 4; ++i) at[i] = uint8_t(value >> 8 * i);
 }
 
-void read_all(std::ifstream& file, const std::filesystem::path& path, uint8_t* out, size_t count, uint64_t position) {
-    file.clear();
-    file.seekg(std::streamoff(position));
-    if (!file.read(reinterpret_cast<char*>(out), std::streamsize(count))) throw std::runtime_error("cannot read " + utf8(path));
+void read_all(ModFile& file, const std::filesystem::path& path, uint8_t* out, size_t count, uint64_t position) {
+    if (!file.read(out, count, position)) throw std::runtime_error("cannot read " + utf8(path));
+}
+
+uint64_t size_of(const std::filesystem::path& path) {
+    const ModFile file(path);
+    if (!file) throw std::runtime_error("cannot read " + utf8(path));
+    return file.size();
 }
 
 // Mods can have the unpacked .pak where the game has a .zpak.
@@ -37,7 +41,7 @@ ArchivePatch patch_archive(const FileRange& archive, const std::string& names, c
                            const std::map<uint32_t, std::filesystem::path>& by_number, const std::vector<std::filesystem::path>& added) {
     const auto wrong = [&] { return std::runtime_error(utf8(archive.file) + " is not the archive of this game"); };
     ArchivePatch patch;
-    std::ifstream file(archive.file, std::ios::binary);
+    ModFile file(archive.file);
     uint8_t head[8];
     read_all(file, archive.file, head, sizeof head, archive.start);
     const uint32_t count = little(head + 4);
@@ -74,7 +78,7 @@ ArchivePatch patch_archive(const FileRange& archive, const std::string& names, c
         const std::string prefix = numbered != by_number.end() ? "" : number_prefix(utf8(path.filename()));
         if (!prefix.empty() && std::stoull("0" + prefix.substr(0, 9)) != index) continue;
 
-        const uint64_t size = std::filesystem::file_size(path);
+        const uint64_t size = size_of(path);
         add(archive.file, archive.start + from, position - from);
         add(path, 0, size);
         patch.size = whole_sectors(patch.size);
@@ -86,7 +90,7 @@ ArchivePatch patch_archive(const FileRange& archive, const std::string& names, c
     if (from < archive.size) add(archive.file, archive.start + from, archive.size - from);
     for (const auto& path : added) {
         patch.size = whole_sectors(patch.size);
-        const uint64_t size = std::filesystem::file_size(path);
+        const uint64_t size = size_of(path);
         patch.added.push_back({patch.size, size});
         add(path, 0, size);
     }
@@ -95,7 +99,7 @@ ArchivePatch patch_archive(const FileRange& archive, const std::string& names, c
 }
 
 std::vector<uint8_t> read_archived_file(const FileRange& archive, uint32_t number) {
-    std::ifstream file(archive.file, std::ios::binary);
+    ModFile file(archive.file);
     uint8_t entry[8];
     read_all(file, archive.file, entry, sizeof entry, archive.start);
     if (std::memcmp(entry, "AFS", 4) != 0 || number >= little(entry + 4)) throw std::runtime_error(utf8(archive.file) + " is not the archive of this game");
@@ -123,7 +127,7 @@ size_t PatchedArchive::read(uint8_t* out, size_t count, uint64_t position) {
     for (; part != patch_.parts.end() && part->first < position + count; ++part)
         overlap(part->first, part->second.size, [&](uint8_t* to, size_t size, uint64_t at) {
             const auto& [path, start, whole] = part->second;
-            if (path != open_path_) open_ = std::ifstream(path, std::ios::binary), open_path_ = path;
+            if (path != open_path_) open_ = ModFile(path), open_path_ = path;
             read_all(open_, path, to, size, start + at);
         });
     overlap(0, patch_.table.size(), [&](uint8_t* to, size_t size, uint64_t at) { std::memcpy(to, patch_.table.data() + at, size); });

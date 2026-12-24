@@ -1,17 +1,17 @@
 #include "container.h"
 
-#include <fstream>
+#include <algorithm>
 
+#include "mod_file.h"
 #include "paths.h"
 
 namespace rb2::modloader {
 
 Container inspect_container(const std::filesystem::path& file) {
-    std::ifstream stream(file, std::ios::binary);
+    ModFile stream(file);
     if (!stream) return {Platform::Auto, "asset could not be opened"};
-    std::string start(0x10000, '\0');  // the names of the parts inside are near the start
-    stream.read(start.data(), std::streamsize(start.size()));
-    start.resize(size_t(stream.gcount()));
+    std::string start(size_t(std::min<uint64_t>(stream.size(), 0x10000)), '\0');  // the names of the parts inside are near the start
+    if (!stream.read(start.data(), start.size(), 0)) return {Platform::Auto, "asset could not be opened"};
     start = lower(std::move(start));
     if (!start.starts_with("stpz") && !start.starts_with("stpk")) return {Platform::Auto, "unrecognized container magic"};
 
