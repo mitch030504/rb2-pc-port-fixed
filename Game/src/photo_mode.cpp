@@ -16,14 +16,15 @@ namespace {
 
 constexpr float kPi = std::numbers::pi_v<float>;
 
-enum Row { kCamera, kSpeed, kRoll, kEffects, kDepth, kFocus, kBlur, kBrightness, kTint, kRim, kShadows, kSun, kRows };
+enum Row { kCamera, kSpeed, kRoll, kEffects, kDepth, kFocus, kBlur, kBrightness, kTint, kRim, kShadows, kSun, kFace, kExpression, kEyes, kMouth, kPupils, kRows };
 struct Range {
     const char* name;
     int low, high, normal;
 };
 // Roll and the focus distance move while the button is held, the others in steps.
 constexpr Range kRanges[kRows] = {{"Camera", 0, 2, 0}, {"Speed", 0, 2, 0}, {"Roll", 0, 0, 0}, {"Effects", 0, 1, 0}, {"Depth of Field", 0, 1, 0}, {"Focus Distance", 0, 0, 0},
-    {"Blur", 1, 5, 3}, {"Brightness", -7, 10, 0}, {"Tint", 0, 5, 0}, {"Rim Light", 0, 10, 0}, {"Shadows", -1, 10, -1}, {"Sun Angle", -11, 12, 0}};
+    {"Blur", 1, 5, 3}, {"Brightness", -7, 10, 0}, {"Tint", 0, 5, 0}, {"Rim Light", 0, 10, 0}, {"Shadows", -1, 10, -1}, {"Sun Angle", -11, 12, 0},
+    {"Face of", 0, 1, 0}, {"Expression", -1, 98, -1}, {"Eyes", -1, 10, -1}, {"Mouth", -1, 12, -1}, {"Pupils", -1, 3, -1}};
 constexpr const char* kCameras[] = {"Free", "Around player 1", "Around player 2"};
 constexpr const char* kSpeeds[] = {"Normal", "Slow", "Fast"};
 constexpr struct { const char* name; Vec rgb; } kTints[] = {{"Normal", {1, 1, 1}}, {"Warm", {1.12f, .98f, .82f}}, {"Cool", {.85f, .95f, 1.12f}}, {"Sunset", {1.15f, .84f, .68f}}, {"Night", {.55f, .62f, .86f}}, {"Mono", {.9f, .9f, .9f}}};
@@ -35,6 +36,16 @@ struct View {
 
 Vec direction(float yaw, float pitch) { return {std::sin(yaw) * std::cos(pitch), std::sin(pitch), std::cos(yaw) * std::cos(pitch)}; }
 float turned(float angle) { return std::remainder(angle, 2 * kPi); }
+
+// What a fighter's model keeps about its face: eyes and mouth have 9 numbers each (now, wanted, seconds to change, ..., 1 = begins), the rest say which pictures are used.
+constexpr uint32_t kEyesAt = 732, kMouthAt = 768, kPupilsAt = 1196, kSpeaksAt = 1188;
+constexpr auto kFaceWords = [] {
+    // Not what eyes and mouth are now: the game changes them only when they are to be something else.
+    std::array<uint32_t, 25> at{448, 452, 456, 1172, 1180, kSpeaksAt, kPupilsAt, 1200, 1204};
+    for (uint32_t i = 0; i < 8; ++i) at[9 + i] = kEyesAt + 4 + i * 4, at[17 + i] = kMouthAt + 4 + i * 4;
+    return at;
+}();
+Hook set_expression{0x8218FE58, nullptr}, move_models{0x82196D78, nullptr}, dress_models{0x82196F88, nullptr};
 
 class PhotoMode {
 public:
@@ -76,7 +87,7 @@ public:
     }
 
     // At the start of a frame, before the fight goes on.
-    void tick(const Memory& memory, uint32_t program) {
+    void tick(const PPCContext& ctx, const Memory& memory, uint32_t program) {
         world_ = memory.get(program + 0x6C);
         steps_ = false;
         const uint32_t fight = battle(memory), rules = memory.get(0x8264C39C);
@@ -91,11 +102,12 @@ public:
         if (!training_ || pressed & (pad::kB | pad::kBack)) return leave(memory);
         steps_ = pressed & pad::kX;
         if (pressed & pad::kY) hide_menu_ = !hide_menu_;
-        if (pressed & kLeftStick) change(memory, kSpeed, 1);
-        if (!hide_menu_) choose(memory, pressed, seconds);
+        if (pressed & kLeftStick) change(ctx, memory, kSpeed, 1);
+        if (!hide_menu_) choose(ctx, memory, pressed, seconds);
         move(memory, seconds);
         write(memory);
         set_depth(memory);
+        show_faces(ctx, memory);
         if (!hide_menu_) show();
     }
 
@@ -141,7 +153,7 @@ private:
     } input_;
     std::array<bool, 4> back_{}, back_held_{};
     std::array<uint32_t, 4> kept_{};
-    bool training_ = false, enter_ = false, active_ = false, steps_ = false, hide_menu_ = false, hide_hud_ = false;
+    bool training_ = false, enter_ = false, active_ = false, steps_ = false, hide_menu_ = false, hide_hud_ = false, stepped_ = false;
     uint32_t world_ = 0, battle_ = 0, camera_ = 0, projection_ = 0;
     std::chrono::steady_clock::time_point time_;
 
@@ -153,6 +165,61 @@ private:
     float focus_ = 3, repeat_ = 0;
     uint32_t depth_ = 0;  // the game's settings for it, while they are changed
     std::array<uint32_t, 8> old_depth_{};
+
+    struct Face {
+        std::array<int, 4> chosen{-1, -1, -1, -1};  // expression, eyes, mouth, pupils
+        std::array<uint32_t, kFaceWords.size()> before{};
+        bool changed = false;
+    };
+    std::array<Face, 2> faces_;
+    int settle_ = 0;  // frames in which the still models are worked out again
+
+    int& value(int row) { return row >= kExpression ? faces_[size_t(value_[kFace])].chosen[size_t(row - kExpression)] : value_[size_t(row)]; }
+    int value(int row) const { return const_cast<PhotoMode*>(this)->value(row); }
+
+    static uint32_t model(const Memory& memory, uint32_t side) {
+        const uint32_t part = memory.get(battle(memory) + 0x3C);
+        return part ? memory.get(part + side * 2284 + 52) : 0;
+    }
+
+    static void restore_face(const Memory& memory, uint32_t at, const Face& face) {
+        for (size_t i = 0; i < kFaceWords.size(); ++i) memory.set(at + kFaceWords[i], face.before[i]);
+        memory.set(at + kEyesAt + 28, 1), memory.set(at + kMouthAt + 28, 1);
+    }
+
+    void set_face(const PPCContext& ctx, const Memory& memory, uint32_t side) {
+        Face& face = faces_[side];
+        const uint32_t at = model(memory, side);
+        if (!at) return;
+        const auto [expression, eyes, mouth, pupils] = face.chosen;
+        if (!face.changed)
+            for (size_t i = 0; i < kFaceWords.size(); ++i) face.before[i] = memory.get(at + kFaceWords[i]);
+        face.changed = true, settle_ = 20;
+        restore_face(memory, at, face);
+        memory.set(at + kSpeaksAt, 0);
+        if (expression >= 0) {
+            PPCContext own = ctx;
+            own.f1.f64 = 0;
+            call(set_expression, own, memory.base, {side, uint32_t(expression)});
+        }
+        const auto part = [&](uint32_t where, int which) {
+            if (which >= 0) memory.set(at + where + 4, uint32_t(which)), memory.set(at + where + 8, 0), memory.set(at + where + 28, 1);
+        };
+        part(kEyesAt, eyes), part(kMouthAt, mouth);
+        if (pupils >= 0) memory.set(at + kPupilsAt, uint32_t(pupils));
+    }
+
+    // The fight stands still, so a new face needs its models to be worked out again.
+    void show_faces(const PPCContext& ctx, const Memory& memory) {
+        if (stepped_)
+            for (uint32_t side = 0; side < 2; ++side)  // the fight may have changed the face: what it is now is what comes back
+                if (std::exchange(faces_[side].changed, false) && std::ranges::any_of(faces_[side].chosen, [](int which) { return which >= 0; })) set_face(ctx, memory, side);
+        stepped_ = steps_;
+        if (steps_ || settle_ <= 0) return;
+        --settle_;
+        const uint32_t part = memory.get(battle_ + 0x3C);
+        call(move_models, ctx, memory.base, {part}), call(dress_models, ctx, memory.base, {part});
+    }
 
     void write_view(const Memory& memory, const View& view) const {
         const auto put = [&](uint32_t at, const Vec& v) { set_float(memory, at, v.x), set_float(memory, at + 4, v.y), set_float(memory, at + 8, v.z); };
@@ -173,6 +240,7 @@ private:
         start_ = before_;
         if (good(seen_)) start_ = seen_, start_.target = seen_.eye + (seen_.target - seen_.eye) * std::max(length(before_.target - before_.eye), .4f);
         for (int i = 0; i < kRows; ++i) value_[size_t(i)] = kRanges[i].normal;
+        faces_ = {}, settle_ = 0, stepped_ = false;
         active_ = true, hide_menu_ = false, input_ = {}, row_ = 0, focus_ = 3;
         reset_camera(memory);
     }
@@ -180,6 +248,8 @@ private:
     void leave(const Memory& memory) {
         write_view(memory, before_);
         value_[kDepth] = 0, set_depth(memory);
+        for (uint32_t side = 0; side < 2; ++side)
+            if (const uint32_t at = model(memory, side); at && faces_[side].changed) restore_face(memory, at, faces_[side]);
         active_ = false;
         kept_.fill(~0u);
     }
@@ -209,18 +279,19 @@ private:
         focus_ = std::max(focus_, .3f);
     }
 
-    void change(const Memory& memory, int row, int by) {
+    void change(const PPCContext& ctx, const Memory& memory, int row, int by) {
         const auto& range = kRanges[row];
-        int& value = value_[size_t(row)];
+        int& value = this->value(row);
         const bool round = row != kBrightness && row != kRim && row != kShadows && row != kBlur;
         value += by;
         if (value > range.high) value = round ? range.low : range.high;
         if (value < range.low) value = round ? range.high : range.low;
         if (row == kCamera) look_from_here(memory);
         if (row == kDepth && value) focus_nearest(memory);
+        if (row >= kExpression) set_face(ctx, memory, uint32_t(value_[kFace]));
     }
 
-    void choose(const Memory& memory, uint32_t pressed, float seconds) {
+    void choose(const PPCContext& ctx, const Memory& memory, uint32_t pressed, float seconds) {
         constexpr uint32_t kArrows = pad::kUp | pad::kDown | pad::kLeft | pad::kRight;
         if (pressed & kArrows) repeat_ = .4f;
         else if (input_.held & kArrows && (repeat_ -= seconds) <= 0) pressed |= input_.held & kArrows, repeat_ = .1f;
@@ -230,12 +301,12 @@ private:
         const float held = float(side(input_.held)) * seconds;
         if (row_ == kRoll) now_.roll = turned(now_.roll + .7f * held);
         else if (row_ == kFocus) focus_ = std::clamp(focus_ * std::exp(.9f * held), .3f, 200.f);
-        else if (const int by = side(pressed)) change(memory, row_, by);
+        else if (const int by = side(pressed)) change(ctx, memory, row_, by);
         if (pressed & pad::kA) {
             if (row_ == kCamera) reset_camera(memory);
             else if (row_ == kRoll) now_.roll = 0;
             else if (row_ == kFocus) focus_nearest(memory);
-            else value_[size_t(row_)] = kRanges[row_].normal;
+            else change(ctx, memory, row_, kRanges[row_].normal - value(row_));
         }
     }
 
@@ -284,7 +355,7 @@ private:
     void show() const {
         PhotoMenu menu{{}, row_, value_[kCamera] != 0};
         for (int row = 0; row < kRows; ++row) {
-            const int value = value_[size_t(row)];
+            const int value = this->value(row);
             char text[32];
             std::snprintf(text, sizeof text, "%d", value);
             if (row == kCamera) std::snprintf(text, sizeof text, "%s", kCameras[value]);
@@ -295,6 +366,8 @@ private:
             if (row == kFocus) std::snprintf(text, sizeof text, "%.1f m", focus_);
             if (row == kTint) std::snprintf(text, sizeof text, "%s", kTints[value].name);
             if (row == kShadows && value < 0) std::snprintf(text, sizeof text, "Default");
+            if (row == kFace) std::snprintf(text, sizeof text, "Player %d", value + 1);
+            if (row >= kExpression && value < 0) std::snprintf(text, sizeof text, "Default");
             if (row == kSun) std::snprintf(text, sizeof text, "%d degrees", value * 15);
             menu.rows.emplace_back(kRanges[row].name, text);
         }
@@ -306,7 +379,7 @@ extern Hook frame_start;
 void FrameStart(PPCContext& __restrict ctx, uint8_t* base) {
     const uint32_t program = ctx.r3.u32;
     frame_start.game(ctx, base);
-    photo.tick(Memory{base}, program);
+    photo.tick(ctx, Memory{base}, program);
 }
 Hook frame_start{0x823A4BA0, FrameStart};
 
@@ -373,7 +446,7 @@ void DrawPictures(PPCContext& __restrict ctx, uint8_t* base) {
 extern Hook draw_pictures, draw_more_pictures;
 Hook draw_pictures{0x823B7DB0, DrawPictures<&draw_pictures>}, draw_more_pictures{0x823B8128, DrawPictures<&draw_more_pictures>};
 
-Hook* const all[] = {&frame_start, &part_1, &part_2, &part_3, &part_5, &battle_camera, &draw_hud, &set_material, &draw_pictures, &draw_more_pictures};
+Hook* const all[] = {&frame_start, &part_1, &part_2, &part_3, &part_5, &battle_camera, &draw_hud, &set_material, &draw_pictures, &draw_more_pictures, &set_expression, &move_models, &dress_models};
 
 }  // namespace
 
