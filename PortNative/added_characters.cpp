@@ -417,6 +417,9 @@ void AddedCharacters::read_extras(const AddedForm& added) {
         if (sets.size() != kCancelRow / 2) throw std::runtime_error("cancel must have 32 numbers");
         for (const json& set : sets) to.cancels.push_back(uint16_t(whole(set, 0, UINT16_MAX)));
     });
+    // Written by the original's editor, for one form or for all.
+    for (const char* const name : {"studio_resources.json", "Forms/Common/studio_resources.json"})
+        if (!extras.rush_source) read(name, [&](const json& root, FormExtras& to) { if (root.contains("attack_source")) to.rush_source = uint32_t(whole(root["attack_source"], 0, kBaseCharacters - 1)); });
     read("transformation.json", [&](const json& root, FormExtras& to) { to.whole_loop = root.value("whole_loop", false); });
     if (added.form->transformer)
         for (const TransformBranch& branch : added.form->transformer->branches) {

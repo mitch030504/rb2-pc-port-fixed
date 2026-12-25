@@ -69,6 +69,7 @@ struct FormExtras {
     std::vector<uint16_t> cancels;  // which action may break off which: 32 sets of bits
     uint32_t cancel_row = 0;        // where these are in the game's table
     std::map<uint32_t, uint32_t> clip_sounds;  // a sound of the common bank for a movement
+    std::optional<uint32_t> rush_source;  // the game's character whose rush attacks the mod's were made from
     bool whole_loop = false;        // the waiting part of a transformation plays to its end
     std::array<uint32_t, 14> move_list{};  // for the Skill List: numbers of the texts with name (upper half) and description of each attack; all 0 if the mod has none
 };

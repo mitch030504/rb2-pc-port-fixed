@@ -18,6 +18,7 @@ that is not in the form folder is taken from the mod's folder, for all forms.
 | `sounds.json`, form folder | `"transformation_sound": n` uses the sounds of effect 0 to 10 when it transforms, 11 is silent. `"transformation_sounds": [...]` does that for each effect. `"interactions": {"intro": [[opponent, line, order]], "victory": [[opponent, line]]}` chooses the line said to this opponent; order 2 lets the opponent speak first. `"clips": {"<movement>": n}` plays sound `n` of the common bank when that movement begins |
 | `cancels.json`, form folder | `{"cancel": [32 numbers]}`: which action may break off which, as in the game's own table |
 | `transformation.json`, form folder | `{"whole_loop": true}`: the waiting part of a transformation plays its animation to the end |
+| `studio_resources.json`, form folder or `Forms/Common` | `{"attack_source": n}`: the character of the game (0 to 99) whose rush attacks the mod's own attack files were made from. The game needs its table for their course |
 | `loadout.json`, form folder | The row of the menus: `fields` are `aura_type`, `blast_up`, `blast_right`, `blast_down`, `blast_left` and `blast_push`, the numbers of the attacks at the start. `presets` in `character.json` win |
 | `move_list.json`, form folder | The Skill List of the pause menu: numbers of the game's texts, `attack_00_name_id` and `attack_00_description_id` to `attack_13_…`. A name from `SuperAttacks` wins |
 | `attack_pursuit.json`, form folder | How the fighter follows up a hit: the 128 bytes of a profile, `source_id` 0 to 25 is one of the game's |
@@ -226,7 +227,7 @@ This port draws them in its own way, so they resemble the original's but are not
 
 A mod can change two of the extras with files in `Features` (in `Modloader` or in a `.rb2mod`). The original's own files work, too: with a copy of its folder `content/features` as `Modloader/Features`, the rain and the planet have their sounds, and the planet is the Earth.
 
-- `raging_rain/raging_rain.ini`: `rise_seconds`, `fall_seconds`, `speed`, `wind` (two numbers), `density` (0 to 1), `brightness`, `color` (red, green, blue, opacity), `splashes`, `splash_size`, `splash_color`, `volume`.
+- `raging_rain/raging_rain.ini`: `rise_seconds`, `fall_seconds`, `speed`, `wind` (two numbers), `density` (0 to 4), `brightness`, `color` (red, green, blue, opacity), `splashes`, `splash_size`, `splash_seconds`, `splash_color`, `volume` (0 to 2), and the drops `near`, `middle` and `far`: the size of the box round the camera, how many (up to 30,000), width and length, all lengths in metres.
 - `raging_rain/rain.wav`: the sound, as a loop. 16 bits, one or two channels.
 - `planet_destruction/planet_destruction.ini`: `hp_percent` (health below which it happens), `freeze_at` (percent of the attack's film where it cuts to space), `resume_speed`, `flash_frames`, `sky_brightness` and `planet_brightness` (0 to 1),
   `beam_skills`, `explosion_skills` and `off_skills` (`character:attack`, or `character:attack@percent` for an own cut), `rush` (`off`, `beam` or `explosion`, for attacks with blows), `impact_tint` (`character:attack=red,green,blue`, with spaces between them).

@@ -92,9 +92,9 @@ public:
         clock_ += kTick;
         sea_age_ += kTick;
         ground_.next_tick();
-        for (auto& splash : splashes_) splash.age += kTick / kSplashSeconds;
+        for (auto& splash : splashes_) splash.age += kTick / look.splash_seconds;
         std::erase_if(splashes_, [](const Splash& splash) { return splash.age >= 1; });
-        for (int wanted = int(random01() + 12.8f * strength_ * look.splashes / kSplashSeconds); wanted > 0 && splashes_.size() < 768; --wanted) {
+        for (int wanted = int(random01() + 12.8f * strength_ * look.splashes / look.splash_seconds); wanted > 0 && splashes_.size() < 768; --wanted) {
             const uint32_t near_player = random01() < .6f ? 0 : uint32_t(random01() * 3);
             const uint32_t at = near_player ? fighter(memory, near_player - 1) : 0;
             const Vec middle = at ? get_vec(memory, at + 0x30) : eye + Vec{forward.x, 0, forward.z} * 10;
@@ -114,7 +114,7 @@ public:
         const auto& look = GetFeatures();
         const Vec speed{look.wind[0], -look.speed, look.wind[1]}, fall = normalized(speed), light = Vec{look.color[0], look.color[1], look.color[2]} * look.brightness;
         float before = 1.3f;  // the box of the layer before
-        for (size_t i = 0; const auto& layer : kLayers) {
+        for (size_t i = 0; const Layer layer : layers()) {
             const Vec corner = camera.eye + camera.forward * (.35f * layer.box) - Vec{.5f, .5f, .5f} * layer.box;
             for (const size_t last = i + layer.drops; i < last; ++i) {
                 const Drop& drop = drops()[i];
@@ -147,13 +147,17 @@ public:
     void see_sea(float height) { sea_ = height, sea_age_ = 0; }
 
 private:
-    static constexpr float kTick = 1 / 60.f, kSplashSeconds = .28f;
+    static constexpr float kTick = 1 / 60.f;
     struct Layer {
         float box;
         size_t drops;
         float width, length;
     };
-    static constexpr Layer kLayers[] = {{12, 2600, .011f, .55f}, {36, 9000, .022f, 1}, {110, 9000, .05f, 2.2f}};
+    static std::array<Layer, 3> layers() {
+        std::array<Layer, 3> all;
+        std::ranges::transform(GetFeatures().drops, all.begin(), [](const auto& from) { return Layer{from[0], size_t(from[1]), from[2], from[3]}; });
+        return all;
+    }
     struct Drop {
         Vec at;               // in its box, 0 to 1
         float order;          // the more it rains, the more of them are seen
@@ -174,7 +178,7 @@ private:
     static const std::vector<Drop>& drops() {
         static const auto all = [] {
             std::vector<Drop> made;
-            for (const auto& layer : kLayers)
+            for (const Layer& layer : layers())
                 for (size_t i = 0; i < layer.drops; ++i) made.push_back({{random01(), random01(), random01()}, random01(), std::array{.86f, .95f, 1.04f, 1.15f}[i % 4], .7f + .6f * random01()});
             return made;
         }();

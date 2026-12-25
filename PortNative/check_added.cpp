@@ -125,8 +125,8 @@ int main(int argc, char** argv) try {
         std::printf("aura %s for %zu, first %u: shape %d, heart %d, edge %g %g %g, speed %g, tips %g, raging size %g, inside %g, glow %g, ki edge %g\n", aura.name.c_str(), aura.characters.size(), aura.characters.at(0), int(aura.shape), int(aura.heart),
                     aura.edge[0], aura.edge[1], aura.edge[2], aura.speed, aura.tips, aura.raging.size, aura.inner_body[2], aura.outer_own, aura.ki_edge_light);
     const Features look = find_features(argv[1], wrong_stages);
-    std::printf("features: speed %g, wind %g %g, colour %g %g %g %g, sound %zu: %g %g %g, health %g, tint %u:%u %g\n", look.speed, look.wind[0], look.wind[1], look.color[0], look.color[1], look.color[2], look.color[3], look.sound.size(),
-                look.sound.at(1)[0], look.sound.at(2)[0], look.sound.at(1)[1], look.hp_percent, look.tints.at(0).character, look.tints.at(0).attack, look.tints.at(0).color[1]);
+    std::printf("features: speed %g, wind %g %g, colour %g %g %g %g, sound %zu: %g %g %g, health %g, tint %u:%u %g, drops %g %g %g %g\n", look.speed, look.wind[0], look.wind[1], look.color[0], look.color[1], look.color[2], look.color[3], look.sound.size(),
+                look.sound.at(1)[0], look.sound.at(2)[0], look.sound.at(1)[1], look.hp_percent, look.tints.at(0).character, look.tints.at(0).attack, look.tints.at(0).color[1], look.drops[1][0], look.drops[1][1], look.drops[1][2], look.drops[1][3]);
     for (const auto* course : {&look.beam, &look.explosion})
         std::printf("feature planet: cut %g, impact %g %g, size %g, planet %g, colour %g, sounds %zu\n", course->freeze_at, course->impact_start, course->impact_frames, course->impact_size, course->planet_radius, course->impact_color[1], course->sounds.size());
     if (look.beam.path) {
@@ -176,6 +176,7 @@ int main(int argc, char** argv) try {
             for (const auto& [clip, sound] : own->clip_sounds) std::printf(", clip %u sound %u", clip, sound);
             for (const auto& preset : own->presets) std::printf(", preset %u items %x %x", preset.skills[0], preset.items[0], preset.items[11]);
             if (own->rules != ~0u) std::printf(", rules %x", own->rules);
+            if (own->rush_source) std::printf(", rushes of %u", *own->rush_source);
             std::printf(", loop %d, cancels %u", own->whole_loop, own->cancel_row);
             if (own->cancel_row) std::printf(" of %zu: %u %u", cancels.size() / 64, cancels.at(own->cancel_row * 64) << 8 | cancels.at(own->cancel_row * 64 + 1), cancels.at(own->cancel_row * 64 + 63));
             std::printf("\n");

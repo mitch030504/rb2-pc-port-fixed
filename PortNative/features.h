@@ -13,7 +13,9 @@
 namespace rb2::modloader {
 
 struct Features {
-    float rise_seconds = 2.5f, fall_seconds = 3, speed = 24, density = 1, brightness = 1, splashes = 1, splash_size = .09f, volume = .18f;
+    float rise_seconds = 2.5f, fall_seconds = 3, speed = 24, density = 1, brightness = 1, splashes = 1, splash_size = .09f, splash_seconds = .28f, volume = .18f;
+    // The drops near the camera, further and far away: the size of their box, how many, how wide and how long.
+    std::array<std::array<float, 4>, 3> drops{{{12, 2600, .011f, .55f}, {36, 9000, .022f, 1}, {110, 9000, .05f, 2.2f}}};
     std::array<float, 2> wind{5, 2};
     std::array<float, 4> color{.75f, .82f, .92f, .35f}, splash_color{.78f, .85f, .95f, .55f};
     std::vector<std::array<float, 2>> sound;  // rain.wav, 48,000 left and right a second

@@ -30,13 +30,15 @@ std::vector<uint8_t> read_all(const fs::path& path) {
 
 // Numbers with commas between them, exactly as many as there is room for.
 void read_numbers(std::string_view text, std::span<float> out, float least, float most) {
-    for (float& number : out) {
-        while (!text.empty() && (text.front() == ' ' || text.front() == '\t' || (text.front() == ',' && &number != out.data()))) text.remove_prefix(1);
+    std::vector<float> read(out.size());  // all or none of them count
+    for (float& number : read) {
+        while (!text.empty() && (text.front() == ' ' || text.front() == '\t' || (text.front() == ',' && &number != read.data()))) text.remove_prefix(1);
         const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), number);
         if (error != std::errc() || !(number >= least && number <= most)) throw std::runtime_error("must be " + std::to_string(out.size()) + " number(s) from " + std::to_string(int(least)) + " to " + std::to_string(int(most)));
         text.remove_prefix(size_t(end - text.data()));
     }
     if (text.find_first_not_of(" \t\r") != text.npos) throw std::runtime_error("has something behind its numbers");
+    std::ranges::copy(read, out.begin());
 }
 
 void read_tints(const std::string& text, std::vector<Features::Tint>& tints) {  // "0:10=0.55,0.85,1.0 34:5=..."
@@ -122,8 +124,13 @@ void read_settings(const fs::path& path, Features& look, bool rain) {
                 if (key == "sounds") course->sounds = read_sounds(value, path.parent_path());
             } else if (rain) {
                 set("rise_seconds", one(look.rise_seconds), 0, 60), set("fall_seconds", one(look.fall_seconds), 0, 60), set("speed", one(look.speed), 1, 200), set("wind", look.wind, -100, 100);
-                set("density", one(look.density), 0, 1), set("brightness", one(look.brightness), 0, 4), set("color", look.color, 0, 1), set("splashes", one(look.splashes), 0, 4);
-                set("splash_size", one(look.splash_size), 0, 2), set("splash_color", look.splash_color, 0, 1), set("volume", one(look.volume), 0, 1);
+                set("density", one(look.density), 0, 4), set("brightness", one(look.brightness), 0, 4), set("color", look.color, 0, 1), set("splashes", one(look.splashes), 0, 4);
+                set("splash_size", one(look.splash_size), 0, 2), set("splash_color", look.splash_color, 0, 1), set("volume", one(look.volume), 0, 2);
+                set("splash_seconds", one(look.splash_seconds), .05f, 1);
+                for (size_t i = 0; const char* const name : {"near", "middle", "far"}) {
+                    auto& drops = look.drops[i++];
+                    set(name, drops, 0, 30000), drops[0] = std::clamp(drops[0], 1.f, 1000.f);
+                }
             } else {
                 set("hp_percent", one(look.hp_percent), 0, 100), set("resume_speed", one(look.resume_speed), 1, 16);
                 set("flash_frames", one(look.flash_frames), 0, 290), set("sky_brightness", one(look.sky_brightness), 0, 4), set("planet_brightness", one(look.planet_brightness), 0, 4);
