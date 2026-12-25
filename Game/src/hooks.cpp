@@ -822,6 +822,31 @@ void with_values(const Hook& hook, PPCContext& ctx, uint8_t* base, const std::ve
     for (const auto& [at, value] : before) memory.set(at, value);
 }
 
+// The game writes the corners of effects into three blocks of memory in turn: (ring of blocks). The graphics card gets them two pictures
+// later, and Direct3D waits for it only until the picture before the last is done. When it is that late, the game writes into a block
+// that is still being read: for a moment effects spread over the whole screen. A fourth block takes its turn with the three.
+extern Hook next_block;
+void NextBlock(PPCContext& __restrict ctx, uint8_t* base) {
+    const Memory memory{base};
+    const uint32_t ring = ctx.r3.u32;
+    next_block.game(ctx, base);
+    if (ring != memory.get(memory.get(0x8264C9D0) + 20)) return;  // the other ring is for a thread that comes later
+    static std::array<uint32_t, 4> blocks;
+    static uint32_t turn = 0, of = 0;
+    if (of != ring) {
+        of = ring;
+        for (uint32_t i = 0; i < 3; ++i) blocks[i] = memory.get(ring + 4 + i * 4);
+        blocks[3] = blocks[0] && blocks[1] && blocks[2] ? call(console_memory, ctx, base, {memory.get(ring + 28), ~0u, 0x10000, 0x20000004}) : 0;  // the game's kind of memory for the card
+        if (!blocks[3]) REXLOG_WARN("No memory for a fourth block of corners");
+        turn = memory.get(ring + 24);
+    }
+    if (!blocks[3]) return;
+    turn = (turn + 1) % 4;
+    memory.set(ring + 4 + memory.get(ring + 24) * 4, blocks[turn]);
+    memory.set(ring + 16, blocks[turn]), memory.set(ring + 20, blocks[turn]);
+}
+Hook next_block{0x823BB668, NextBlock};
+
 // Draws the glow of bright light: (bloom, ...). Its strength counts in two passes, so 0.4 leaves about a sixth of it.
 extern Hook draw_bloom;
 void DrawBloom(PPCContext& __restrict ctx, uint8_t* base) {
@@ -1115,7 +1140,7 @@ void TexturesReady(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook textures_ready{0x823BF058, TexturesReady};
 
-Hook* const all[] = {&time_zone, &name_texts, &after_characters, &console_memory, &console_memory_back, &textures_ready, &save_checksum, &read_pad, &map_select, &draw_map_select, &show_card, &get_picture, &song_title, &song_file, &clip_camera, &projection, &play_song, &play_sound, &draw_bloom, &shrink_scene, &lay_over_scene, &set_pixel_centre, &draw, &find_commands, &change_state, &take_memory, &take_small, &free_memory, &make_effects, &draw_layer, &material_state, &state_message, &move_fighters, &find_file, &place_of_file, &make_room, &list_block, &make_heap, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &find_forms, &strip_open, &strip_update, &strip_move, &strip_confirm, &enter_fight, &next_form, &next_fusion, &form_record, &loaded_record, &same_record, &find_display, &is_forbidden, &form_menu, &attack_names, &attack_bar, &skill_list, &find_rush, &remember_fighters};
+Hook* const all[] = {&time_zone, &name_texts, &after_characters, &console_memory, &console_memory_back, &textures_ready, &save_checksum, &read_pad, &map_select, &draw_map_select, &show_card, &get_picture, &song_title, &song_file, &clip_camera, &projection, &play_song, &play_sound, &next_block, &draw_bloom, &shrink_scene, &lay_over_scene, &set_pixel_centre, &draw, &find_commands, &change_state, &take_memory, &take_small, &free_memory, &make_effects, &draw_layer, &material_state, &state_message, &move_fighters, &find_file, &place_of_file, &make_room, &list_block, &make_heap, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &find_forms, &strip_open, &strip_update, &strip_move, &strip_confirm, &enter_fight, &next_form, &next_fusion, &form_record, &loaded_record, &same_record, &find_display, &is_forbidden, &form_menu, &attack_names, &attack_bar, &skill_list, &find_rush, &remember_fighters};
 
 }  // namespace
 
