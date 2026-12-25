@@ -1,17 +1,17 @@
 // Reads the little-endian files of the original's converters. They come with mods, so nothing in them is trusted.
 #pragma once
 #include <cmath>
+#include <cstdint>
 #include <cstring>
+#include <span>
 #include <stdexcept>
 #include <string>
-
-#include "packed_file.h"
 
 namespace rb2::modloader {
 
 class LittleReader {
 public:
-    explicit LittleReader(const Bytes& data) : data_(data) {}
+    explicit LittleReader(std::span<const uint8_t> data) : data_(data) {}
     size_t left() const { return data_.size() - at_; }
     template <typename T>
     T take() {
@@ -38,7 +38,7 @@ public:
     std::string text(size_t size) { return {reinterpret_cast<const char*>(bytes(size)), size}; }
 
 private:
-    const Bytes& data_;
+    std::span<const uint8_t> data_;
     size_t at_ = 0;
 };
 

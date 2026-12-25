@@ -66,7 +66,13 @@ anywhere in the mod. This was made from the original's reader; it was not tried 
 | `Forms/304_name/costume_glow.json` | `{"no_glow": [1, 3]}`: costumes 1 and 3 of form 304 do not glow in fights |
 | `Forms/304_name/tail_physics.json` | The bones `TAIL1`, `TAIL2`... of form 304 swing in fights. As in the original only words in the file count: `daima` and `ape` or `oozaru` are two other kinds of tail |
 | `Forms/304_name/sz_physics.json` | The chains of bones in its `nodes` swing in fights, by the numbers of Sparking! ZERO. A chain with `"tail": true` is taken instead of `tail_physics.json`. Giants (`hit_box` 2 or more) keep the game's own movement in both kinds, as in the original. `rigs`, `wind`, `snake` and the original's extra steps for skirts are not supported; the log says so for the first three |
-| `.szchar`, `.szshade`, `.xv2anim`, `.xv2pack`, `.utfur` | Nothing yet. The log says so for each file; the character is there with its normal model |
+| `.xv2anim` | Beside an `.xv2char`: its own animations, each shown while the game plays the one that it is named after |
+| `.szchar` | A model from Sparking! ZERO, shown like an `.xv2char`. Its own animations are played too |
+| `.szshade` | The normal model with the colours of Sparking! ZERO for the meshes that the file names |
+| `.utfur` | Fur from Ultimate Tenkaichi on the meshes that the file names |
+| `.xv2pack` | Nothing; the log says so for each file. See below |
+
+A costume uses one of `.szchar`, `.szshade`, `.xv2char` and `.utfur`, the first that it has in this order. The log says which file is left out.
 
 A chain in `sz_physics.json` has `root` (a bone; all below it belong to the chain, but for those in `exclude`), and may have `damping`, `stiffness`, `radius`, `limit_angle`,
 `world_damping_location`, `world_damping_rotation` (each times its list of numbers from root to tip in `curves`, if there is one), `gravity`, `dummy_bone_length`,
@@ -84,8 +90,24 @@ characters: with their light and shadow, their outlines, and the first picture o
 - Glow, moving pictures and other effects of the file's shaders.
 - The model moves with the game's own skeleton. Bones that only the file has stay still against the next one that the game has, and the length of its
   bones is that of the normal model.
-- Pictures have to be DXT1 or DXT5, with sides of a power of two. Others are grey. Large ones are made smaller if all together have more than 8 MB.
+- Pictures have to be DXT1, DXT5, BC7 or without compression (32 bits), with sides of a power of two. Others are grey. Large ones are made smaller if all
+  together have more than 8 MB.
 - A model may need up to 8 MB for its triangles, about twice the game's largest. Larger ones are refused, and the normal model is shown.
+
+The other kinds have shaders of their own as well, and lose the same: they have the game's light, and no glow or moving pictures. Besides that:
+
+- `.szchar`, `.szshade`: only the shader knows which picture has the colours. This port takes the largest one that is stored as colours (sRGB); that is a
+  guess. A mesh that is drawn several times, as for its outline, is there once. Draws that only darken what is behind them are left out.
+- `.szshade` is known to the game's model by the place and the number of a mesh's vertices, so it only fits the model that it was made for.
+- `.utfur`: the original draws up to 64 layers, this port at most 6 that stand for them. Each has a picture of its own, so very fine hair is a little thicker.
+  The light on the hair (its pictures `root` and `strand_n`) is the game's own.
+- Animations move only the bones that the game has. Fingers, hair or a coat with bones that only the file has stay still against the next bone above. An
+  animation is found by the end of the name of the game's one: for `anim_BTL_CMN_run.mb` the file may have `CMN_run` or `run`.
+- An `.xv2pack` has whole effects of Xenoverse 2: a script, particles, trails, models that move, and the shaders for them. The original has a program of its
+  own for this alone (`RB2Effects.dll`), which plays them like Xenoverse 2 does. This port has nothing like it, so what is seen is the effect of the
+  game that would have started it.
+
+All this was made from the original's readers and tried with files made for the test, because there was no real one.
 
 The copies are in `Modloader/Cache/Xv2Models` and are made again when the mod changes.
 

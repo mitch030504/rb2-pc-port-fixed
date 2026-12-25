@@ -1,9 +1,12 @@
 #include "model_extras.h"
 
 #include <bit>
+#include <chrono>
 #include <cmath>
 #include <cstring>
+#include <map>
 #include <mutex>
+#include <set>
 #include <unordered_map>
 
 #include <rex/kernel/heap.h>
@@ -22,7 +25,7 @@ using namespace rb2::modloader;
 float get_float(const Memory& memory, uint32_t at) { return std::bit_cast<float>(memory.get(at)); }
 
 struct Model {
-    static constexpr uint32_t kSkeleton = 100, kBones = 104, kTurn = 272, kPlace = 112, kPoses = 176, kLocals = 180, kWorld = 184, kNextPoses = 80, kEyes = 708, kMouth = 712, kGlow = 1332, kEyeState = 736, kMouthState = 772;
+    static constexpr uint32_t kSkeleton = 100, kBones = 104, kTurn = 272, kPlace = 112, kPoses = 176, kLocals = 180, kWorld = 184, kNextPoses = 80, kAnimator = 88, kEyes = 708, kMouth = 712, kGlow = 1332, kEyeState = 736, kMouthState = 772;
 };
 // Who wears a model: a place of the fight, which begins with a copy of what the game sets it up with.
 struct Place {
@@ -121,6 +124,22 @@ void move_face(const Memory& memory, uint32_t model) {
     }
 }
 
+constexpr uint32_t kBoneRow = 172;
+
+// The bone above each one of a model, always an earlier one; ~0 without. Empty if the model cannot be read.
+std::vector<uint32_t> parents_of(const Memory& memory, uint32_t model) {
+    constexpr uint32_t kMostBones = 1024;
+    const uint32_t skeleton = memory.get(model + Model::kSkeleton), table = skeleton ? memory.get(skeleton + 48) : 0, count = table ? memory.get(table + 4) : 0, rows = table ? memory.get(table + 12) : 0;
+    if (!count || count > kMostBones || count != memory.get(model + Model::kBones)) return {};
+    std::vector<uint32_t> parents(count, ~0u);
+    for (uint32_t i = 0; i < count; ++i) {
+        const uint32_t row = rows + i * kBoneRow, children = memory.get(row + 12);
+        for (uint32_t c = 0; c < memory.get(row + 8) && c < count; ++c)
+            if (const uint32_t child = (memory.get(children + c * 4) - rows) / kBoneRow; child < count && child > i) parents[child] = i;
+    }
+    return parents;
+}
+
 // A model with bones that swing.
 struct Body {
     Wearer wearer;
@@ -130,18 +149,16 @@ struct Body {
     std::vector<Placed> left;  // the bones as they were left then
 
     Body(const Memory& memory, uint32_t model, const Wearer& now) : wearer(now), skeleton(memory.get(model + Model::kSkeleton)) {
-        constexpr uint32_t kRow = 172, kMostBones = 1024;
-        const uint32_t table = skeleton ? memory.get(skeleton + 48) : 0, count = table ? memory.get(table + 4) : 0, rows = table ? memory.get(table + 12) : 0;
-        if (!now.costume || !count || count > kMostBones || count != memory.get(model + Model::kBones)) return;
+        const std::vector<uint32_t> parents = parents_of(memory, model);
+        const uint32_t count = uint32_t(parents.size()), rows = count ? memory.get(memory.get(skeleton + 48) + 12) : 0;
+        if (!now.costume || !count) return;
         const auto chains = with_name_of(now, [](const std::filesystem::path& folder, uint32_t number) { return GetModelFiles().swings(folder, number); });
         if (chains.empty()) return;
         bones.resize(count);
         for (uint32_t i = 0; i < count; ++i) {
-            const uint32_t row = rows + i * kRow, children = memory.get(row + 12), rest = memory.get(row + 16);
-            bones[i].name = reinterpret_cast<const char*>(memory.base + memory.get(row + 4));
+            const uint32_t row = rows + i * kBoneRow, rest = memory.get(row + 16);
+            bones[i].name = reinterpret_cast<const char*>(memory.base + memory.get(row + 4)), bones[i].parent = int(parents[i]);
             if (rest) bones[i].length = std::hypot(get_float(memory, rest + 48), get_float(memory, rest + 52), get_float(memory, rest + 56));
-            for (uint32_t c = 0; c < memory.get(row + 8) && c < count; ++c)
-                if (const uint32_t child = (memory.get(children + c * 4) - rows) / kRow; child < count && child > i) bones[child].parent = int(i);
         }
         for (const SwingChain* chain : chains)
             if (Swing swing(*chain, bones); !swing.empty()) swings.push_back(std::move(swing));
@@ -183,6 +200,87 @@ void move_swings(const Memory& memory, uint32_t model, uint32_t poses) {
             for (uint32_t n = 0; n < 3; ++n)
                 if (to[n] != from[n]) memory.set(poses + i * 64 + row * 16 + n * 4, std::bit_cast<uint32_t>(to[n]));
         }
+}
+
+// Which animation of the game a model plays: known when the game has worked out its pose, for when the bones are placed.
+struct Playing {
+    std::string name;
+    float frame = 0, frames = 0;
+};
+std::unordered_map<uint32_t, Playing> playing;  // by where the animator of a model has its pose
+
+// A model that brings its own animations.
+struct Actor {
+    Wearer wearer;
+    uint32_t skeleton = 0;
+    const OwnClips* file = nullptr;
+    std::vector<uint32_t> parents;
+    // The last one that the file has goes on for a moment, in case the next animation is only a step on the way to another one.
+    Playing last;
+    std::chrono::steady_clock::time_point seen{};
+    std::set<std::string> missing;  // for the log
+};
+std::unordered_map<uint32_t, Actor> actors;           // by model
+std::map<std::filesystem::path, OwnClips> own_clips;  // of all files that were needed so far
+
+const OwnClips* clips_of(const Wearer& wearer) {
+    const ModelName* const file = with_name_of(wearer, [&](const std::filesystem::path& folder, uint32_t number) { return GetModelFiles().clips_of(folder, number, wearer.costume, wearer.damaged); });
+    if (!file) return nullptr;
+    const auto [known, added] = own_clips.try_emplace(file->file);
+    if (added) try {
+        known->second = read_own_clips(*file);
+        REXLOG_INFO("mods: {} has {} animations", utf8(file->file.filename()), known->second.clips.size());
+    } catch (const std::exception& error) {
+        REXLOG_WARN("mods: the animations of {} are ignored: {}", utf8(file->file.filename()), error.what());
+    }
+    return known->second.clips.empty() ? nullptr : &known->second;
+}
+
+Matrix get_matrix(const Memory& memory, uint32_t at) {
+    Matrix out;
+    for (uint32_t i = 0; i < out.size(); ++i) out[i] = get_float(memory, at + i * 4);
+    return out;
+}
+
+// `poses`: of all bones, beside their parents. The ones that the file does not know stay as the game has them.
+void play_own_clip(const Memory& memory, uint32_t model, uint32_t poses) {
+    constexpr auto kHold = std::chrono::milliseconds(150);
+    const Wearer wearer = wearer_of(memory, model);
+    const std::lock_guard lock(faces_lock);
+    const uint32_t skeleton = memory.get(model + Model::kSkeleton);
+    auto known = actors.find(model);
+    if (known == actors.end() || known->second.wearer != wearer || known->second.skeleton != skeleton) {
+        known = actors.insert_or_assign(model, Actor{.wearer = wearer, .skeleton = skeleton, .file = wearer.costume ? clips_of(wearer) : nullptr}).first;
+        if (known->second.file) known->second.parents = parents_of(memory, model);
+    }
+    Actor& actor = known->second;
+    if (!actor.file || actor.parents.empty()) return;
+    const auto now = std::chrono::steady_clock::now();
+    const OwnClips::Clip* clip = nullptr;
+    constexpr uint32_t kPose = 72;
+    const uint32_t animator = memory.get(model + Model::kAnimator);
+    if (const auto is = playing.find(animator ? memory.get(animator + kPose) : 0); is != playing.end()) {
+        clip = actor.file->find(is->second.name);
+        if (clip) actor.last = is->second, actor.seen = now;
+        else if (actor.missing.insert(is->second.name).second) REXLOG_INFO("mods: {} has no animation of its own for {}", wearer.character, is->second.name);
+    }
+    if (!clip && now - actor.seen < kHold) clip = actor.file->find(actor.last.name);
+    if (!clip) return;
+    const auto own = actor.file->pose(*clip, actor.last.frame, actor.last.frames, actor.parents.size());
+    std::vector<Matrix> places;
+    for (uint32_t i = 0; i < own.size(); ++i) {
+        const Matrix* const parent = actor.parents[i] < i ? &places[actor.parents[i]] : nullptr;
+        const uint32_t at = poses + i * 64;
+        const auto back = !own[i] ? std::nullopt : parent ? inverse(*parent) : Matrix{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+        if (!back) {
+            const Matrix local = get_matrix(memory, at);
+            places.push_back(parent ? times(local, *parent) : local);
+            continue;
+        }
+        places.push_back(*own[i]);
+        const Matrix local = times(*own[i], *back);
+        for (uint32_t n = 0; n < local.size(); ++n) memory.set(at + n * 4, std::bit_cast<uint32_t>(local[n]));
+    }
 }
 
 // A file of vertices whose face moves with the shapes of an .szface.
@@ -366,15 +464,50 @@ void FinishBones(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook finish_bones{0x8212ACC8, FinishBones};
 
+bool has_clips() {
+    static const bool any = !GetModelFiles().clips.empty() || std::ranges::any_of(GetModelFiles().models, [](const ModelName& m) { return lower(utf8(m.file.extension())) == ".szchar"; });
+    return any;
+}
+
+// Works out a pose from the animations that a model plays: (what to do). It has them at 72, 32 bytes each, and how many at 32; the pose at 68.
+extern Hook make_pose;
+void MakePose(PPCContext& __restrict ctx, uint8_t* base) {
+    const Memory memory{base};
+    const uint32_t clips = memory.get(ctx.r3.u32 + 72), count = std::min(memory.get(ctx.r3.u32 + 32), 16u), poses = memory.get(ctx.r3.u32 + 68);
+    if (has_clips() && clips && poses) {
+        // The one that counts most: a new animation takes over little by little.
+        uint32_t best = 0;
+        float most = -1;
+        for (uint32_t at = clips; at < clips + count * 32; at += 32) {
+            const uint32_t data = memory.get(at), frames = memory.get(at + 8), weights = memory.get(at + 12);
+            constexpr uint32_t kHead = 0x28;
+            if (!data || !frames || !weights || memory.get(data - 0x1c) != data || memory.get(data - 0x20) <= kHead) continue;
+            if (const float weight = get_float(memory, weights); weight >= most) best = at, most = weight;
+        }
+        const std::lock_guard lock(faces_lock);
+        if (!best) {
+            playing.erase(poses);
+        } else {
+            const uint32_t data = memory.get(best);
+            const char* const name = reinterpret_cast<const char*>(base + memory.get(data - 0x2c));
+            playing[poses] = {std::string(name, strnlen(name, 64)), get_float(memory, memory.get(best + 8)), get_float(memory, data - 0x24)};
+        }
+    }
+    make_pose.game(ctx, base);
+}
+Hook make_pose{0x823EB080, MakePose};
+
 // Puts the bones of a model where they belong: (what to do). It has the poses beside the parents at 40 and the number of bones at 52.
 extern Hook place_model;
 void PlaceModel(PPCContext& __restrict ctx, uint8_t* base) {
     const Memory memory{base};
     const uint32_t poses = memory.get(ctx.r3.u32 + 40), battle = memory.get(0x8264C31C), fight = battle ? memory.get(battle + 60) : 0;
-    const bool any = poses && fight && !(GetModelFiles().swinging.empty() && GetModelFiles().tails.empty());
+    const ModelFiles& files = GetModelFiles();
+    const bool clips = has_clips(), any = poses && fight && !(files.swinging.empty() && files.tails.empty() && !clips);
     for (uint32_t place = fight; any && place < fight + Place::kPlaces * Place::kSize; place += Place::kSize)
         if (const uint32_t model = memory.get(place + Place::kModel); model && memory.get(model + Model::kBones) == memory.get(ctx.r3.u32 + 52) &&
                                                                        memory.get(model + Model::kLocals + memory.get(model + Model::kTurn) % 2 * Model::kNextPoses) == poses) {
+            if (clips) play_own_clip(memory, model, poses);
             if (!IsGiant(memory, (place - fight) / Place::kSize)) move_swings(memory, model, poses);  // as in the original
             break;
         }
@@ -397,7 +530,7 @@ void DrawModel(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook draw_model{0x8212C7C0, DrawModel};
 
-Hook* const all[] = {&finish_bones, &place_model, &draw_model, &make_shaders, &take_object, &make_file, &open_file, &fill_table};
+Hook* const all[] = {&finish_bones, &make_pose, &place_model, &draw_model, &make_shaders, &take_object, &make_file, &open_file, &fill_table};
 
 }  // namespace
 

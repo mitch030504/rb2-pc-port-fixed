@@ -1,5 +1,6 @@
 // check_models MODLOADER [CHARACTER_COSTUME...] : prints what lies beside models from other games, and which face these get, such as 304_D_2p.
-// check_models convert XV2CHAR SPR IORAM VRAM : writes the converted model over the last three.
+// check_models convert FILE SPR IORAM VRAM : writes the converted model over the last three.
+// check_models clip FILE NAME FRAME FRAMES : where the animation of a file puts the game's first eight bones.
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -8,7 +9,7 @@
 #include <string_view>
 
 #include "model_files.h"
-#include "xv2_model.h"
+#include "other_model.h"
 
 using namespace rb2::modloader;
 
@@ -20,8 +21,23 @@ static Bytes read_all(const std::filesystem::path& file) {
 static int convert(char** files) try {
     Bytes data[4];
     for (int i = 0; i < 4; ++i) data[i] = read_all(files[i]);
-    for (const std::string& lost : convert_xv2_model(data[0], data[1], data[2], data[3])) std::puts(lost.c_str());
+    for (const std::string& lost : convert_model(std::filesystem::path(files[0]).extension().string(), data[0], data[1], data[2], data[3])) std::puts(lost.c_str());
     for (int i = 1; i < 4; ++i) std::ofstream(files[i], std::ios::binary).write(reinterpret_cast<const char*>(data[i].data()), std::streamsize(data[i].size()));
+    return 0;
+} catch (const std::runtime_error& error) {
+    std::puts(error.what());
+    return 1;
+}
+
+static int clip(char** words) try {
+    const OwnClips clips = read_own_clips({.file = words[0]});
+    const OwnClips::Clip* const clip = clips.find(words[1]);
+    std::printf("%s\n", clip ? clip->name.c_str() : "none");
+    if (!clip) return 0;
+    for (const auto& place : clips.pose(*clip, float(std::atof(words[2])), float(std::atof(words[3])), 8)) {
+        for (size_t i = 0; place && i < 16; ++i) std::printf("%g ", std::round((*place)[i] * 1000) / 1000 + 0.);
+        std::puts(place ? "" : "-");
+    }
     return 0;
 } catch (const std::runtime_error& error) {
     std::puts(error.what());
@@ -86,6 +102,7 @@ static void show(const FaceShapes& face) {
 
 int main(int argc, char** argv) {
     if (argc == 6 && std::string_view(argv[1]) == "convert") return convert(argv + 2);
+    if (argc == 6 && std::string_view(argv[1]) == "clip") return clip(argv + 2);
     try {
         std::printf("shaders: %zu bytes\n", read_first_game_shaders(argv[1]).size());
     } catch (const std::exception& error) {

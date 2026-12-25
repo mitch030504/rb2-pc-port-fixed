@@ -11,10 +11,10 @@
 
 #include "asset_name.h"
 #include "mod_file.h"
+#include "other_model.h"
 #include "paths.h"
 #include "ps3_files.h"
 #include "third_party/nlohmann/json.hpp"
-#include "xv2_model.h"
 
 namespace rb2::modloader {
 namespace {
@@ -23,12 +23,12 @@ namespace fs = std::filesystem;
 
 // The kinds that this port does not use, and why.
 const std::map<std::string, std::string> kUnused = {
-    {".szchar", "a model from Sparking! ZERO, which needs that game's compiled shaders; this port shows the mod's normal model instead"},
-    {".szshade", "the look of a model from Sparking! ZERO, which needs that game's compiled shaders"},
-    {".xv2anim", "animations from Xenoverse 2 are not supported"},
     {".xv2pack", "effects from Xenoverse 2, which need that game's compiled shaders"},
-    {".utfur", "fur of a model from Ultimate Tenkaichi is not supported"},
 };
+
+// How the look of a model is changed, the most complete way first.
+constexpr std::array<std::string_view, 4> kLooks{".szchar", ".szshade", ".xv2char", ".utfur"};
+bool is_look(const fs::path& file, std::string_view kind) { return lower(utf8(file.extension())) == kind; }
 
 Bytes read_file(const fs::path& path) {
     std::istringstream stream = open_mod_file(path);
@@ -76,6 +76,14 @@ std::vector<ModelName> read_costume_glow(const fs::path& file) {
 
 }  // namespace
 
+OwnClips read_own_clips(const ModelName& clips) {
+    if (is_look(clips.file, ".szchar")) return read_sz_clips(read_file(clips.file));
+    fs::path model = clips.file;
+    for (const char* const ending : {".xv2char", ".XV2CHAR"})
+        if (is_file(model.replace_extension(ending))) break;
+    return read_xv2_clips(read_file(clips.file), read_file(model));
+}
+
 bool ModelFiles::glows(const fs::path& folder, uint32_t character, uint32_t costume) const {
     return std::ranges::none_of(without_glow, [&](const ModelName& m) { return m.character == character && m.costume == costume && (folder.empty() || is_inside(m.file, folder)); });
 }
@@ -99,6 +107,22 @@ const ModelFace* ModelFiles::face(const fs::path& folder, uint32_t character, ui
     for (const ModelFace& f : faces)
         if (f.character == character && (folder.empty() || is_inside(f.file, folder)) && (!best || rank(f) < rank(*best))) best = &f;
     return best;
+}
+
+const ModelName* ModelFiles::model_of(const fs::path& folder, uint32_t character, uint32_t costume, bool damaged, const std::set<const ModelName*>& without) const {
+    const ModelName* best = nullptr;
+    // Like the original: torn clothes without a file of their own are the whole ones.
+    const auto rank = [](const ModelName& m) { return std::tuple(!m.damaged, std::ranges::find(kLooks, lower(utf8(m.file.extension()))) - kLooks.begin()); };
+    for (const ModelName& m : models)
+        if (m.character == character && m.costume == costume && (!m.damaged || damaged) && !without.contains(&m) && (folder.empty() || is_inside(m.file, folder)) && (!best || rank(m) < rank(*best))) best = &m;
+    return best;
+}
+
+const ModelName* ModelFiles::clips_of(const fs::path& folder, uint32_t character, uint32_t costume, bool damaged) const {
+    const ModelName* const model = model_of(folder, character, costume, damaged);
+    if (!model || is_look(model->file, ".szchar")) return model;
+    const auto beside = std::ranges::find_if(clips, [&](const ModelName& c) { return is_look(model->file, ".xv2char") && c.file.parent_path() == model->file.parent_path() && c.file.stem() == model->file.stem(); });
+    return beside == clips.end() ? nullptr : &*beside;
 }
 
 const ModelShapes* ModelFiles::shapes_of(const fs::path& folder, uint32_t character, uint32_t costume, bool damaged) const {
@@ -141,7 +165,7 @@ ModelFiles find_model_files(const fs::path& modloader, std::vector<Diagnostic>& 
         for (const fs::path& file : files) {
             const std::string name = lower(utf8(file.filename())), kind = lower(utf8(file.extension()));
             const auto unused = kUnused.contains(name) ? kUnused.find(name) : kUnused.find(kind);
-            if ((unused == kUnused.end() && kind != ".xv2face" && kind != ".xv2char" && kind != ".szface" && name != "sz_physics.json" && name != "tail_physics.json" && name != "costume_glow.json") || !is_own_file(file, characters)) continue;
+            if ((unused == kUnused.end() && kind != ".xv2face" && kind != ".xv2anim" && !std::ranges::contains(kLooks, kind) && kind != ".szface" && name != "sz_physics.json" && name != "tail_physics.json" && name != "costume_glow.json") || !is_own_file(file, characters)) continue;
             try {
                 if (unused != kUnused.end()) throw std::runtime_error(unused->second);
                 if (name == "costume_glow.json") {
@@ -159,7 +183,8 @@ ModelFiles find_model_files(const fs::path& modloader, std::vector<Diagnostic>& 
                     continue;
                 }
                 const ModelName model = name_of(file, kind == ".szface");
-                if (kind == ".xv2char") found.models.push_back(model);
+                if (std::ranges::contains(kLooks, kind)) found.models.push_back(model);
+                else if (kind == ".xv2anim") found.clips.push_back(model);
                 else if (kind == ".szface") found.shapes.push_back({model, read_face_shapes(read_file(file))});
                 else found.faces.push_back({model, read_face_poses(read_file(file))});
             } catch (const std::exception& e) {
@@ -199,7 +224,7 @@ std::string stamp(const fs::path& file) {
 }  // namespace
 
 void use_other_models(const ModelFiles& files, ModFolders& mods, std::string_view names, const std::function<Bytes(uint32_t number)>& read, const fs::path& cache, std::vector<Diagnostic>& diagnostics) {
-    if (files.models.empty()) return;
+    if (files.models.empty() && files.clips.empty()) return;
     std::vector<Carrier> carriers;
     for (AcceptedMod& mod : mods.mods) {
         std::map<std::tuple<uint32_t, uint32_t, bool>, Carrier> own;  // by form, costume
@@ -225,11 +250,7 @@ void use_other_models(const ModelFiles& files, ModFolders& mods, std::string_vie
 
     std::set<const ModelName*> used, of_mods;
     for (const Carrier& carrier : carriers) {
-        const ModelName* model = nullptr;  // like the original: torn clothes without a file of their own are the whole ones
-        for (const ModelName& m : files.models)
-            if (m.character == carrier.character && m.costume == carrier.costume && (!m.damaged || carrier.damaged) && (!model || m.damaged) &&
-                (carrier.mod ? is_inside(m.file, carrier.mod->folder) : !of_mods.contains(&m)))
-                model = &m;
+        const ModelName* const model = files.model_of(carrier.mod ? carrier.mod->folder : fs::path(), carrier.character, carrier.costume, carrier.damaged, carrier.mod ? std::set<const ModelName*>() : of_mods);
         if (!model) continue;
         used.insert(model);
         if (carrier.mod) of_mods.insert(model);
@@ -238,7 +259,7 @@ void use_other_models(const ModelFiles& files, ModFolders& mods, std::string_vie
             const std::string own_name = std::to_string(carrier.character) + (carrier.damaged ? "_D_" : "_") + std::to_string(carrier.costume) + 'p';
             const fs::path folder = cache / (own_name + '_' + std::to_string(std::hash<std::string>{}(utf8(model->file))));
             std::array<fs::path, 3> converted;
-            std::string version = "xv2-model-v1\n" + stamp(model->file);
+            std::string version = "other-model-v2\n" + stamp(model->file);
             for (size_t n = 0; n < 3; ++n) {
                 converted[n] = folder / (std::string("model_") + "isv"[n] + ".pak");
                 if (carrier.mod && !carrier.files[n]) throw std::runtime_error("the model that it goes with is not complete");
@@ -257,7 +278,7 @@ void use_other_models(const ModelFiles& files, ModFolders& mods, std::string_vie
             } else {
                 std::array<PackedFile, 3> packed;
                 for (size_t n = 0; n < 3; ++n) packed[n] = sources[n].empty() ? read_packed_data(read(carrier.numbers[n])) : read_packed_file(sources[n]);
-                for (const std::string& text : convert_xv2_model(read_file(model->file), part_of(packed[1], ".spr").data, part_of(packed[0], ".ioram").data, part_of(packed[2], ".vram").data)) lost += "; " + text;
+                for (const std::string& text : convert_model(lower(utf8(model->file.extension())), read_file(model->file), part_of(packed[1], ".spr").data, part_of(packed[0], ".ioram").data, part_of(packed[2], ".vram").data)) lost += "; " + text;
                 packed[2].alignment = 0x1000;
                 fs::create_directories(folder);
                 const bool encrypted = ModFile(model->file).encrypted();  // a protected mod stays protected
@@ -271,11 +292,17 @@ void use_other_models(const ModelFiles& files, ModFolders& mods, std::string_vie
             }
             diagnostics.push_back({"xv2_model_used", shown, "is costume " + std::to_string(carrier.costume) + (carrier.damaged ? ", torn," : "") + " of " + std::to_string(carrier.character) + ", drawn like the game's own" + lost, model->file});
         } catch (const std::exception& error) {
-            diagnostics.push_back({"model_file_ignored", shown, error.what(), model->file});
+            diagnostics.push_back({"model_file_ignored", shown, (carrier.damaged && !model->damaged ? "for torn clothes: " : "") + std::string(error.what()), model->file});
         }
     }
-    for (const ModelName& model : files.models)
-        if (!used.contains(&model)) diagnostics.push_back({"model_file_ignored", utf8(model.file.filename()), "there is no model that it goes with", model.file});
+    for (const ModelName& model : files.models) {
+        if (used.contains(&model)) continue;
+        const bool other = std::ranges::any_of(used, [&](const ModelName* m) { return m->character == model.character && m->costume == model.costume && m->damaged == model.damaged && m->file.parent_path() == model.file.parent_path(); });
+        diagnostics.push_back({"model_file_ignored", utf8(model.file.filename()), other ? "the model that it goes with already has another look" : "there is no model that it goes with", model.file});
+    }
+    for (const ModelName& clips : files.clips)
+        if (std::ranges::none_of(used, [&](const ModelName* m) { return is_look(m->file, ".xv2char") && m->file.parent_path() == clips.file.parent_path() && m->file.stem() == clips.file.stem(); }))
+            diagnostics.push_back({"model_file_ignored", utf8(clips.file.filename()), "there is no .xv2char that it goes with", clips.file});
 }
 
 }  // namespace rb2::modloader
