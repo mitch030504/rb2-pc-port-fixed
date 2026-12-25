@@ -632,7 +632,7 @@ void FindRush(PPCContext& __restrict ctx, uint8_t* base) {
     const auto* const form = at ? added_form(memory.get(at)) : nullptr;
     if (!form) return find_rush.game(ctx, base);
     uint32_t row = 0;
-    const FormExtras* const own = GetAddedCharacters()->extras(form->id);
+    const auto* const own = GetAddedCharacters()->extras(form->id);
     for (const uint32_t character : {own ? own->rush_source.value_or(form->attacks) : form->attacks, form->attacks, form->donor})
         if (!row) memory.set(at, character), row = call(find_rush, ctx, base, {attack});
     memory.set(at, form->id);
