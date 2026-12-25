@@ -21,11 +21,6 @@ namespace {
 
 namespace fs = std::filesystem;
 
-// The kinds that this port does not use, and why.
-const std::map<std::string, std::string> kUnused = {
-    {".xv2pack", "effects from Xenoverse 2, which need that game's compiled shaders"},
-};
-
 // How the look of a model is changed, the most complete way first.
 constexpr std::array<std::string_view, 4> kLooks{".szchar", ".szshade", ".xv2char", ".utfur"};
 bool is_look(const fs::path& file, std::string_view kind) { return lower(utf8(file.extension())) == kind; }
@@ -164,10 +159,8 @@ ModelFiles find_model_files(const fs::path& modloader, std::vector<Diagnostic>& 
         std::ranges::sort(files);
         for (const fs::path& file : files) {
             const std::string name = lower(utf8(file.filename())), kind = lower(utf8(file.extension()));
-            const auto unused = kUnused.contains(name) ? kUnused.find(name) : kUnused.find(kind);
-            if ((unused == kUnused.end() && kind != ".xv2face" && kind != ".xv2anim" && !std::ranges::contains(kLooks, kind) && kind != ".szface" && name != "sz_physics.json" && name != "tail_physics.json" && name != "costume_glow.json") || !is_own_file(file, characters)) continue;
+            if ((kind != ".xv2face" && kind != ".xv2anim" && !std::ranges::contains(kLooks, kind) && kind != ".szface" && name != "sz_physics.json" && name != "tail_physics.json" && name != "costume_glow.json") || !is_own_file(file, characters)) continue;
             try {
-                if (unused != kUnused.end()) throw std::runtime_error(unused->second);
                 if (name == "costume_glow.json") {
                     const std::vector<ModelName> more = read_costume_glow(file);
                     found.without_glow.insert(found.without_glow.end(), more.begin(), more.end());

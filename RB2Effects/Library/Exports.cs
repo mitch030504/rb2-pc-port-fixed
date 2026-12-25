@@ -93,9 +93,14 @@ public static unsafe class Exports
     }
 
     [UnmanagedCallersOnly(EntryPoint = "xv2fx_open")]
-    public static nint Open(byte* path) => Try<nint>(() =>
+    public static nint Open(byte* path) => Open(() => File.ReadAllBytes(Marshal.PtrToStringUTF8((nint)path) ?? throw new ArgumentException("no path")));
+
+    [UnmanagedCallersOnly(EntryPoint = "xv2fx_open_data")]
+    public static nint OpenData(byte* data, int size) => Open(() => new ReadOnlySpan<byte>(data, size).ToArray());
+
+    static nint Open(Func<byte[]> read) => Try<nint>(() =>
     {
-        Xv2Pack pack = Xv2Pack.Read(File.ReadAllBytes(Marshal.PtrToStringUTF8((nint)path) ?? throw new ArgumentException("no path")));
+        Xv2Pack pack = Xv2Pack.Read(read());
         nint handle = Add(new OpenPack(pack));
         // Files inside the pack that cannot be read are left out; the pack still opens.
         string[] problems = [.. pack.Script.Notes, .. pack.Problems()];

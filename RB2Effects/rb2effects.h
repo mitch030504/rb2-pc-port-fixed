@@ -48,6 +48,7 @@ static_assert(sizeof(Xv2FxCommand) == 0x1D0);
 
 extern "C" {
 Xv2FxPack xv2fx_open(const char* path);  // .xv2pack; text encoding not confirmed
+Xv2FxPack xv2fx_open_data(const void* data, int32_t size);  // not in the original: for files that are protected on the disk
 void xv2fx_close(Xv2FxPack);
 int32_t xv2fx_program_count(Xv2FxPack);
 int32_t xv2fx_program(Xv2FxPack, int32_t index, const void** codeA, int32_t* sizeA,

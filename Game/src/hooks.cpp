@@ -17,6 +17,7 @@
 #include "character_select.h"
 #include "clip_camera.h"
 #include "custom_sets.h"
+#include "effect_packs.h"
 #include "form_extras.h"
 #include "giants.h"
 #include "fps120.h"
@@ -1172,7 +1173,7 @@ void GiveBack(const PPCContext& ctx, uint8_t* base, uint32_t object) {
 
 bool InstallHooks(const GameCode& code) {
     std::vector<Hook*> hooks(std::begin(all), std::end(all));
-    for (const auto more : {WorldEffectHooks(), ClipCameraHooks(), PhotoModeHooks(), Fps120Hooks(), FormExtrasHooks(), ModelExtrasHooks(), MovesetEventHooks(), AuraHooks(), CharacterSelectHooks(), SelectFightersHooks(), CharacterListHooks(), UltimateItemHooks(), CustomSetHooks(), GiantHooks(), TagTeamHooks(), tag_team::FightHooks()}) hooks.insert(hooks.end(), more.begin(), more.end());
+    for (const auto more : {WorldEffectHooks(), ClipCameraHooks(), PhotoModeHooks(), Fps120Hooks(), FormExtrasHooks(), ModelExtrasHooks(), EffectPackHooks(), MovesetEventHooks(), AuraHooks(), CharacterSelectHooks(), SelectFightersHooks(), CharacterListHooks(), UltimateItemHooks(), CustomSetHooks(), GiantHooks(), TagTeamHooks(), tag_team::FightHooks()}) hooks.insert(hooks.end(), more.begin(), more.end());
     for (Hook* hook : hooks) {
         const GameHook* place = code.hooks;
         while (place->address && place->address != hook->address) place++;

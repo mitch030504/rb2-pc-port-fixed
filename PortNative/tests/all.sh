@@ -22,6 +22,7 @@ run "stages from the PS3 game" python3 tests/check_stages.py "$out/check_stages"
 run "models from other games" python3 tests/check_models.py "$out/check_models"
 run "models from Xenoverse 2" python3 tests/check_xv2_models.py "$out/check_models"
 run "models from Sparking! ZERO and others" python3 tests/check_more_models.py "$out/check_models"
+run "effects from Xenoverse 2" "$out/check_effect_packs"
 run "controllers" "$out/check_pad"
 run "120 FPS" "$out/check_fps120"
 exit $status

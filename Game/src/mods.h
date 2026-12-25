@@ -40,5 +40,6 @@ const std::vector<rb2::modloader::Aura>& GetAuras();
 const rb2::modloader::Features& GetFeatures();
 const rb2::modloader::ModelFiles& GetModelFiles();
 const rb2::modloader::UltimateItems& GetUltimateItems();
+const std::filesystem::path& GetModloader();  // the folder
 std::filesystem::path GetUltimateFile(const char* name);  // in Modloader/UltimateCustomize, for what the port itself remembers
 std::string GetSoundName(uint32_t number);  // of a file in the archive of sounds

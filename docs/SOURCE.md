@@ -9,7 +9,7 @@ some local names and the original file layout were not in the binaries.
 | `ModManager/` | `Mod Manager/Raging Blast 2 Mod Manager.dll` | C#, builds; `--cli list` and `--cli map` match the shipped build |
 | `Launcher/` | .NET bundle inside `Raging Blast 2 Launcher.exe` | C#, builds; passes its own `--self-test` |
 | `ModManagerStub/` | `Raging Blast 2 Mod Manager.exe` | C++ rewritten from the disassembly; matches the shipped one in 3 launch tests under Wine (error boxes not tested) |
-| `RB2Effects/` | `RB2Effects.dll` | C#, rewritten from the disassembly; all 14 exports, every file type, playback and draw calls. Builds as a native Linux library; output matches the original on 393 generated files. The Windows build is not tested |
+| `RB2Effects/` | `RB2Effects.dll` | C#, rewritten from the disassembly; all 14 exports, every file type, playback and draw calls. The game loads it to play `.xv2pack` files. Output matches the original on 393 generated files; `xv2fx_open_data` is new |
 | `PortNative/` | `Raging Blast 2.exe` | C++, the mod loader up to the point where it adds characters: see below. Everything else in the exe is only mapped |
 | `native-map/` | `Raging Blast 2.exe` | Maps only, no source: see below |
 
@@ -151,10 +151,10 @@ Files named in the exe but not in v0.1.2 include `external_character_renderer.cp
     dotnet build Launcher -p:EnableWindowsTargeting=true
     x86_64-w64-mingw32-g++ -std=c++20 -O2 -municode -mwindows -static ModManagerStub/main.cpp -o "Raging Blast 2 Mod Manager.exe"
 
-The effects library must be built on the system it is for, so the first line needs Windows with the C++ build tools:
+The effects library, for both systems on Linux (`Game/release.sh` does it too). It belongs beside the game, which only says so in its log when it is not there:
 
-    dotnet publish RB2Effects/Library -c Release -r win-x64
-    dotnet publish RB2Effects/Library -c Release -r linux-x64
+    RB2Effects/build.sh linux Game/out
+    MSVC_ROOT=msvc RB2Effects/build.sh windows Game/out-windows
 
 `RB2Effects/compare.sh` compares its code with the original DLL, `RB2Effects/check_library.sh` checks the built library.
 

@@ -70,7 +70,7 @@ anywhere in the mod. This was made from the original's reader; it was not tried 
 | `.szchar` | A model from Sparking! ZERO, shown like an `.xv2char`. Its own animations are played too |
 | `.szshade` | The normal model with the colours of Sparking! ZERO for the meshes that the file names |
 | `.utfur` | Fur from Ultimate Tenkaichi on the meshes that the file names |
-| `.xv2pack` | Nothing; the log says so for each file. See below |
+| `.xv2pack` | Effects from Xenoverse 2, which play in place of the game's effects that name them. See below |
 
 A costume uses one of `.szchar`, `.szshade`, `.xv2char` and `.utfur`, the first that it has in this order. The log says which file is left out.
 
@@ -103,9 +103,15 @@ The other kinds have shaders of their own as well, and lose the same: they have 
   The light on the hair (its pictures `root` and `strand_n`) is the game's own.
 - Animations move only the bones that the game has. Fingers, hair or a coat with bones that only the file has stay still against the next bone above. An
   animation is found by the end of the name of the game's one: for `anim_BTL_CMN_run.mb` the file may have `CMN_run` or `run`.
-- An `.xv2pack` has whole effects of Xenoverse 2: a script, particles, trails, models that move, and the shaders for them. The original has a program of its
-  own for this alone (`RB2Effects.dll`), which plays them like Xenoverse 2 does. This port has nothing like it, so what is seen is the effect of the
-  game that would have started it.
+
+An `.xv2pack` has whole effects of Xenoverse 2: a script, particles, trails, models that move, and the shaders for them. It may lie anywhere in `Modloader`. An
+effect of the game starts it: some of its particles have a mark and the number of the pack, which is the CRC32 of the file's name without `.xv2pack`. The
+mod's own effect file has to have them; the original's converter makes both. The library `RB2Effects` beside the game plays the pack as the original's does,
+with the hands, the opponent, the shot and the hit. Only the look is simpler, because the pack's shaders cannot run here:
+
+- Each part shows its first picture times its colours. Distortion, a second picture and a glow around it are missing.
+- Parts that take light away are black, as thick as they are bright.
+- Pictures have at most 256 x 256 pixels, or 128 x 128 when all packs together already have 8 MB. The formats are DXT1 to DXT5, BC4, BC7 and 32 bits.
 
 All this was made from the original's readers and tried with files made for the test, because there was no real one.
 

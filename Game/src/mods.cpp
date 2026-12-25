@@ -207,6 +207,7 @@ const mods::Features& GetFeatures() { return added.features; }
 const mods::Bytes& GetFirstGameShaders() { return added.first_game_shaders; }
 const mods::ModelFiles& GetModelFiles() { return added.model_files; }
 const mods::UltimateItems& GetUltimateItems() { return added.ultimate_items; }
+const fs::path& GetModloader() { return added.modloader; }
 fs::path GetUltimateFile(const char* name) { return added.modloader / "UltimateCustomize" / name; }
 const AddedFilePlace* GetAddedFile(const fs::path& file) {
     const size_t place = size_t(std::ranges::find(added.files, file) - added.files.begin());

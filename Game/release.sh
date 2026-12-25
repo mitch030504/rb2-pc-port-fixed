@@ -1,7 +1,7 @@
 #!/bin/bash
 # release.sh LLVM_LINUX LLVM_WINDOWS OUT : makes the downloads for Linux and Windows in the folder OUT. No game is needed and none is in them:
 # the launcher builds the game's code on the player's computer. LLVM_* are unpacked official releases of LLVM 20.1.8.
-# Needs podman or docker, the .NET 9 SDK, zip, and MSVC_ROOT (see docs/SOURCE.md). The version is that of the launcher.
+# Needs podman or docker, the .NET 9 SDK, clang and lld, zip, and MSVC_ROOT (see docs/SOURCE.md). The version is that of the launcher.
 set -eu
 llvm_linux=$(realpath "$1"); llvm_windows=$(realpath "$2"); mkdir -p "$3"; out=$(realpath "$3"); msvc=$(realpath "$MSVC_ROOT")
 cd "$(dirname "$(realpath "$0")")"
@@ -16,6 +16,7 @@ for system in linux windows; do
         rid=win-x64; llvm=$llvm_windows; sdk=sdk/win-amd64; cp out-windows/rb2.exe out-windows/*.dll "$folder/"; rm -f "$folder/rb2_game.dll"
     fi
     for project in Launcher ModManager; do dotnet publish ../$project -c Release -r $rid --self-contained -p:DebugType=none -v quiet -nologo -clp:ErrorsOnly -o "$folder"; done
+    ../RB2Effects/build.sh $system "$folder"
     [ $system = windows ] || "$folder/Raging Blast 2 Launcher" --self-test
     find "$folder" -name "*.pdb" -delete
     ./pack.sh $system "$llvm" "$folder"
