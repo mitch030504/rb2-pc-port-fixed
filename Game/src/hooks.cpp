@@ -6,6 +6,7 @@
 #include <bit>
 #include <chrono>
 #include <cstring>
+#include <ctime>
 #include <map>
 #include <mutex>
 #include <regex>
@@ -175,6 +176,18 @@ void MakeHeap(PPCContext& __restrict ctx, uint8_t* base) {
     make_heap.game(ctx, base);
 }
 Hook make_heap{0x823B97F8, MakeHeap};
+
+// The console's time zone: (where to), the minutes to add for UTC first. The system says UTC for all, and the dates of saved replays were off by hours.
+extern Hook time_zone;
+void TimeZone(PPCContext& __restrict ctx, uint8_t* base) {
+    const uint32_t zone = ctx.r3.u32;
+    time_zone.game(ctx, base);
+    const std::time_t now = std::time(nullptr);
+    std::tm utc = *std::gmtime(&now);
+    utc.tm_isdst = -1;
+    Memory{base}.set(zone, uint32_t(int32_t(std::difftime(std::mktime(&utc), now) / 60)));
+}
+Hook time_zone{0x823F60C8, TimeZone};
 
 // Asks the console for memory: (size, address, alignment, protection), and gives it back: (address). The pictures of a film come from there, and the game
 // ends when it gets none. What it cannot have there it gets from its main heap, which has enough while a film plays.
@@ -1102,7 +1115,7 @@ void TexturesReady(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook textures_ready{0x823BF058, TexturesReady};
 
-Hook* const all[] = {&name_texts, &after_characters, &console_memory, &console_memory_back, &textures_ready, &save_checksum, &read_pad, &map_select, &draw_map_select, &show_card, &get_picture, &song_title, &song_file, &clip_camera, &projection, &play_song, &play_sound, &draw_bloom, &shrink_scene, &lay_over_scene, &set_pixel_centre, &draw, &find_commands, &change_state, &take_memory, &take_small, &free_memory, &make_effects, &draw_layer, &material_state, &state_message, &move_fighters, &find_file, &place_of_file, &make_room, &list_block, &make_heap, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &find_forms, &strip_open, &strip_update, &strip_move, &strip_confirm, &enter_fight, &next_form, &next_fusion, &form_record, &loaded_record, &same_record, &find_display, &is_forbidden, &form_menu, &attack_names, &attack_bar, &skill_list, &find_rush, &remember_fighters};
+Hook* const all[] = {&time_zone, &name_texts, &after_characters, &console_memory, &console_memory_back, &textures_ready, &save_checksum, &read_pad, &map_select, &draw_map_select, &show_card, &get_picture, &song_title, &song_file, &clip_camera, &projection, &play_song, &play_sound, &draw_bloom, &shrink_scene, &lay_over_scene, &set_pixel_centre, &draw, &find_commands, &change_state, &take_memory, &take_small, &free_memory, &make_effects, &draw_layer, &material_state, &state_message, &move_fighters, &find_file, &place_of_file, &make_room, &list_block, &make_heap, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &find_forms, &strip_open, &strip_update, &strip_move, &strip_confirm, &enter_fight, &next_form, &next_fusion, &form_record, &loaded_record, &same_record, &find_display, &is_forbidden, &form_menu, &attack_names, &attack_bar, &skill_list, &find_rush, &remember_fighters};
 
 }  // namespace
 
