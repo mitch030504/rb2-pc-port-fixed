@@ -231,7 +231,20 @@ private:
 Rain rain;
 
 // Rising Rocks: stones and dust rise round a fighter who charges ki. The numbers are the original port's.
-// shortcut: stones have one brown for all stages, the original takes the colour from the ground on screen; read the picture back when it bothers.
+// shortcut: the colour of the ground is measured once per stage, the original takes it from the picture below the fighter; read that back when a stage
+// with several colours bothers.
+Vec ground_colour(uint8_t* base) {
+    static constexpr Vec kGround[] = {{.18f, .28f, .10f}, {.44f, .27f, .12f}, {.51f, .39f, .28f}, {.09f, .13f, .12f}, {.49f, .49f, .47f}, {.55f, .59f, .27f}, {.23f, .24f, .13f},
+                                      {.24f, .57f, .13f}, {.09f, .29f, .10f}, {.40f, .35f, .26f}, {.68f, .70f, .70f}, {.64f, .76f, .81f}, {.10f, .08f, .08f}, {.17f, .18f, .18f}};
+    const Memory memory{base};
+    const uint32_t chosen = memory.get(0x8264C3A4), stage = chosen ? memory.get(chosen + 0x34) : ~0u;
+    return stage < std::size(kGround) && !CurrentStage(base) ? kGround[stage] : Vec{.45f, .36f, .26f};
+}
+// Stones between grass are brown.
+Vec stone_colour(const Vec& ground) {
+    const float bright = .3f * ground.x + .59f * ground.y + .11f * ground.z, grass = .12f + .78f * clamp01(4 * (ground.y - std::max(ground.x, ground.z)) / ground.y);
+    return ground * (1 - grass) + Vec{1.28f, .95f, .66f} * (bright * grass);
+}
 Hook hear_place{0x82189E50, nullptr};
 class Rocks {
 public:
@@ -295,6 +308,7 @@ public:
         if (!stone || !cloud || !shade) return;
 
         const float light = 1 - .55f * dark;
+        const Vec earth = ground_colour(base), rubble = stone_colour(earth);
         const uint32_t lights = memory.get(memory.get(battle_ + 0x38) + 4);
         Vec sun = lights ? get_vec(memory, lights + 0x1770) * -1 : Vec{};
         sun = length(sun) > .1f && sun.y > .05f * length(sun) ? normalized(sun) : normalized({.35f, .85f, .39f});
@@ -305,7 +319,7 @@ public:
             const float size = rock.size * rock.alpha * smooth((length(camera.eye - rock.at) - .7f) / 1.3f), height = rock.at.y - rock.ground;
             if (size < .4f * camera.pixel * camera.depth(rock.at)) continue;
             const float dim = .5f * (1 - height / 2.2f) * rock.alpha;
-            if (rock.size > .04f && height > 0 && dim > .02f) add_flat(shadows, camera, {rock.at.x, rock.ground, rock.at.z}, (1.5f + .5f * height) * rock.size, color(kStone * (.25f * light), dim));
+            if (rock.size > .04f && height > 0 && dim > .02f) add_flat(shadows, camera, {rock.at.x, rock.ground, rock.at.z}, (1.5f + .5f * height) * rock.size, color(earth * (.25f * light), dim));
             // Turned round its axis.
             const float c = std::cos(rock.angle), sn = std::sin(rock.angle);
             const auto turn = [&](const Vec& p) { return p * c + cross(rock.axis, p) * sn + rock.axis * (dot(rock.axis, p) * (1 - c)); };
@@ -318,7 +332,7 @@ public:
                 const Vec at = rock.at + center * size, to_heart = heart - at;
                 const float bright = (.30f + .28f * (.5f * normal.y + .5f) + .75f * clamp01(dot(normal, sun))) / (.58f + .75f * clamp01(sun.y)) * (.85f + .3f * rock.seed) * light * 1.25f;
                 const float warm = 2 * clamp01(.25f + .75f * dot(normal, normalized(to_heart))) / (1 + .3f * dot(to_heart, to_heart)) * glow_ * .35f;
-                const Vec tint{kStone.x * bright + (kStone.x + .12f) * warm, kStone.y * bright + (kStone.y + .12f) * .95f * warm, kStone.z * bright + (kStone.z + .12f) * .82f * warm};
+                const Vec tint{rubble.x * bright + (rubble.x + .12f) * warm, rubble.y * bright + (rubble.y + .12f) * .95f * warm, rubble.z * bright + (rubble.z + .12f) * .82f * warm};
                 // The grain is laid on from the side the face looks to most.
                 const Vec own = normalized(cross(rock.shape[face[1]] - rock.shape[face[0]], rock.shape[face[2]] - rock.shape[face[0]]));
                 const int side = std::abs(own.x) > std::abs(own.y) && std::abs(own.x) > std::abs(own.z) ? 0 : std::abs(own.y) > std::abs(own.z) ? 1 : 2;
@@ -334,7 +348,7 @@ public:
             const float alpha = 1.8f * std::min(1.f, 6 * t) * puff.strength * (1 - t) * clamp01((length(camera.eye - puff.at) - .5f) / 2);
             if (alpha < .01f || !camera.sees(puff.at, size)) continue;
             const Vec one = (right * std::cos(puff.seed) + up * std::sin(puff.seed)) * size, other = (up * std::cos(puff.seed) - right * std::sin(puff.seed)) * size;
-            add_square(clouds, puff.at, one, other, color((kStone * 1.2f + Vec{.04f, .04f, .04f}) * light, alpha));
+            add_square(clouds, puff.at, one, other, color((earth * 1.2f + Vec{.04f, .04f, .04f}) * light, alpha));
         }
         ::draw(ctx, base, list, stone, stones, {.shape = Shape::kTriangles, .solid = true});
         ::draw(ctx, base, list, shade, shadows);
@@ -343,7 +357,6 @@ public:
 
 private:
     static constexpr float kTick = 1 / 60.f, kSize = .9f;
-    static constexpr Vec kStone{.45f, .36f, .26f};
     enum class State { kComesOut, kFloats, kFalls, kLies, kFades };
     struct Rock {
         Vec at, speed, axis;
