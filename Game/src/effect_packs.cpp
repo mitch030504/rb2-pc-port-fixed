@@ -16,6 +16,7 @@
 #include "mods.h"
 #include "other_effects.h"
 #include "photo_mode.h"
+#include "space_film.h"
 #include "world_draw.h"
 
 // An effect of the game's own kind starts a pack: some of its particles are never drawn, but have a mark, the number of the pack and one of what they
@@ -262,6 +263,7 @@ extern Hook draw_particle;
 void DrawParticle(PPCContext& __restrict ctx, uint8_t* base) {
     const Memory memory{base};
     const uint32_t particle = ctx.r3.u32, about = memory.get(particle + 96), record = about ? memory.get(about) : 0;
+    if (record && SpaceHides(record)) return;
     if (record && DrawOtherEffect(ctx, base, particle, record, ctx.r5.u32)) return;
     if (!record || memory.get(record + 100) != kMark) return draw_particle.game(ctx, base);
     show(ctx, base, particle, (memory.get(record + 104) & 0xFFFF) << 16 | (memory.get(record + 108) & 0xFFFF), memory.get(record + 112), ctx.r5.u32, memory.get(memory.get(0x8264C508) + 52));

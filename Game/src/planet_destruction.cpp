@@ -12,6 +12,7 @@
 #include "mods.h"
 #include "own_sound.h"
 #include "pc_menu.h"
+#include "space_film.h"
 
 namespace {
 
@@ -117,7 +118,7 @@ class Scene {
 public:
     void tick(PPCContext& ctx, uint8_t* base) {
         const Memory memory{base};
-        if (const uint32_t now = battle(memory); now != battle_) *this = {}, battle_ = now;
+        if (const uint32_t now = battle(memory); now != battle_) EndSpaceFilm(ctx, base), *this = {}, battle_ = now;
         if (!battle_ || !fighter(memory, 0) || !fighter(memory, 1)) return;
         play();
         const auto action = [&](uint32_t player) { return memory.get(fighter(memory, player) + 0xB90); };
@@ -133,7 +134,7 @@ public:
         }
         const uint32_t at = fighter(memory, attacker_);
         if (action(attacker_) != kUltimate) {
-            if (phase_ == Phase::kScene || phase_ == Phase::kEnds) set_speeds(memory, 1), phase_ = Phase::kFades, time_ = 0;
+            if (phase_ == Phase::kScene || phase_ == Phase::kEnds) set_speeds(memory, 1), EndSpaceFilm(ctx, base), phase_ = Phase::kFades, time_ = 0;
             else phase_ = Phase::kNone;
             return;
         }
@@ -147,6 +148,7 @@ public:
                 speeds_[player] = speed > 0 ? speed : 1;
             }
             phase_ = Phase::kScene, time_ = 0;
+            if (textures[kSky] && textures[kGlobe]) StartSpaceFilm(ctx, base, {beam_, character_, memory.get(at + 0xD44), attacker_, tint_, textures[kSky], textures[kGlobe]});
         }
         if (phase_ == Phase::kScene && time_ >= kLength) phase_ = Phase::kEnds;
         if (phase_ == Phase::kScene) set_speeds(memory, 0);
@@ -160,6 +162,7 @@ public:
             for (const auto& sound : course().sounds)
                 if (sound.tick == time_) playing_.push_back({&sound, 0});
         if (phase_ == Phase::kEnds) set_speeds(memory, GetFeatures().resume_speed);
+        TickSpaceFilm(memory, time_);
     }
 
     // The attacks' own banks are behind those of the game and the fighters. The last sound before the cut is the attack's hit: the planet gets it again.
@@ -187,6 +190,11 @@ public:
         };
         if (phase_ == Phase::kFades) return cover({1, 1, 1}, 1 - float(time_) / kFadeOut), false;
         const float t = float(std::min(time_, phase_ == Phase::kEnds ? kLength : kLength - 1));
+        const auto flash = [&] {
+            if (const float white = std::max({1 - t / std::max(1.f, GetFeatures().flash_frames), clamp01((t - 240) / 50), 0.f}); white > 0) cover({1, 1, 1}, white);
+            return true;
+        };
+        if (SpaceFilmRuns()) return flash();  // the rest is drawn already
 
         cover({0, 0, .015f}, 1);
         const float drift = t / kLength;
@@ -281,8 +289,7 @@ public:
             add(hit_x, hit_y, size * 1.7f, 0, color(tint_, 1)), add(hit_x, hit_y, size, 0, ~0u);
             show(textures[kFlash], {.glow = true});
         }
-        if (const float white = std::max({1 - t / std::max(1.f, set.flash_frames), clamp01((t - 240) / 50), 0.f}); white > 0) cover({1, 1, 1}, white);
-        return true;
+        return flash();
     }
 
 private:
@@ -297,6 +304,7 @@ private:
     float cut_ = 0;
     std::pair<uint32_t, uint32_t> sound_;  // bank and number
     Vec tint_;
+    uint32_t character_ = 0;  // whose attack it is
     struct Playing {
         const mods::Features::Sound* sound;
         size_t at;
@@ -338,6 +346,7 @@ private:
         uint32_t character = memory.get(at + 0x24);
         if (const auto* added = GetAddedCharacters())
             if (const auto form = std::ranges::find(added->forms(), character, &mods::AddedForm::id); form != added->forms().end()) character = form->attacks;
+        character_ = character;
         for (const Ultimate& known : kUltimates)
             if (known.character == character && known.attack == memory.get(at + 0xD44)) beam_ = known.beam, at_first(), tint_ = known.tint, cut_ = known.cut ? known.cut : cut_;
         const auto in = [&](const std::vector<mods::Features::Attack>& list) {

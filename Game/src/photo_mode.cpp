@@ -10,8 +10,32 @@
 
 #include "pad.h"
 #include "pc_menu.h"
+#include "space_film.h"
 #include "tag_team.h"
 #include "world_draw.h"
+
+// The camera and the projection of the running fight, or zeros.
+static std::pair<uint32_t, uint32_t> camera_of_fight(const Memory& memory) {
+    const uint32_t fight = battle(memory), owner = fight ? memory.get(fight + 0x40) : 0;
+    return owner ? std::pair{memory.get(owner + 0x1C), memory.get(owner + 0x20)} : std::pair{0u, 0u};
+}
+
+std::optional<View> ReadView(const Memory& memory) {
+    const auto [camera, projection] = camera_of_fight(memory);
+    if (!camera || !projection) return std::nullopt;
+    const float aspect = get_float(memory, projection + 0xB8);
+    return View{get_vec(memory, camera + 0x90), get_vec(memory, camera + 0xA0), get_float(memory, camera + 0xC0), get_float(memory, projection + 0xB4), aspect > .1f && aspect < 10 ? aspect : 16 / 9.f};
+}
+
+void WriteView(const Memory& memory, const View& view) {
+    const auto [camera, projection] = camera_of_fight(memory);
+    if (!camera || !projection) return;
+    set_vec(memory, camera + 0x90, view.eye), set_vec(memory, camera + 0xA0, view.target), set_float(memory, camera + 0xC0, view.roll), memory.set(camera + 0xD0, 1);
+    set_float(memory, projection + 0xB4, view.fov), memory.set(projection + 0xB0, 1);
+    const uint32_t renderer = memory.get(0x8264C9D0);
+    if (memory.get(renderer + 0x6B0) == camera) memory.base[renderer + 0x62F] = 1, memory.set(renderer + 0x694, memory.get(renderer + 0x694) | 2);
+    if (memory.get(renderer + 0x6B4) == projection) memory.base[renderer + 0x62F] = 1, memory.set(renderer + 0x694, memory.get(renderer + 0x694) | 4);
+}
 
 namespace {
 
@@ -30,11 +54,6 @@ constexpr const char* kCameras[] = {"Free", "Around player 1", "Around player 2"
 constexpr struct { const char* name; uint32_t bone; } kParts[] = {{"Head", 7}, {"Chest", 4}, {"Waist", 2}};
 constexpr const char* kSpeeds[] = {"Normal", "Slow", "Fast"};
 constexpr struct { const char* name; Vec rgb; } kTints[] = {{"Normal", {1, 1, 1}}, {"Warm", {1.12f, .98f, .82f}}, {"Cool", {.85f, .95f, 1.12f}}, {"Sunset", {1.15f, .84f, .68f}}, {"Night", {.55f, .62f, .86f}}, {"Mono", {.9f, .9f, .9f}}};
-
-struct View {
-    Vec eye, target;
-    float roll = 0, fov = 60;
-};
 
 Vec direction(float yaw, float pitch) { return {std::sin(yaw) * std::cos(pitch), std::sin(pitch), std::cos(yaw) * std::cos(pitch)}; }
 float turned(float angle) { return std::remainder(angle, 2 * kPi); }
@@ -115,7 +134,7 @@ public:
 
     void write(const Memory& memory) const {
         if (!active_) return;
-        write_view(memory, now_);
+        WriteView(memory, now_);
     }
 
     void see(const Camera& camera) {
@@ -156,7 +175,7 @@ private:
     std::array<bool, 4> back_{}, back_held_{};
     std::array<uint32_t, 4> kept_{};
     bool training_ = false, enter_ = false, active_ = false, steps_ = false, hide_menu_ = false, hide_hud_ = false, stepped_ = false;
-    uint32_t world_ = 0, battle_ = 0, camera_ = 0, projection_ = 0;
+    uint32_t world_ = 0, battle_ = 0;
     std::chrono::steady_clock::time_point time_;
 
     View seen_, before_, start_, now_;  // before_ is what the game gets back
@@ -223,20 +242,10 @@ private:
         call(move_models, ctx, memory.base, {part}), call(dress_models, ctx, memory.base, {part});
     }
 
-    void write_view(const Memory& memory, const View& view) const {
-        const auto put = [&](uint32_t at, const Vec& v) { set_float(memory, at, v.x), set_float(memory, at + 4, v.y), set_float(memory, at + 8, v.z); };
-        put(camera_ + 0x90, view.eye), put(camera_ + 0xA0, view.target), set_float(memory, camera_ + 0xC0, view.roll), memory.set(camera_ + 0xD0, 1);
-        set_float(memory, projection_ + 0xB4, view.fov), memory.set(projection_ + 0xB0, 1);
-        const uint32_t renderer = memory.get(0x8264C9D0);
-        if (memory.get(renderer + 0x6B0) == camera_) memory.base[renderer + 0x62F] = 1, memory.set(renderer + 0x694, memory.get(renderer + 0x694) | 2);
-        if (memory.get(renderer + 0x6B4) == projection_) memory.base[renderer + 0x62F] = 1, memory.set(renderer + 0x694, memory.get(renderer + 0x694) | 4);
-    }
-
     void enter(const Memory& memory) {
-        const uint32_t owner = memory.get(battle_ + 0x40);
-        camera_ = owner ? memory.get(owner + 0x1C) : 0, projection_ = owner ? memory.get(owner + 0x20) : 0;
-        if (!camera_ || !projection_) return;
-        before_ = {get_vec(memory, camera_ + 0x90), get_vec(memory, camera_ + 0xA0), get_float(memory, camera_ + 0xC0), get_float(memory, projection_ + 0xB4)};
+        const auto view = ReadView(memory);
+        if (!view) return;
+        before_ = *view;
         const auto good = [](const View& view) { return view.fov > 1 && view.fov < 170 && length(view.eye) < 1e6f && length(view.target) < 1e6f; };
         if (!good(before_)) return;
         start_ = before_;
@@ -248,7 +257,7 @@ private:
     }
 
     void leave(const Memory& memory) {
-        write_view(memory, before_);
+        WriteView(memory, before_);
         value_[kDepth] = 0, set_depth(memory);
         for (uint32_t side = 0; side < 2; ++side)
             if (const uint32_t at = model(memory, side); at && faces_[side].changed) restore_face(memory, at, faces_[side]);
@@ -411,7 +420,7 @@ Hook part_1{0x823A6E80, Part<&part_1>}, part_2{0x823A6F28, Part<&part_2>}, part_
 
 extern Hook battle_camera;
 void BattleCamera(PPCContext& __restrict ctx, uint8_t* base) {
-    if (photo.active()) return;
+    if (photo.active() || SpaceCamera(Memory{base})) return;
     const Duel duel(Memory{base}, CameraFighter(Memory{base}, ctx.r3.u32));
     battle_camera.game(ctx, base);
 }
@@ -424,7 +433,7 @@ void DrawHud(PPCContext& __restrict ctx, uint8_t* base) {
     constexpr uint32_t kWithoutParts = 0x10000000;
     const Memory memory{base};
     const uint32_t hud = ctx.r3.u32, flags = memory.get(hud + 0x20);
-    if (photo.hides_hud()) {
+    if (PhotoHidesHud()) {
         if (!(flags & kWithoutParts)) memory.set(hud + 0x20, flags | kWithoutParts), marked = hud;
         return;
     }
@@ -469,5 +478,5 @@ Hook* const all[] = {&frame_start, &part_1, &part_2, &part_3, &part_5, &battle_c
 std::span<Hook* const> PhotoModeHooks() { return all; }
 bool PhotoPad(uint32_t user, uint8_t* state, bool fight) { return photo.pad(user, state, fight); }
 void PhotoSees(const Camera& camera) { photo.see(camera); }
-bool PhotoHidesHud() { return photo.hides_hud(); }
+bool PhotoHidesHud() { return photo.hides_hud() || SpaceFilmRuns(); }
 bool PhotoHidesEffects() { return photo.hides_effects(); }

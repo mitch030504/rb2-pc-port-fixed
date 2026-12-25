@@ -12,6 +12,7 @@
 #include "pc_menu.h"
 #include "photo_mode.h"
 #include "planet_destruction.h"
+#include "space_film.h"
 #include "world_draw.h"
 #include <rex/logging/log_category.h>
 
@@ -554,6 +555,7 @@ Hook view_tick{0x8219B6C0, ViewTick};
 extern Hook draw_effects;
 void DrawEffects(PPCContext& __restrict ctx, uint8_t* base) {
     const uint32_t view = ctx.r4.u32, list = ctx.r5.u32;
+    DrawSpace(ctx, base, list);
     draw_effects.game(ctx, base);
     if (!battle(Memory{base})) return;
     const Camera camera(ctx, base);

@@ -114,6 +114,12 @@ int main(int argc, char** argv) try {
                 look.sound.at(1)[0], look.sound.at(2)[0], look.sound.at(1)[1], look.hp_percent, look.tints.at(0).character, look.tints.at(0).attack, look.tints.at(0).color[1]);
     for (const auto* course : {&look.beam, &look.explosion})
         std::printf("feature planet: cut %g, impact %g %g, size %g, planet %g, colour %g, sounds %zu\n", course->freeze_at, course->impact_start, course->impact_frames, course->impact_size, course->planet_radius, course->impact_color[1], course->sounds.size());
+    if (look.beam.path) {
+        const auto pose = look.beam.path->at(50);
+        const auto from = look.beam.path->origin();
+        std::printf("feature path: eye %g %g %g, forward %.3f %.3f %.3f, up %.3f, angle %g, from %g %g %g, other %d, scale %g, own %zu, colour %u=%g, blast %g, offset %g %g\n", pose.eye[0], pose.eye[1], pose.eye[2], std::abs(pose.forward[0]), std::abs(pose.forward[1]), pose.forward[2], pose.up[1],
+                    pose.angle, from[0], from[1], from[2], look.explosion.path.has_value(), look.scale, look.own_beams.size(), look.effect_colours.at(0).attack, look.effect_colours.at(0).cut, look.blast_size, look.beam.planet_offset, look.explosion.planet_offset);
+    }
     for (const auto& own : look.explosions) std::printf("feature explosion %u:%u@%g\n", own.character, own.attack, own.cut);
     if (!look.beam.sounds.empty()) std::printf("feature sound at %d x%g, off %zu, rush %d, sky %d\n", look.beam.sounds[0].tick, look.beam.sounds[0].volume, look.without.size(), int(look.rush), !look.space.empty());
     for (const Stage& stage : find_stages(argv[1], wrong_stages))

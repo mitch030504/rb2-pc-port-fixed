@@ -3,9 +3,12 @@
 #include <array>
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <vector>
 
 #include "character_folders.h"
+#include "packed_file.h"
+#include "space_path.h"
 
 namespace rb2::modloader {
 
@@ -28,16 +31,26 @@ struct Features {
         int tick;
         float volume;
     };
+    struct SpaceEffect {  // in the game's own form
+        Bytes effect, parameters;
+    };
     struct Course {  // of an attack with a beam, or one that explodes. The sizes are parts of the usual ones.
         float freeze_at, impact_start, impact_frames = 180, impact_size = 1, planet_radius = 1;
         std::array<float, 3> impact_color{1, .55f, .2f};
         std::vector<Sound> sounds;
+        // Only with the original's files: the way of the camera and the effect there.
+        std::optional<SpacePath> path;
+        SpaceEffect effect;
+        float scale = 0, reference_tick = 150, planet_offset = 11, planet_angle = -35, effect_size = 1.6f;  // the angles in degrees
     };
     float hp_percent = 45, resume_speed = 4, flash_frames = 24, sky_brightness = 1, planet_brightness = 1;
-    Course beam{58, 55}, explosion{62, 20};
+    Course beam{.freeze_at = 58, .impact_start = 55}, explosion{.freeze_at = 62, .impact_start = 20, .planet_offset = 17.6f, .planet_angle = -100};
     std::vector<Attack> beams, explosions, without;  // go before the usual ones
     enum class Rush { kOff, kBeam, kExplosion } rush = Rush::kOff;  // attacks with blows
     std::vector<Tint> tints;
+    Bytes effect_sprites, effect_pixels;
+    std::vector<Attack> own_beams, effect_colours;  // attacks that keep their own effect; `cut` is the number of a colour
+    float scale = 1, anchor_height = 1, sky_tiles = 6, blast_size = 3;
     std::filesystem::path space;  // 2048 x 1536: the sky and the planet, each 1024 x 1024, and below them pictures that only the original uses
 };
 

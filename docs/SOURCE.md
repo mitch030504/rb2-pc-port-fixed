@@ -97,6 +97,7 @@ Parts of the exe rewritten as standalone C++20. `Game/` uses them; each also has
 | `own_effects`, `../Game/src/other_effects` | Plays `.xv2fx` files | `check_own_effects.cpp`; 2,600 random files gave the same corners, colours and pictures as the original's own functions. Seen in a fight with a made-up file |
 | `sz_effect`, `shader_code` | Plays `.szfx` files. `shader_code` runs programs for graphics cards (DXBC, shader model 5) on the processor | `check_sz_effects.cpp`; the camera's numbers and the tone curve against the original's own code. Seen in a fight with a made-up file, not with a real one |
 | `spring_bones` | Bones that swing (`sz_physics.json`, `tail_physics.json`), by the steps of KawaiiPhysics as in the original, with its wind, skirts and rigs. Made from the original's reader; not tried with a real file | `check_models.py` with made-up files on a made-up model, 500 of them damaged; seen in a fight on the game's own tails and capes |
+| `space_path` | Reads the path of a camera from an animation of the game, for Planet Destruction | `check_added.py` |
 | `features` | Reads the settings and the sound that a mod has for the rain and for Planet Destruction | `check_added.py` |
 | `ultimate_items`, `../Game/src/ultimate_items` | Items for Ultimate Customize from mods. They take rows of the game's own tables that it does not use, so its menu, save file and fights know them. The original has its own editor for this | `check_added.py` for the reading; an item seen in the menu, chosen, saved, and its values read in a fight |
 | `../Game/src/custom_sets` | Own sets of attacks and items for added characters. The game's menu edits the character that the added one starts from, whose words are exchanged only while the menu runs | sets made in the menu, saved, and read in a fight; the other character's save record compared |
@@ -123,7 +124,7 @@ The game's code asks at 15 places whether a character's number is below 100. `Ga
 skill of an added character never ended.
 
 Mods of the kinds `transformation` and `costume` are only
-registered, which is all the original does with them. Of added characters, changed attack values (`.json`) and own menu pictures are missing.
+registered, which is all the original does with them.
 
 More than the original: four attacks of the PS3 game (015_01, 047_00, 051_01, 077_06) also have an object, such as a rock.
 The original refuses those, and with them the whole character; here they are converted.

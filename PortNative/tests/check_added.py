@@ -85,11 +85,28 @@ with tempfile.TemporaryDirectory() as temp:
     auras.mkdir()
     for name, look in {"red": {"Name": "Red", "Shape": "Spikes", "Heart": "Flame", "Edge": [1, 0.2, 0], "Tips": 0.5, "RagingSize": 2, "Unknown": "x", "InnerBody": {"X": 1, "Y": 0, "Z": 0.25}, "OuterGlowOwn": True}, "word": {"Speed": "fast"}, "shape": {"Shape": "Round"}}.items():
         (auras / f"{name}.json").write_text(json.dumps({"characters": [304, 5], "look": look}))
+    # A way for the camera of the planet: from (0, 0, 10) to (4, 0, 10) in 100 ticks, with a quarter of a turn, seen 1 and then 0.5 radians wide.
+    def space_path():
+        out = bytearray(40 + 2 * 48 + 16)
+        def add(data):
+            out.extend(bytes(-len(out) % 16)); out.extend(data)
+            return len(out) - len(data)
+        half = 1048575 // 2 + 1  # 0, of the numbers from -0.7 to 0.7
+        turn = lambda y: struct.pack(">Q", 3 << 60 | half << 40 | y << 20 | half)
+        bones = [(b"UTILITY", [(0, (1, 2, 3))], [(0, half)]), (b"|camera1", [(0, (0, 0, 10)), (100, (4, 0, 10))], [(0, half), (100, 1048575)])]
+        for i, (name, places, turns) in enumerate(bones):
+            at = [add(name + b"\0"), 3, len(places), len(turns), 0, add(b"".join(struct.pack(">f", t) for t, _ in places)), add(b"".join(struct.pack(">f", t) for t, _ in turns)), 0,
+                  add(b"".join(struct.pack(">4f", *p, 1) for _, p in places)), add(b"".join(turn(y) for _, y in turns)), 0, 0]
+            struct.pack_into(">12I", out, 40 + i * 48, *at)
+        struct.pack_into(">4I", out, 136, add(b"|camera1\0"), 2, add(struct.pack(">2f", 0, 100)), add(struct.pack(">2f", 1, .5)))
+        struct.pack_into(">3If5I", out, 0, 0, 0, 5, 100, 2, 40, 0, 0, 1)
+        struct.pack_into(">I", out, 36, 136)
+        return bytes(out)
     # Looks of the rain and the planet: a file at half the rate of the game, and in a later mod one line that is wrong, so its whole file counts for nothing.
     wave = struct.pack("<4sI4s4sIHHIIHH4sI", b"RIFF", 0, b"WAVE", b"fmt ", 16, 1, 1, 24000, 48000, 2, 16, b"data", 8) + struct.pack("<4h", 0, 16384, 0, -16384)
     for name, data in {"Features/raging_rain/raging_rain.ini": b"\xef\xbb\xbfspeed = 30\r\nwind=-1, 2\r\nunknown = x\r\n", "Features/raging_rain/rain.wav": wave,
-                       "Features/planet_destruction/planet_destruction.ini": b"hp_percent = 30\nimpact_tint = 0:10=0.5,0.8,1.0 34:5=0,0,0\nfreeze_at = 50\nexplosion_skills = 0:10@47, 51:9\noff_skills =\nrush = beam\n[beam]\nhp_percent = 1\nsounds = one.wav@30x0.5\nplanet_radius = 24\n[explosion]\nfreeze_at = 62\nimpact_color = 1,0.5,0.15\nut_blast = 2\n",
-                       "Features/planet_destruction/one.wav": wave,
+                       "Features/planet_destruction/planet_destruction.ini": b"hp_percent = 30\nimpact_tint = 0:10=0.5,0.8,1.0 34:5=0,0,0\nfreeze_at = 50\nexplosion_skills = 0:10@47, 51:9\noff_skills =\nown_beam = 5:9\nut_beam_colors = 34:5=10, 0:3\nscale = 0.5\nrush = beam\n[beam]\nhp_percent = 1\nsounds = one.wav@30x0.5\nplanet_radius = 24\n[explosion]\nfreeze_at = 62\nimpact_color = 1,0.5,0.15\nut_blast_size = 2\nplanet_offset = 20\n",
+                       "Features/planet_destruction/one.wav": wave, "Features/planet_destruction/impact_space_beam.spa": space_path(), "Cache/Rb2Mods/x/Features/planet_destruction/impact_space_beam.spa": space_path()[:-6],
                        "Cache/Rb2Mods/x/Features/planet_destruction/planet_destruction.ini": b"[beam]\nsounds = ../../../../../out.wav\n", "Cache/Rb2Mods/x/Features/planet_destruction/space_atlas.png": b"no picture",
                        "Cache/Rb2Mods/x/Features/raging_rain/raging_rain.ini": b"speed = 50\ncolor = 1, 2\n", "Cache/Rb2Mods/x/Features/raging_rain/rain.wav": b"RIFF"}.items():
         path = pathlib.Path(temp, name)
@@ -167,9 +184,10 @@ lines = [line for line in lines if line not in rows]
 features = [line for line in lines if line.startswith("feature")]
 assert features == ["features: speed 30, wind -1 2, colour 0.75 0.82 0.92 0.35, sound 8: 0.25 0.5 0.25, health 30, tint 0:10 0.8",
                     "feature planet: cut 50, impact 55 180, size 1, planet 2, colour 0.55, sounds 1", "feature planet: cut 62, impact 20 180, size 1, planet 1, colour 0.5, sounds 0",
+                    "feature path: eye 2 0 10, forward 0.707 0.000 0.707, up 1.000, angle 0.75, from 1 2 3, other 0, scale 0.5, own 1, colour 5=10, blast 2, offset 11 20",
                     "feature explosion 0:10@47", "feature explosion 51:9@0", "feature sound at 30 x0.5, off 0, rush 1, sky 0",
                     "feature_ignored raging_rain.ini: color must be 4 number(s) from 0 to 1", "feature_ignored rain.wav: must be a wave file with 16 bits and one or two channels",
-                    "feature_ignored planet_destruction.ini: sounds names a sound that is not in the folder", features[-1]], features
+                    "feature_ignored planet_destruction.ini: sounds names a sound that is not in the folder", "feature_ignored impact_space_beam.spa: ends too early", features[-1]], features
 assert features[-1].startswith("feature_ignored space_atlas.png"), features[-1]
 lines = [line for line in lines if line not in features]
 items = [line for line in lines if line.startswith("item")]

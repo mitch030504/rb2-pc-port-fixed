@@ -5,6 +5,7 @@
 #include <chrono>
 
 #include "hook.h"
+#include "space_film.h"
 #include "world_draw.h"
 
 // The game follows the camera in a movement only where it plays its own films. The original port does it for every movement that has one.
@@ -168,7 +169,7 @@ void DrawFighters(PPCContext& __restrict ctx, uint8_t* base) {
     const Memory memory{base};
     std::array<uint32_t, 2> hidden{};
     for (uint32_t side = 0; side < 2; ++side) {
-        const uint32_t looks = IsHiddenByCamera(memory, side) ? memory.get(get_fight(memory) + 0x487C + side * 4) : 0;
+        const uint32_t looks = IsHiddenByCamera(memory, side) || SpaceFilmRuns() ? memory.get(get_fight(memory) + 0x487C + side * 4) : 0;
         if (looks && (base[looks + kDrawn] & 2)) hidden[side] = looks, base[looks + kDrawn] &= uint8_t(~2);
     }
     draw_fighters.game(ctx, base);

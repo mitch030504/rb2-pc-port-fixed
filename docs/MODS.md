@@ -230,7 +230,14 @@ A mod can change two of the extras with files in `Features` (in `Modloader` or i
   Below `[beam]` or `[explosion]`, for one of the two kinds: `freeze_at`, `impact_start`, `impact_frames`, `impact_size`, `impact_color`, `planet_radius`, `sounds` (`name.wav@tick`, or `name.wav@tickx0.5` with a volume; 60 ticks are a second).
 - `planet_destruction/space_atlas.png`: 2048 x 1536 pixels with the sky in the first 1024 x 1024 and the planet beside it.
 
-Each line is `name = value`. Other names, and the original's camera paths and beams from another game (`.spa`, `.efdr`, `ut_…`), are left out without a message.
+With these files of the original the scene is the original's: the camera flies its path, and its beam or explosion is there instead of this port's own drawing. All of them are in its folder `planet_destruction`; without them the scene looks as before.
+
+- `impact_space_beam.spa` and `impact_space_explosion.spa`: the path of the camera, as an animation in the game's own form with the bones `|camera1` and `UTILITY` (where the beam starts, and where it goes).
+- `ut_impact_0_00.efdr` and `ut_impact_0_00_param.dat` (the beam), `ut_impact_1_00.efdr` and `ut_impact_1_00_param.dat` (the explosion), with their pictures in `ut_effect.spr` and `ut_effect.vram`: effects in the game's own form.
+- In the `.ini` they also read `scale`, `anchor_height`, `sky_tiles`, `own_beam` (`character:attack` of those that keep their own effect), `ut_beam_colors` (`character:attack=number`: 0 yellow, 1 red, 3 violet, 4 light blue, 5 pink, 6 cyan, 7 blue, 8 green, 9 orange-red, 10 orange; else the one nearest to `impact_tint`),
+  and below `[beam]` or `[explosion]` `scale`, `reference_frame`, `planet_offset`, `planet_screen_angle`, `effect_size` (of an attack's own effect) and `ut_blast_size`.
+
+Each line is `name = value`. Other names are left out without a message. So are the original's `ut_beam_….png`, which it only needs when the effect does not start.
 
 ## Items for Ultimate Customize
 

@@ -8,6 +8,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 
 #include "mod_file.h"
@@ -53,7 +54,7 @@ void read_tints(const std::string& text, std::vector<Features::Tint>& tints) {  
     }
 }
 
-std::vector<Features::Attack> read_attacks(std::string text) {  // "0:10@47, 0:11"
+std::vector<Features::Attack> read_attacks(std::string text, char mark = '@', float most = 100) {  // "0:10@47, 0:11"
     std::ranges::replace(text, ',', ' ');
     std::istringstream words(text);
     std::vector<Features::Attack> attacks;
@@ -63,13 +64,13 @@ std::vector<Features::Attack> read_attacks(std::string text) {  // "0:10@47, 0:1
         auto at = std::from_chars(word.data(), end, attack.character);
         if (at.ec == std::errc() && at.ptr != end && *at.ptr == ':') {
             at = std::from_chars(at.ptr + 1, end, attack.attack);
-            if (at.ec == std::errc() && at.ptr != end && *at.ptr == '@') at = std::from_chars(at.ptr + 1, end, attack.cut);
-            if (at.ec == std::errc() && at.ptr == end && attack.cut >= 0 && attack.cut <= 100) {
+            if (at.ec == std::errc() && at.ptr != end && *at.ptr == mark) at = std::from_chars(at.ptr + 1, end, attack.cut);
+            if (at.ec == std::errc() && at.ptr == end && attack.cut >= 0 && attack.cut <= most) {
                 attacks.push_back(attack);
                 continue;
             }
         }
-        throw std::runtime_error("must be like 0:10@47, 0:11");
+        throw std::runtime_error("must be like 0:10" + std::string(1, mark) + "7, 0:11");
     }
     return attacks;
 }
@@ -116,6 +117,8 @@ void read_settings(const fs::path& path, Features& look, bool rain) {
                 };
                 set("freeze_at", one(course->freeze_at), 0, 100), set("impact_start", one(course->impact_start), 0, 290), set("impact_frames", one(course->impact_frames), 1, 900);
                 set("impact_color", course->impact_color, 0, 1), part("impact_size", course->impact_size, beam ? 24 : 13, 90), part("planet_radius", course->planet_radius, beam ? 12 : 20, 60);
+                set("scale", one(course->scale), 0, 10), set("reference_frame", one(course->reference_tick), 0, 900), set("planet_offset", one(course->planet_offset), 0, 90);
+                set("planet_screen_angle", one(course->planet_angle), -360, 360), set("effect_size", one(course->effect_size), 0, 10), set("ut_blast_size", one(look.blast_size), 0, 50);
                 if (key == "sounds") course->sounds = read_sounds(value, path.parent_path());
             } else if (rain) {
                 set("rise_seconds", one(look.rise_seconds), 0, 60), set("fall_seconds", one(look.fall_seconds), 0, 60), set("speed", one(look.speed), 1, 200), set("wind", look.wind, -100, 100);
@@ -128,6 +131,9 @@ void read_settings(const fs::path& path, Features& look, bool rain) {
                 if (key == "beam_skills") look.beams = read_attacks(value);
                 if (key == "explosion_skills") look.explosions = read_attacks(value);
                 if (key == "off_skills") look.without = read_attacks(value);
+                if (key == "own_beam") look.own_beams = read_attacks(value);
+                if (key == "ut_beam_colors") look.effect_colours = read_attacks(value, '=', 10);
+                set("scale", one(look.scale), .01f, 10), set("anchor_height", one(look.anchor_height), -100, 100), set("sky_tiles", one(look.sky_tiles), 1, 32);
                 if (key == "rush") look.rush = value.find("beam") != value.npos ? Features::Rush::kBeam : value.find("explosion") != value.npos ? Features::Rush::kExplosion : Features::Rush::kOff;
                 if (key == "impact_tint") read_tints(value, look.tints);
             }
@@ -190,6 +196,13 @@ Features find_features(const fs::path& modloader, std::vector<Diagnostic>& diagn
         load(folder / "raging_rain" / "raging_rain.ini", [](const fs::path& file, Features& look) { read_settings(file, look, true); });
         load(folder / "raging_rain" / "rain.wav", [](const fs::path& file, Features& look) { look.sound = read_wave(file); });
         load(folder / "planet_destruction" / "planet_destruction.ini", [](const fs::path& file, Features& look) { read_settings(file, look, false); });
+        for (const auto& [name, number, course] : {std::tuple{"beam", "0", &Features::beam}, std::tuple{"explosion", "1", &Features::explosion}}) {
+            load(folder / "planet_destruction" / (std::string("impact_space_") + name + ".spa"), [&](const fs::path& file, Features& look) { (look.*course).path.emplace(read_all(file)); });
+            load(folder / "planet_destruction" / (std::string("ut_impact_") + number + "_00.efdr"), [&](const fs::path& file, Features& look) { (look.*course).effect.effect = read_all(file); });
+            load(folder / "planet_destruction" / (std::string("ut_impact_") + number + "_00_param.dat"), [&](const fs::path& file, Features& look) { (look.*course).effect.parameters = read_all(file); });
+        }
+        load(folder / "planet_destruction" / "ut_effect.spr", [](const fs::path& file, Features& look) { look.effect_sprites = read_all(file); });
+        load(folder / "planet_destruction" / "ut_effect.vram", [](const fs::path& file, Features& look) { look.effect_pixels = read_all(file); });
         load(folder / "planet_destruction" / "space_atlas.png", [](const fs::path& file, Features& look) {
             if (png_size(file) != std::pair(2048u, 1536u)) throw std::runtime_error("must have 2048 x 1536 pixels");
             look.space = file;
