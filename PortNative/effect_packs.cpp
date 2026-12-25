@@ -14,12 +14,29 @@
 namespace rb2::modloader {
 namespace fs = std::filesystem;
 
-std::vector<fs::path> find_effect_packs(const fs::path& modloader) {
+namespace {
+std::vector<fs::path> find_files(const fs::path& modloader, std::string_view extension) {
     std::vector<fs::path> found;
     std::error_code error;
     for (fs::recursive_directory_iterator entry(modloader, fs::directory_options::skip_permission_denied, error), end; !error && entry != end; entry.increment(error))
-        if (lower(utf8(entry->path().extension())) == ".xv2pack" && is_own_file(entry->path(), modloader)) found.push_back(entry->path());
+        if (lower(utf8(entry->path().extension())) == extension && is_own_file(entry->path(), modloader)) found.push_back(entry->path());
     std::ranges::sort(found);
+    return found;
+}
+}  // namespace
+
+std::vector<fs::path> find_effect_packs(const fs::path& modloader) { return find_files(modloader, ".xv2pack"); }
+
+std::map<uint32_t, fs::path> find_numbered_effects(const fs::path& modloader, std::string_view extension) {
+    std::map<uint32_t, fs::path> found;
+    for (const fs::path& path : find_files(modloader, extension)) {
+        try {
+            std::istringstream file = open_mod_file(path);
+            std::array<unsigned char, 12> head{};
+            if (file.read(reinterpret_cast<char*>(head.data()), head.size())) found[uint32_t(head[8]) | head[9] << 8 | head[10] << 16 | uint32_t(head[11]) << 24] = path;
+        } catch (const std::exception&) {  // cannot be read: as if it was not there
+        }
+    }
     return found;
 }
 

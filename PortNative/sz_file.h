@@ -72,8 +72,64 @@ Matrix turned_and_moved(const std::array<float, 4>& turn, const Vec& place);
 
 float half_float(uint16_t bits);
 
+// The colours of a UE material are the only pictures that the graphics card is told to read as sRGB.
+bool is_sz_colour(uint32_t dxgi_format);
+
 // Which of the game's bones moves each bone of the file, and how to get from the space of the one to that of the other.
 std::vector<std::pair<uint32_t, Matrix>> sz_followed(const SzFile& file, const std::vector<Matrix>& rest);
+
+// The tables of the part with the draws, which is all there is in an .szfx.
+struct SzTables {
+    struct Input : SzFile::Input {
+        uint32_t each;  // not 0: one for each copy, not for each vertex
+    };
+    struct Program {
+        uint32_t vertices, pixels;  // blobs, as everything below that is one of a list of bytes
+        std::vector<Input> inputs;
+    };
+    struct Picture {
+        uint32_t width, height, format;
+        std::vector<uint32_t> sizes;
+    };
+    struct List {
+        uint32_t blob = kNoBone, at = 0, size = 0, stride = 0, format = 0;
+    };
+    struct Draw {
+        uint32_t program = 0, vertices = 0, order = 0, count = 0, first = 0;
+        uint8_t blend = 0;
+        bool strip = false, to_camera = false;
+        std::array<uint32_t, 4> lists{kNoBone, kNoBone, kNoBone, uint32_t(-2)}, strides{};  // -1: the blob that comes with the frame
+        std::array<uint32_t, 12> numbers{};    // 6 for the vertices, 6 for the pixels
+        std::array<uint32_t, 32> pictures{};   // 16 and 16, like the next one
+        std::array<List, 32> values{};
+        std::array<uint32_t, 5> masks{};
+    };
+    struct Now {  // draw `draw` this many times with this blob
+        uint32_t draw, copies, blob;
+    };
+    struct Frame {
+        uint32_t flags = 0;
+        Vec place{};
+        std::vector<Now> draws;
+    };
+    Matrix to_game{};
+    float exposure = 1;
+    std::vector<Program> programs;
+    std::vector<Picture> pictures;
+    std::vector<Draw> draws;
+    std::vector<Frame> frames;
+    std::span<const uint8_t> blob(uint32_t number) const;  // empty when there is none
+    // The shader alone knows what each picture is for: a guess, the largest one with colours, the first of equal ones. -1: none.
+    int32_t main_picture(const Draw& draw) const;
+
+    struct Range {
+        uint32_t at, size;
+    };
+    std::vector<Range> ranges;
+    std::span<const uint8_t> data;
+};
+// Points into `bytes` further on. Throws std::runtime_error.
+SzTables read_sz_tables(std::span<const uint8_t> bytes);
 
 // Points into `file` further on. Throws std::runtime_error.
 SzFile read_sz_file(const Bytes& file);

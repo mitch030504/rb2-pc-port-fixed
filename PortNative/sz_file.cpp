@@ -21,103 +21,98 @@ Matrix matrix_in(LittleReader& in) {
     return out;
 }
 
-// The colours of a UE material are the only pictures that the graphics card is told to read as sRGB.
-bool is_colour(uint32_t dxgi_format) { return std::ranges::contains(std::array{29u, 72u, 75u, 78u, 91u, 99u}, dxgi_format); }
-
 // The part with the draws.
 void read_draws(std::span<const uint8_t> bytes, SzFile& out) {
+    const SzTables tables = read_sz_tables(bytes);
+    for (const auto& from : tables.pictures) {
+        Picture& picture = out.pictures.emplace_back();
+        picture.width = from.width, picture.height = from.height, picture.kind = Picture::kind_of(from.format);
+        if (!picture.kind || !std::has_single_bit(picture.width) || !std::has_single_bit(picture.height) || std::max(picture.width, picture.height) > 8192) {
+            picture = {};
+            continue;
+        }
+        for (const uint32_t number : from.sizes) picture.add_size(tables.blob(number));
+        if (picture.sizes.empty()) picture = {};
+    }
+    for (const auto& from : tables.draws) {
+        SzFile::Draw& draw = out.draws.emplace_back();
+        for (const auto& input : tables.programs[from.program].inputs)
+            if (!input.each) draw.inputs.push_back(input);
+        draw.blend = from.blend == 3 ? uint8_t(SzFile::Draw::kSolid) : from.blend, draw.strip = from.strip;
+        draw.vertices = from.vertices, draw.count = from.count, draw.first = from.first, draw.strides = from.strides;
+        draw.order = tables.blob(from.order);
+        for (size_t n = 0; n < 4; ++n) draw.lists[n] = tables.blob(from.lists[n]);
+        draw.picture = tables.main_picture(from);
+    }
+}
+
+}  // namespace
+
+bool is_sz_colour(uint32_t dxgi_format) { return std::ranges::contains(std::array{29u, 72u, 75u, 78u, 91u, 99u}, dxgi_format); }
+
+std::span<const uint8_t> SzTables::blob(uint32_t number) const {
+    if (number >= ranges.size()) return {};
+    const auto [at, size] = ranges[number];
+    if (at > data.size() || size > data.size() - at) throw std::runtime_error("it ends too early");
+    return data.subspan(at, size);
+}
+
+int32_t SzTables::main_picture(const Draw& draw) const {
+    int32_t out = -1;
+    const auto size = [&](size_t of) { return uint64_t(pictures[of].width) * pictures[of].height; };
+    for (const uint32_t picture : std::span(draw.pictures).subspan(16))
+        if (picture < pictures.size() && is_sz_colour(pictures[picture].format) && (out < 0 || size(picture) > size(size_t(out)))) out = int32_t(picture);
+    return out;
+}
+
+SzTables read_sz_tables(std::span<const uint8_t> bytes) {
     LittleReader in(bytes);
     if (in.text(4) != "SZFX") throw std::runtime_error("it has no draws");
     const uint32_t version = in.take<uint32_t>();
     if (version < 1 || version > 4) throw std::runtime_error("its draws have version " + std::to_string(version) + ", not 1 to 4");
     in.bytes(4);
     const uint32_t frames = in.take<uint32_t>(), blobs = in.count(kMostParts, 8), programs = in.count(kMostParts, 12), pictures = in.count(kMostParts, 16), draws = in.count(4096, 0x9c);
-    in.bytes(80);
-
-    struct Range {
-        uint32_t at, size;
-    };
-    std::vector<Range> ranges;
-    for (uint32_t i = 0; i < blobs; ++i) ranges.push_back(in.take<Range>());
-    std::vector<std::vector<SzFile::Input>> inputs;
+    SzTables out;
+    out.to_game = in.take<Matrix>(), out.exposure = in.take<float>();
+    in.bytes(12);
+    for (uint32_t i = 0; i < blobs; ++i) out.ranges.push_back(in.take<SzTables::Range>());
     for (uint32_t i = 0; i < programs; ++i) {
-        in.bytes(8);  // the programs, for a newer graphics card than the console's
-        auto& list = inputs.emplace_back();
-        for (uint32_t left = in.count(32, 20); left; --left) {
-            list.push_back(in.take<SzFile::Input>());
-            if (in.take<uint32_t>()) list.pop_back();  // not one for each vertex
-        }
+        auto& program = out.programs.emplace_back(SzTables::Program{in.take<uint32_t>(), in.take<uint32_t>(), {}});
+        for (uint32_t left = in.count(32, 20); left; --left) program.inputs.push_back(in.take<SzTables::Input>());
     }
-    struct Sizes {
-        uint32_t format;
-        std::vector<uint32_t> blobs;
-    };
-    std::vector<Sizes> sizes;
     for (uint32_t i = 0; i < pictures; ++i) {
-        Picture& picture = out.pictures.emplace_back();
-        picture.width = in.take<uint32_t>(), picture.height = in.take<uint32_t>();
-        const uint32_t format = in.take<uint32_t>();
-        picture.kind = Picture::kind_of(format);
-        auto& own = sizes.emplace_back(Sizes{format, {}});
-        for (uint32_t left = in.count(16, 4); left; --left) own.blobs.push_back(in.take<uint32_t>());
+        auto& picture = out.pictures.emplace_back(SzTables::Picture{in.take<uint32_t>(), in.take<uint32_t>(), in.take<uint32_t>(), {}});
+        for (uint32_t left = in.count(16, 4); left; --left) picture.sizes.push_back(in.take<uint32_t>());
     }
-    struct Lists {
-        uint32_t order;
-        std::array<uint32_t, 4> vertices;
-    };
-    std::vector<Lists> lists;
     for (uint32_t i = 0; i < draws; ++i) {
-        SzFile::Draw& draw = out.draws.emplace_back();
-        Lists& own = lists.emplace_back();
-        const uint32_t program = in.take<uint32_t>(), buffers = version >= 4 ? 4 : 3, slots = version >= 4 ? 16 : 8;
-        if (program >= programs) throw std::runtime_error("a draw of it needs something that is not there");
-        draw.inputs = inputs[program];
-        draw.blend = in.take<uint8_t>(), draw.strip = in.take<uint8_t>() != 0;
-        if (draw.blend == 3) draw.blend = SzFile::Draw::kSolid;
-        in.bytes(2);
-        draw.vertices = in.take<uint32_t>(), own.order = in.take<uint32_t>(), draw.count = in.take<uint32_t>();
+        SzTables::Draw& draw = out.draws.emplace_back();
+        const uint32_t buffers = version >= 4 ? 4 : 3, slots = version >= 4 ? 16 : 8;
+        draw.program = in.take<uint32_t>();
+        if (draw.program >= programs) throw std::runtime_error("a draw of it needs something that is not there");
+        draw.blend = in.take<uint8_t>(), draw.strip = in.take<uint8_t>() != 0, draw.to_camera = in.take<uint8_t>() != 0;
+        in.bytes(1);
+        draw.vertices = in.take<uint32_t>(), draw.order = in.take<uint32_t>(), draw.count = in.take<uint32_t>();
         if (version >= 4) draw.first = in.take<uint32_t>();
-        own.vertices.fill(kNoBone);
-        for (uint32_t n = 0; n < buffers; ++n) own.vertices[n] = in.take<uint32_t>();
+        for (uint32_t n = 0; n < buffers; ++n) draw.lists[n] = in.take<uint32_t>();
         for (uint32_t n = 0; n < buffers; ++n) draw.strides[n] = in.take<uint32_t>();
-        in.bytes((12 + slots) * 4);  // numbers for the programs, and pictures for the vertices
-        // The shader alone knows what each picture is for: a guess, the largest one with colours, the first of equal ones.
-        for (uint32_t n = 0; n < slots; ++n) {
-            const int32_t picture = in.take<int32_t>();
-            if (picture < 0 || uint32_t(picture) >= pictures || !is_colour(sizes[size_t(picture)].format)) continue;
-            const auto size = [&](int32_t of) { return uint64_t(out.pictures[size_t(of)].width) * out.pictures[size_t(of)].height; };
-            if (draw.picture < 0 || size(picture) > size(draw.picture)) draw.picture = picture;
-        }
-        in.bytes(20 + (version >= 3 ? 32 * 20 : 0));
+        draw.numbers = in.take<std::array<uint32_t, 12>>();
+        draw.pictures.fill(kNoBone);
+        for (uint32_t n = 0; n < slots * 2; ++n) draw.pictures[n < slots ? n : 16 + n - slots] = in.take<uint32_t>();
+        draw.masks = in.take<std::array<uint32_t, 5>>();
+        if (version >= 3) draw.values = in.take<std::array<SzTables::List, 32>>();
     }
     for (uint32_t i = 0; i < frames; ++i) {  // when to draw what, which is for effects
+        SzTables::Frame& frame = out.frames.emplace_back();
         const uint32_t count = in.take<uint32_t>();
-        in.bytes(size_t(count) * 12 + (version >= 2 ? 16 : 0));
+        if (version >= 2) frame.flags = in.take<uint32_t>(), frame.place = in.take<Vec>();
+        if (count > in.left() / 12) throw std::runtime_error("it ends too early");
+        frame.draws.resize(count);
+        for (SzTables::Now& now : frame.draws) now = in.take<SzTables::Now>();
     }
     in.bytes((16 - (bytes.size() - in.left()) % 16) % 16);
-    const size_t base = bytes.size() - in.left();
-    const auto blob = [&](uint32_t number) -> std::span<const uint8_t> {
-        if (number >= ranges.size()) return {};
-        const auto [at, size] = ranges[number];
-        if (base + at > bytes.size() || size > bytes.size() - base - at) throw std::runtime_error("it ends too early");
-        return {bytes.data() + base + at, size};
-    };
-    for (uint32_t i = 0; i < pictures; ++i) {
-        Picture& picture = out.pictures[i];
-        if (!picture.kind || !std::has_single_bit(picture.width) || !std::has_single_bit(picture.height) || std::max(picture.width, picture.height) > 8192) {
-            picture = {};
-            continue;
-        }
-        for (const uint32_t number : sizes[i].blobs) picture.add_size(blob(number));
-        if (picture.sizes.empty()) picture = {};
-    }
-    for (uint32_t i = 0; i < draws; ++i) {
-        out.draws[i].order = blob(lists[i].order);
-        for (size_t n = 0; n < 4; ++n) out.draws[i].lists[n] = blob(lists[i].vertices[n]);
-    }
+    out.data = bytes.last(in.left());
+    return out;
 }
-
-}  // namespace
 
 Matrix turned_and_moved(const std::array<float, 4>& turn, const Vec& place) {
     const float length = std::sqrt(turn[0] * turn[0] + turn[1] * turn[1] + turn[2] * turn[2] + turn[3] * turn[3]);

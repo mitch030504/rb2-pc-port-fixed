@@ -72,6 +72,8 @@ anywhere in the mod. This was made from the original's reader; it was not tried 
 | `.szshade` | The normal model with the colours of Sparking! ZERO for the meshes that the file names |
 | `.utfur` | Fur from Ultimate Tenkaichi on the meshes that the file names |
 | `.xv2pack` | Effects from Xenoverse 2, which play in place of the game's effects that name them. See below |
+| `.xv2fx` | An effect in the original port's own form: particles, ribbons, cones and small models. See below |
+| `.szfx` | An effect from Sparking! ZERO, picture for picture, with its programs. `NAME.tune` beside it has its numbers. See below |
 
 A costume uses one of `.szchar`, `.szshade`, `.xv2char` and `.utfur`, the first that it has in this order. The log says which file is left out.
 
@@ -121,6 +123,14 @@ with the hands, the opponent, the shot and the hit. Only the look is simpler, be
 - Each part shows its first picture times its colours. Distortion, a second picture and a glow around it are missing.
 - Parts that take light away are black, as thick as they are bright.
 - Pictures have at most 256 x 256 pixels, or 128 x 128 when all packs together already have 8 MB. The formats are DXT1 to DXT5, BC4, BC7 and 32 bits.
+
+`.xv2fx` and `.szfx` files also lie anywhere in `Modloader` and start the same way. Their number is in the file, not made from the name.
+
+- An `.xv2fx` plays as in the original, which was compared part for part. Its models show their picture times their colours instead of using their own
+  shaders, and there is no glow over the whole picture.
+- The programs in an `.szfx` run on the processor. Each part gets a picture of 64 x 64 pixels from them, again whenever it changes. Overlapping lights look
+  a little different from the original's, nothing fades where it meets the ground, and there is no glow over the whole picture. Programs of Direct3D 12's
+  newer kind (shader model 6) are left out; the log says so.
 
 All this was made from the original's readers and tried with files made for the test, because there was no real one.
 

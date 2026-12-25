@@ -1,8 +1,13 @@
 // What effect_packs.cpp makes of names, triangles and pictures, with made-up ones.
 #undef NDEBUG
+#include <unistd.h>
+
 #include <cassert>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <stdexcept>
+#include <string>
 
 #include "effect_packs.h"
 #include "zip.h"
@@ -59,5 +64,13 @@ int main() {
 
     const PlainPicture wide = fit_picture(Bytes(size_t(512) * 2 * 4, 7), 512, 2, 256);
     assert(wide.width == 256 && wide.height == 32 && wide.pixels.size() == size_t(256) * 32 * 4 && wide.pixels.back() == 7);
+    // Other files are found by the number in them, whatever they are called. One that is too short is not one.
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / ("check_effect_packs" + std::to_string(getpid()));
+    std::filesystem::create_directories(folder / "Effects");
+    std::ofstream(folder / "Effects/a.SZFX", std::ios::binary) << "SZFX" << std::string("\4\0\0\0\1\2\3\4....", 12);
+    std::ofstream(folder / "b.szfx", std::ios::binary) << "SZFX";
+    const auto found = find_numbered_effects(folder, ".szfx");
+    assert(found.size() == 1 && found.at(0x04030201).filename() == "a.SZFX" && find_numbered_effects(folder, ".xv2fx").empty());
+    std::filesystem::remove_all(folder);
     std::puts("effect packs: ok");
 }

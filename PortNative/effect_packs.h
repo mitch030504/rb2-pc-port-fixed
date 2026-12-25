@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <span>
 #include <vector>
 
@@ -17,6 +18,9 @@ std::vector<std::filesystem::path> find_effect_packs(const std::filesystem::path
 // The one that the game's effect asks for: its number is the CRC32 of the name without ".xv2pack". A mod whose character got another number has other
 // names, so with no such file any number stands for the three digits in a name. Null without one.
 const std::filesystem::path* effect_pack(std::span<const std::filesystem::path> packs, uint32_t id);
+
+// The files with this extension (.xv2fx, .szfx) by the number in them, which the game's effects ask for. Of two with the same number it is the last.
+std::map<uint32_t, std::filesystem::path> find_numbered_effects(const std::filesystem::path& modloader, std::string_view extension);
 
 struct EffectCorner {
     std::array<float, 3> at;  // as in Xenoverse 2

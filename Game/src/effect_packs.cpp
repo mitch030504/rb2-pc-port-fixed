@@ -14,6 +14,7 @@
 #include "../../PortNative/paths.h"
 #include "matrix.h"
 #include "mods.h"
+#include "other_effects.h"
 #include "photo_mode.h"
 #include "world_draw.h"
 
@@ -22,7 +23,7 @@
 // uses it, and 128 for the opponent. The original's converter makes them.
 namespace {
 
-using rb2::modloader::Bytes, rb2::modloader::EffectCorner, rb2::modloader::PlainPicture, rb2::modloader::effect_corners, rb2::modloader::effect_pack, rb2::modloader::effect_picture;
+using rb2::modloader::Bytes, rb2::modloader::EffectCorner, rb2::modloader::effect_corners, rb2::modloader::effect_pack, rb2::modloader::effect_picture;
 using rb2::modloader::find_effect_packs, rb2::modloader::fit_picture, rb2::modloader::open_mod_file, rb2::modloader::utf8;
 
 constexpr float kSize = 1.18f;  // metres of the game in one of Xenoverse 2, which also has left and right the other way around
@@ -105,7 +106,6 @@ public:
     explicit operator bool() const { return handle_; }
     Xv2FxPack handle() const { return handle_; }
 
-    // `edges`: what happens outside the picture, two bits for each direction; 0 begins again. `dark`: black, and as thick as the picture is bright.
     uint32_t picture(uint8_t* base, int32_t index, int32_t edges, bool dark) {
         const auto [known, added] = pictures_.try_emplace({index, (edges & 15) | (dark ? 16 : 0)});
         if (!added) return known->second;
@@ -115,23 +115,11 @@ public:
             std::array<int32_t, 16> sizes{};
             if (!library()->texture(handle_, index, &format, &width, &height, &count, levels.data(), sizes.data()) || count < 1) throw std::runtime_error("a picture cannot be read");
             int32_t level = 0;
-            // Those of all packs stay in the console's memory, which the game shares.
-            static uint32_t used = 0;
-            const uint32_t most = used < (8u << 20) ? 256 : 128;
+            const uint32_t most = EffectPictureLimit();
             while (level + 1 < std::min(count, 16) && uint32_t(std::max(width, height)) >> level > most) ++level;
             const uint32_t w = std::max(width >> level, 1), h = std::max(height >> level, 1);
-            const PlainPicture plain = fit_picture(effect_picture({static_cast<const uint8_t*>(levels[size_t(level)]), size_t(sizes[size_t(level)])}, format, w, h), w, h, most);
-            const Texture texture = new_texture(base, plain.width, plain.height, false);
-            if (!texture.at) throw std::runtime_error("no memory for its pictures");
-            used += plain.width * plain.height * 4;
-            const Memory memory{base};
-            for (uint32_t i = 0; i < plain.width * plain.height; ++i) {
-                const uint8_t* const p = &plain.pixels[i * 4];
-                memory.set(texture.pixels + i * 4, dark ? uint32_t(p[3] * std::max({p[0], p[1], p[2]}) / 255) << 24 : uint32_t(p[3]) << 24 | p[0] << 16 | p[1] << 8 | p[2]);
-            }
-            const auto edge = [&](int shift) { return (edges >> shift & 3) == 1 ? 1u : (edges >> shift & 3) == 2 ? 2u : 0u; };  // the same numbers: 1 mirrored, 2 the last pixel
-            memory.set(texture.at + 84, memory.get(texture.at + 84) | edge(0) << 10 | edge(2) << 13);
-            known->second = texture.at;
+            known->second = PutEffectPicture(base, fit_picture(effect_picture({static_cast<const uint8_t*>(levels[size_t(level)]), size_t(sizes[size_t(level)])}, format, w, h), w, h, most), edges, dark).at;
+            if (!known->second) throw std::runtime_error("no memory for its pictures");
         } catch (const std::exception& error) {
             REXLOG_WARN("mods: {}: {}", name_, error.what());
         }
@@ -274,6 +262,7 @@ extern Hook draw_particle;
 void DrawParticle(PPCContext& __restrict ctx, uint8_t* base) {
     const Memory memory{base};
     const uint32_t particle = ctx.r3.u32, about = memory.get(particle + 96), record = about ? memory.get(about) : 0;
+    if (record && DrawOtherEffect(ctx, base, particle, record, ctx.r5.u32)) return;
     if (!record || memory.get(record + 100) != kMark) return draw_particle.game(ctx, base);
     show(ctx, base, particle, (memory.get(record + 104) & 0xFFFF) << 16 | (memory.get(record + 108) & 0xFFFF), memory.get(record + 112), ctx.r5.u32, memory.get(memory.get(0x8264C508) + 52));
 }
@@ -305,3 +294,20 @@ Hook* const all[] = {&draw_particle, &end_effect};
 }  // namespace
 
 std::span<Hook* const> EffectPackHooks() { return all; }
+
+static uint32_t used = 0;
+uint32_t EffectPictureLimit() { return used < (8u << 20) ? 256 : 128; }
+Texture PutEffectPicture(uint8_t* base, const rb2::modloader::PlainPicture& plain, int32_t edges, bool dark, Texture into) {
+    if (!into.at) {
+        into = new_texture(base, plain.width, plain.height, false);
+        if (!into.at) return into;
+        used += plain.width * plain.height * 4;
+        const auto edge = [&](int shift) { return (edges >> shift & 3) == 1 ? 1u : (edges >> shift & 3) == 2 ? 2u : 0u; };
+        Memory{base}.set(into.at + 84, Memory{base}.get(into.at + 84) | edge(0) << 10 | edge(2) << 13);
+    }
+    for (uint32_t i = 0; i < plain.width * plain.height; ++i) {
+        const uint8_t* const p = &plain.pixels[i * 4];
+        Memory{base}.set(into.pixels + i * 4, dark ? uint32_t(p[3] * std::max({p[0], p[1], p[2]}) / 255) << 24 : uint32_t(p[3]) << 24 | p[0] << 16 | p[1] << 8 | p[2]);
+    }
+    return into;
+}
