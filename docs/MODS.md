@@ -248,6 +248,9 @@ What is different here:
 - "Item List" shows the items of an added category under "Special Item" or "Ability Down Item", always with their cost.
 - There is room for 24 added items at once. `Modloader/UltimateCustomize/rows.txt` remembers which item has which place, because the save file only has numbers. Keep it with your save.
 - The sets that you make for an added character are in `Modloader/UltimateCustomize/sets.txt`, not in the save file, which has room for the game's own characters only. LB and RB do not turn to another form there.
+- `Presentation/Original/<part>/<name of the game's texture>.png` is another picture for one part of the menu; other menus keep theirs. The parts are `custom_power_plate` and
+  `custom_item_list_2` (both make the page Item List) and `custom_skill_l` (the character's name and the choice of the set). Names are for example `item_plate`, `rb2_window_small`,
+  `limit_count_007` and `title_base`. The picture may have any size up to 2048 x 2048 and is shown as large as the game's.
 - `icon`, `layout` and `page_size` do nothing. The menu has no place for the picture of an item, and scrolls by itself.
 - `aura_override` and `replace_bound_skill` are refused. The original knows their names, but refuses them as well.
 

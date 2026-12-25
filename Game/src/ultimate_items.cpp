@@ -3,14 +3,20 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <map>
 #include <optional>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include <rex/kernel/heap.h>
 #include <rex/kernel/thread_state.h>
 #include <rex/logging/log_category.h>
 
+#include "../../PortNative/paths.h"
+#include "../../PortNative/png.h"
 #include "mods.h"
+#include "world_draw.h"
 
 namespace {
 
@@ -320,7 +326,66 @@ void ApplyEffects(PPCContext& __restrict ctx, uint8_t* base) {
     });
 }
 
-Hook* const all[] = {&find_resident, &open_items, &open_list, &build_lists, &choose_items, &light_on, &light_off, &show_menu, &show_help, &cancel_effects, &apply_effects};
+// Pictures of mods in the place of the textures that a part of the menu shows. Only there: other menus share some of them.
+const char* building = nullptr;
+
+// Its texture in the game's memory, which stays there. 0 without a picture.
+uint32_t own_picture(uint8_t* base, uint32_t package, uint32_t number) {
+    static std::map<std::string, uint32_t> known;
+    const Memory memory{base};
+    const uint32_t entry = memory.get(package + 208) + number * 32;
+    std::string name = rb2::modloader::lower(reinterpret_cast<const char*>(base + memory.get(package + 204) + memory.get(entry + 8)));
+    for (const char* const end : {".png", ".dds", ".tga"})
+        if (name.ends_with(end)) name.resize(name.size() - 4);
+    const auto& pictures = GetUltimateItems().pictures;
+    const auto file = pictures.find(std::string(building) + "/" + name);
+    if (file == pictures.end()) return 0;
+    const auto [texture, fresh] = known.emplace(file->first, 0);
+    if (!fresh) return texture->second;
+    try {
+        const auto [wide, high] = rb2::modloader::png_size(file->second);
+        const uint32_t width = std::clamp((wide + 31) / 32 * 32, 32u, 2048u), height = std::clamp(high, 1u, 2048u);  // a row of pixels takes a multiple of 128 bytes
+        const auto picture = rb2::modloader::read_png(file->second, width, height);
+        const Texture made = new_texture(base, width, height, false);
+        if (!made.at) throw std::runtime_error("no memory");
+        std::ranges::copy(picture, base + made.pixels);
+        REXLOG_INFO("mods: {} is a picture of the mod", file->first);
+        return texture->second = made.at;
+    } catch (const std::exception& error) {
+        REXLOG_WARN("mods: {}: {}", file->first, error.what());
+        return 0;
+    }
+}
+
+constexpr uint32_t kTexture = 0x54583244;  // "TX2D"
+
+// The parts of the menu, by the names that the original gives them.
+constexpr const char* kParts[]{"custom_item_list_2", "custom_power_plate", "custom_skill_l"};
+template <Hook* kHook, int kPart>
+void Build(PPCContext& __restrict ctx, uint8_t* base) {
+    const char* const before = std::exchange(building, kParts[kPart]);
+    kHook->game(ctx, base);
+    building = before;
+}
+extern Hook item_list, power_plate, skill_list;
+Hook item_list{0x82313A18, Build<&item_list, 0>}, power_plate{0x8230E470, Build<&power_plate, 1>}, skill_list{0x82317340, Build<&skill_list, 2>};
+
+// (package, number, kind)
+extern Hook find_texture;
+void FindTexture(PPCContext& __restrict ctx, uint8_t* base) {
+    const uint32_t package = ctx.r3.u32;
+    find_texture.game(ctx, base);
+    if (!building || !ctx.r3.u32 || GetUltimateItems().pictures.empty()) return;
+    const Memory memory{base};
+    for (uint32_t i = 0; i < memory.get(package + 216); ++i)
+        if (memory.get(memory.get(package + 220) + i * 4) == ctx.r3.u32 && memory.get(memory.get(package + 208) + i * 32) == kTexture) {
+            if (const uint32_t own = own_picture(base, package, i)) ctx.r3.u64 = own;
+            return;
+        }
+}
+Hook find_texture{0x823BED78, FindTexture};
+
+Hook* const all[] = {&item_list, &power_plate, &skill_list, &find_texture, &find_resident, &open_items, &open_list, &build_lists, &choose_items, &light_on, &light_off, &show_menu, &show_help, &cancel_effects, &apply_effects};
 
 }  // namespace
 

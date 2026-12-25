@@ -99,7 +99,7 @@ with tempfile.TemporaryDirectory() as temp:
     def ultimate(folder, items, rules=None):
         files = {"Categories/a": {"category.json": {"schema_version": 1, "id": 10, "key": "t:cat", "menu": "etc"}, "Name_US.txt": "Powers", "Description_US.txt": "Strong"}, "Categories/b": {"category.json": {"schema_version": 1, "id": 6, "key": "t:accessory"}, "Name_US.txt": "Things"}}
         for n, item in enumerate(items): files[f"Items/{n}"] = {"item.json": {"schema_version": 1, "category": "t:cat", "cost": 1, **item}, "Name_US.txt": f"Item {n}\r\n", "Description_US.txt": "What it does"}
-        if not folder: files["RetailText/007"] = {"Name_US.txt": "Seven"}
+        if not folder: files |= {"RetailText/007": {"Name_US.txt": "Seven"}, "Presentation/Original/custom_skill_l": {"Title_Base.PNG": "", "other.txt": ""}, "Presentation/Original/another": {"a.png": ""}}
         if folder.endswith("d"): files["RetailText/378"] = {"Name_US.txt": "None"}
         if rules: files["Characters/x"] = {"rules.json": {"schema_version": 1, **rules}}
         for name, parts in files.items():
@@ -173,7 +173,7 @@ assert features == ["features: speed 30, wind -1 2, colour 0.75 0.82 0.92 0.35, 
 assert features[-1].startswith("feature_ignored space_atlas.png"), features[-1]
 lines = [line for line in lines if line not in features]
 items = [line for line in lines if line.startswith("item")]
-assert items == ['item text 7 "Seven" ""', 'item list t:cat "Powers" "Strong" in Etc.', 'item 366 t:early "Item 1" in 5, cost -3, scores 1 2 3 4, mask ff, against 7 367; 1.3.-1 56-7', 'item 367 t:late "Item 0" in 5, cost 1 (hidden), scores 10 -5 60 0, mask 0, against 366; 0.0.-1 0+10 1+10 2+10 3+10 4+10; 0.0.-1 5-5 6-5 7-5 8-5; 0.28.15',
+assert items == ['item text 7 "Seven" ""', 'item picture custom_skill_l/title_base', 'item list t:cat "Powers" "Strong" in Etc.', 'item 366 t:early "Item 1" in 5, cost -3, scores 1 2 3 4, mask ff, against 7 367; 1.3.-1 56-7', 'item 367 t:late "Item 0" in 5, cost 1 (hidden), scores 10 -5 60 0, mask 0, against 366; 0.0.-1 0+10 1+10 2+10 3+10 4+10; 0.0.-1 5-5 6-5 7-5 8-5; 0.28.15',
                  'item 364 retail:364 "Item 2" in 6, cost 1, scores 0 0 0 0, mask 0, against', "item rules 5: points 9, without 1 367 364",
                  "items_ignored a: Items/0: aura_override is not an effect that works", "items_ignored b: Items/1: item IDs 378..383 are reserved", "items_ignored c: t:late is there twice", "items_ignored d: RetailText/378: must be the number of an item from 0 to 377"], items
 lines = [line for line in lines if line not in items]

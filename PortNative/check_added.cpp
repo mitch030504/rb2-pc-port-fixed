@@ -123,6 +123,7 @@ int main(int argc, char** argv) try {
     std::vector<Diagnostic> again;
     const UltimateItems ultimate = find_ultimate_items(argv[1], std::filesystem::path(argv[1]) / "rows.txt", again);
     for (const UltimateText& text : ultimate.texts) std::printf("item text %u \"%s\" \"%s\"\n", text.slot, text.name.c_str(), text.description.c_str());
+    for (const auto& [name, file] : ultimate.pictures) std::printf("item picture %s\n", name.c_str());
     for (const UltimateList& list : ultimate.lists) std::printf("item list %s \"%s\" \"%s\"%s\n", list.key.c_str(), list.name.c_str(), list.description.c_str(), list.in_etc ? " in Etc." : "");
     for (const UltimateItem& item : ultimate.items) {
         std::printf("item %u %s \"%s\" in %u, cost %d%s, scores %d %d %d %d, mask %x, against", item.slot, item.key.c_str(), item.name.c_str(), item.category, item.cost, item.show_cost ? "" : " (hidden)", item.scores[0], item.scores[1], item.scores[2], item.scores[3], item.masks[0]);

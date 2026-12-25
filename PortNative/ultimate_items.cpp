@@ -281,6 +281,14 @@ void give_slots(std::vector<Found>& items, const fs::path& file, std::vector<Dia
     if (!out || error) diagnostics.push_back({"items_not_saved", "UltimateCustomize", "cannot write the list of rows", file});
 }
 
+// Presentation/Original/<part of the menu>/<name of the game's texture>.png
+void find_pictures(const fs::path& root, std::map<std::string, fs::path>& pictures) {
+    std::error_code error;
+    for (const char* const part : {"custom_item_list_2", "custom_power_plate", "custom_skill_l"})
+        for (const auto& entry : fs::directory_iterator(root / "Presentation" / "Original" / part, error))
+            if (lower(utf8(entry.path().extension())) == ".png" && is_own_file(entry.path(), root)) pictures.emplace(std::string(part) + "/" + lower(utf8(entry.path().stem())), entry.path());
+}
+
 }  // namespace
 
 UltimateItems find_ultimate_items(const fs::path& modloader, const fs::path& slots, std::vector<Diagnostic>& diagnostics) {
@@ -291,6 +299,7 @@ UltimateItems find_ultimate_items(const fs::path& modloader, const fs::path& slo
     std::set<uint32_t> of_game;
     for (const fs::path& root : folders_of(modloader, "UltimateCustomize")) {
         if (!is_folder(root) || is_link(root)) continue;
+        find_pictures(root, result.pictures);
         try {
             Package package = read_package(root);
             std::set<std::string> own;

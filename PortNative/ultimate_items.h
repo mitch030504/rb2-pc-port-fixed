@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -58,6 +59,7 @@ struct UltimateItems {
     std::vector<UltimateItem> items;  // in the order of the menu
     std::vector<UltimateRules> rules;
     std::vector<UltimateText> texts;
+    std::map<std::string, std::filesystem::path> pictures;  // "custom_power_plate/<name of the game's texture>", in small letters and without ".png"
 };
 
 // `slots` is a file that remembers which item has which row, because the game saves the numbers of the rows.
