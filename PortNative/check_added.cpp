@@ -106,8 +106,8 @@ int main(int argc, char** argv) try {
     for (const auto& [number, files] : find_props(argv[1], wrong_stages)) std::printf("prop %u: %s %s %s\n", number, files[0].filename().string().c_str(), files[1].filename().string().c_str(), files[2].filename().string().c_str());
     for (const auto& song : find_songs(argv[1], wrong_stages)) std::printf("song %s\n", song.filename().string().c_str());
     for (const Aura& aura : find_auras(argv[1], wrong_stages))
-        std::printf("aura %s for %zu, first %u: shape %d, heart %d, edge %g %g %g, speed %g, tips %g, raging size %g\n", aura.name.c_str(), aura.characters.size(), aura.characters.at(0), int(aura.shape), int(aura.heart),
-                    aura.edge[0], aura.edge[1], aura.edge[2], aura.speed, aura.tips, aura.raging.size);
+        std::printf("aura %s for %zu, first %u: shape %d, heart %d, edge %g %g %g, speed %g, tips %g, raging size %g, inside %g, glow %g, ki edge %g\n", aura.name.c_str(), aura.characters.size(), aura.characters.at(0), int(aura.shape), int(aura.heart),
+                    aura.edge[0], aura.edge[1], aura.edge[2], aura.speed, aura.tips, aura.raging.size, aura.inner_body[2], aura.outer_own, aura.ki_edge_light);
     const Features look = find_features(argv[1], wrong_stages);
     std::printf("features: speed %g, wind %g %g, colour %g %g %g %g, sound %zu: %g %g %g, health %g, tint %u:%u %g\n", look.speed, look.wind[0], look.wind[1], look.color[0], look.color[1], look.color[2], look.color[3], look.sound.size(),
                 look.sound.at(1)[0], look.sound.at(2)[0], look.sound.at(1)[1], look.hp_percent, look.tints.at(0).character, look.tints.at(0).attack, look.tints.at(0).color[1]);

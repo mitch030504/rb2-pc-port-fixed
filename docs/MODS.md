@@ -160,7 +160,13 @@ the title. One or two channels, not encrypted.
   `FrontFlames`, `OuterGlow`, `OuterGlowSize`, `Glow`, `GroundLight`, `Lightning`, `BoltSize`, `BoltSpread`, `BoltTime`, `Sparks`, `Motes`, `MoteSize`.
 - By situation: `Charge…` and `Dash…` (`Spikes`, `Count`, `Length`, `Size`, `Speed`), `ChargePulse`, `DashTail`; `Full…` and `Raging…` (`Size`, `Height`, `Spikes`, `Count`, `Length`, `Speed`, `Pulse`, `Glow`, `Lightning`);
   `CalmSize`, `CalmLight`, `MoveSize`, `StandSize`. By ki: `OffKi` (below it there is no aura), `LowKiAura`, `LowKiSize`, `MidKiSize`, `HighKiSize`.
+- Flames: `ReachWithKi`, `TipCurve`, `TipClimb`, `TipBreak`, `Whip`, `WhipSpeed`, `HighKiSpikes`, `Chaos`, `Softness`, `SeeThrough`, `GroundFade`, `Hot`, `HeldFrames` (each picture of the flames stays for so many ticks), `StandTail`, `ChargeTail`, `DashTurn`, `DashTailWidth`, `DashTailHeat`, `LowKiOutline` (the outline that is left with little ki).
+- Pieces that break off: `TearCount`, `TearSize`, `TearRise`, `TearLast`, `TearVariety`, `TearLarge`, `TearLargeSize`, `TipBits`, `BitSize`, `BitRise`, `BitLast`; also `Smoke` and `Streams`.
+- Inside and light: `InnerEdge`, `InnerBody` and `InnerLightColour` (colours), `InnerSize`, `InnerLight` (with `Classic`), `CloudBlur`, `CloudDepth`, `GlowSpread`, `OuterGlowWidth`, `OuterGlowOwn` with the colour `OuterGlowNear`, `BoltTwist`, `BoltLight`, `Contrast`.
+- Only with `Classic`: `KiHeight`, `KiWaves`, `KiSpeed`, `KiOpacity`, `KiLight`, `KiEdgeLight` and the colour `KiCore`.
+- The burst when full power or Raging Soul begins: `FullBurst`, `RagingBurst`, `BlastSize`, `BlastDome`, `BlastFlash`, `BlastPillar`, `BlastArcs`, `BlastLines`.
 - `"game": {"SpeedBlur": 0.22}`: how much is left of the game's own haze.
+- Left out without a message: effects over the whole screen (`Heat`, `Bloom`, `Darken`, `Tint`, `Shock`, `Shake`, `BlastDark`) and a few details of the original's drawing (such as `Gaps`, `Veil`, `TwoColours`, `Volume`, `Rays`, `HandPoint`, `TipFollow`). The original draws auras with programs that exist only compiled, so the look is close, not the same.
 
 This port draws them in its own way, so they resemble the original's but are not the same picture. The editor's other fields are left out without a message.
 

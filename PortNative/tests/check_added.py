@@ -83,7 +83,7 @@ with tempfile.TemporaryDirectory() as temp:
     # Auras: one that works, a word for a number, a shape that does not exist.
     auras = pathlib.Path(temp, "AuraCreator")
     auras.mkdir()
-    for name, look in {"red": {"Name": "Red", "Shape": "Spikes", "Heart": "Flame", "Edge": [1, 0.2, 0], "Tips": 0.5, "RagingSize": 2, "Unknown": "x"}, "word": {"Speed": "fast"}, "shape": {"Shape": "Round"}}.items():
+    for name, look in {"red": {"Name": "Red", "Shape": "Spikes", "Heart": "Flame", "Edge": [1, 0.2, 0], "Tips": 0.5, "RagingSize": 2, "Unknown": "x", "InnerBody": {"X": 1, "Y": 0, "Z": 0.25}, "OuterGlowOwn": True}, "word": {"Speed": "fast"}, "shape": {"Shape": "Round"}}.items():
         (auras / f"{name}.json").write_text(json.dumps({"characters": [304, 5], "look": look}))
     # Looks of the rain and the planet: a file at half the rate of the game, and in a later mod one line that is wrong, so its whole file counts for nothing.
     wave = struct.pack("<4sI4s4sIHHIIHH4sI", b"RIFF", 0, b"WAVE", b"fmt ", 16, 1, 1, 24000, 48000, 2, 16, b"data", 8) + struct.pack("<4h", 0, 16384, 0, -16384)
@@ -149,7 +149,7 @@ assert songs[:2] == ["song A.ADX", "song b.adx"], songs
 assert sorted(songs[2:]) == ["song_ignored locked.adx: it is encrypted", "song_ignored three.adx: it has more than two channels", "song_ignored wave.adx: it is not an ADX sound"], songs
 lines = [line for line in lines if line not in songs]
 auras = [line for line in lines if line.startswith("aura")]
-assert auras == ["aura Red for 2, first 304: shape 1, heart 1, edge 1 0.2 0, speed 2.5, tips 0.5, raging size 2",
+assert auras == ["aura Red for 2, first 304: shape 1, heart 1, edge 1 0.2 0, speed 2.5, tips 0.5, raging size 2, inside 0.25, glow 1, ki edge -1",
                  "aura_ignored shape.json: Shape Round is unknown", "aura_ignored word.json: Speed must be a number from 0 to 16"], auras
 lines = [line for line in lines if line not in auras]
 tables = [line for line in lines if line.startswith(("table ", "resident_ignored"))]
