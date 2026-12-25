@@ -8,6 +8,7 @@ publish() { dotnet publish "$work/Library" -c Release -o "$work/made" --nologo -
 if [ "$system" = linux ]; then
     publish -r linux-x64; cp "$work/made/RB2Effects.so" "$out/libRB2Effects.so"
 else
-    printf '#!/bin/sh\nexec lld-link "/winsysroot:%s" "$@"\n' "$(realpath "$MSVC_ROOT")" > "$work/link"; chmod +x "$work/link"
+    # pdbaltpath: otherwise the path of the .pdb on this computer is in the library
+    printf '#!/bin/sh\nexec lld-link "/winsysroot:%s" "$@" /pdbaltpath:RB2Effects.pdb\n' "$(realpath "$MSVC_ROOT")" > "$work/link"; chmod +x "$work/link"
     publish -r win-x64 -p:DisableUnsupportedError=true -p:IlcUseEnvironmentalTools=true -p:CppLinker="$work/link"; cp "$work/made/RB2Effects.dll" "$out/"
 fi

@@ -27,6 +27,7 @@ for system in linux windows; do
     curl -fsSLo "$folder/licenses/Avalonia.txt" https://raw.githubusercontent.com/AvaloniaUI/Avalonia/master/licence.md
     # The game's code must never be in a download.
     if find "$folder" -iname '*rb2_game*' -o -iname '*.xex' -o -iname 'rb2_recomp*' -o -iname '*.afs' -o -iname '*.iso' -o -name artwork | grep .; then echo "Game files in $folder" >&2; exit 1; fi
+    if grep -rlF "$HOME/" "$folder"; then echo "A path of this computer in $folder" >&2; exit 1; fi
     if [ $system = linux ]; then tar -C "$out" --owner=0 --group=0 --numeric-owner -czf "$out/$name.tar.gz" "$name"; else (cd "$out" && rm -f "$name.zip" && zip -qr9 "$name.zip" "$name"); fi
 done
 (cd "$out" && sha256sum rb2-pc-port-$version-*.{tar.gz,zip} | tee SHA256SUMS && ls -la rb2-pc-port-$version-*.{tar.gz,zip})
