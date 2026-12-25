@@ -92,7 +92,7 @@ const std::vector<const rb2::modloader::AddedForm*>& added_items() {
     return items;
 }
 const rb2::modloader::AddedForm* added_at(int item) { return item >= kPlaces && item < kPlaces + added_count() ? added_items()[size_t(item - kPlaces)] : nullptr; }
-int item_of(uint32_t form) { return kPlaces + int(std::ranges::find(added_items(), form, &rb2::modloader::AddedForm::id) - added_items().begin()); }
+int item_of(const rb2::modloader::AddedForm* form) { return kPlaces + int(std::ranges::find(added_items(), form) - added_items().begin()); }
 
 // Calls use(cell, item) for all places of a player's page.
 template <typename Use>
@@ -110,8 +110,8 @@ void set_cell(const Memory& memory, uint32_t grid, int cell) { memory.set(grid +
 
 // The small picture that the mod has for a form, in its folder Forms/<number>_<name>/CharacterSelect. 0 without one.
 uint32_t own_picture(uint8_t* base, const rb2::modloader::AddedForm& form) {
-    static std::map<uint32_t, uint32_t> textures;
-    const auto [place, is_new] = textures.try_emplace(form.id, 0);
+    static std::map<const rb2::modloader::AddedForm*, uint32_t> textures;
+    const auto [place, is_new] = textures.try_emplace(&form, 0);
     if (!is_new) return place->second;
     std::error_code error;
     for (const auto& folder : std::filesystem::directory_iterator(form.form->mod->folder / "Forms", error)) {
@@ -240,7 +240,7 @@ void GridTick(PPCContext& __restrict ctx, uint8_t* base) {
     };
     if (opens) {
         // Back from a later menu or a fight, while the other player may have turned to another page.
-        const uint32_t choice = GetAddedChoice(base, choice_row(memory, player));
+        const auto* const choice = GetAddedChoice(base, choice_row(memory, player));
         int& item = pages.item[player];
         if (item == kUnknown) item = choice ? item_of(choice) : FirstGameSelect() && FirstGameItems() ? kPlaces : own_item(cell_of(memory, grid));
         if (item != item_under(memory, grid)) {
@@ -280,7 +280,7 @@ void GridTick(PPCContext& __restrict ctx, uint8_t* base) {
         } else if (confirm) {
             const auto* const form = added_at(pages.item[player]);
             pages.picked[player] = picking = form;
-            if (form) SetAddedChoice(base, choice_row(memory, player), form->id);
+            if (form) SetAddedChoice(base, choice_row(memory, player), *form);
         } else if (pages.split && !(directions & (kUp | kDown))) {
             // The game goes round at the ends of the whole grid. From here its step ends in the player's own half.
             const uint32_t edge = line == 0 || line == 3 ? 1 : 0;
@@ -297,7 +297,7 @@ void GridTick(PPCContext& __restrict ctx, uint8_t* base) {
     const int item = item_under(memory, grid);
     const auto* const form = added_at(item);
     if (pages.fresh[player]) show_again(ctx, base, grid, player);
-    if (form && (pages.fresh[player] || item != pages.item[player])) ShowCharacter(ctx, base, grid, form->id);
+    if (form && (pages.fresh[player] || item != pages.item[player])) ShowCharacter(ctx, base, grid, *form);
     pages.fresh[player] = false;
     pages.item[player] = item;
 }
@@ -339,8 +339,7 @@ CostumeMemory& costume_memory() {
     return memory;
 }
 std::string wearer(uint8_t* base, uint32_t row) {
-    const uint32_t added = GetAddedChoice(base, row);
-    const auto* const form = added ? &GetAddedCharacters()->forms()[added - 101] : nullptr;
+    const auto* const form = GetAddedChoice(base, row);
     return form ? std::to_string(form->form->number) + ' ' + form->form->mod->manifest.id : std::to_string(Memory{base}.get16(row + 4));
 }
 
@@ -379,8 +378,9 @@ Hook menu_texts{0x822AB088, nullptr};  // (what the menus share)
 void CostumeLines(PPCContext& __restrict ctx, uint8_t* base) {
     constexpr uint32_t kMenuShared = 48, kCostume = 132, kTextPlace = 0x3A0, kLongest = 64;
     const Memory memory{base};
-    const uint32_t menu = ctx.r3.u32, player = memory.get(menu + Grid::kPlayer), row = player < 2 ? choice_row(memory, player) : 0, added = row ? GetAddedChoice(base, row) : 0;
-    const std::string name = GetAddedCharacters() && row ? GetAddedCharacters()->costume_name(added ? added : memory.get16(row + 4), memory.get(menu + kCostume) + 1) : "";
+    const uint32_t menu = ctx.r3.u32, player = memory.get(menu + Grid::kPlayer), row = player < 2 ? choice_row(memory, player) : 0;
+    const auto* const added = row ? GetAddedChoice(base, row) : nullptr;
+    const std::string name = GetAddedCharacters() && row ? GetAddedCharacters()->costume_name(added ? added->id : memory.get16(row + 4), memory.get(menu + kCostume) + 1) : "";
     const uint32_t texts = name.empty() ? 0 : call(menu_texts, ctx, base, {memory.get(menu + kMenuShared)});
     if (!texts) return costume_lines.game(ctx, base);
     static const uint32_t room = rex::kernel::ThreadState::Get()->GetAddressSpace()->SystemHeapAlloc(2 * 2 * (kLongest + 2), 16);
@@ -402,11 +402,11 @@ void InTeam(PPCContext& __restrict ctx, uint8_t* base) {
     const auto* const form = pages.here[player] ? added_at(item_under(memory, pages.grids[player])) : nullptr;
     const uint32_t count = call(team_size, ctx, base, {rows, player}), now = memory.get(rows + (player + 94) * 4);
     for (uint32_t i = 0; i < count; ++i) {
-        const uint32_t row = member_row(memory, player, i), member = uint32_t(int32_t(int16_t(memory.get16(row + 4)))), added = GetAddedChoice(base, row);
+        const uint32_t row = member_row(memory, player, i), member = uint32_t(int32_t(int16_t(memory.get16(row + 4))));
         if (i == now) continue;
         if (member == uint32_t(-1)) break;
         // As with the game's own characters, one form of a character keeps out the others.
-        const auto* const other = added ? &GetAddedCharacters()->forms()[added - rb2::modloader::AddedCharacters::kFirst] : nullptr;
+        const auto* const other = GetAddedChoice(base, row);
         if (form && other ? form->form->character == other->form->character : !form && !other && call(same_fighter, ctx, base, {member, character})) return void(ctx.r3.u64 = 1);
     }
     ctx.r3.u64 = 0;
@@ -417,9 +417,10 @@ Hook in_team{0x822A60D0, InTeam};
 extern Hook team_card;
 void TeamCard(PPCContext& __restrict ctx, uint8_t* base) {
     const Memory memory{base};
-    const uint32_t row = member_row(memory, memory.get(ctx.r3.u32 + Grid::kPlayer), ctx.r4.u32), added = GetAddedChoice(base, row);
+    const uint32_t row = member_row(memory, memory.get(ctx.r3.u32 + Grid::kPlayer), ctx.r4.u32);
+    const auto* const added = GetAddedChoice(base, row);
     const uint16_t character = memory.get16(row + 4);
-    if (added) memory.set16(row + 4, uint16_t(GetAddedCharacters()->forms()[added - rb2::modloader::AddedCharacters::kFirst].icon));
+    if (added) memory.set16(row + 4, uint16_t(added->icon));
     team_card.game(ctx, base);
     memory.set16(row + 4, character);
 }
@@ -435,8 +436,8 @@ void ShowMember(PPCContext& __restrict ctx, uint8_t* base) {
     const uint32_t count = kSlot == kTeamSlot ? 5 : 4u << memory.get(memory.get(kSelection) + 396);
     PPCContext own = ctx;
     hook->game(ctx, base);
-    const uint32_t added = GetAddedChoice(base, member_row(memory, player, slot < count ? slot : 0));
-    if (added && memory.get(memory.get(menu + Grid::kShared) + 104 + player * 12) == GetAddedCharacters()->forms()[added - rb2::modloader::AddedCharacters::kFirst].donor) ShowCharacter(own, base, menu, added);
+    const auto* const added = GetAddedChoice(base, member_row(memory, player, slot < count ? slot : 0));
+    if (added && memory.get(memory.get(menu + Grid::kShared) + 104 + player * 12) == added->donor) ShowCharacter(own, base, menu, *added);
 }
 extern Hook team_choice, team_chosen, tournament_choice, tournament_chosen;
 Hook team_choice{0x822B7478, ShowMember<&team_choice, kTeamSlot>}, team_chosen{0x822B6D80, ShowMember<&team_chosen, kTeamSlot>};
@@ -448,12 +449,18 @@ extern Hook make_fighters;
 void MakeFighters(PPCContext& __restrict ctx, uint8_t* base) {
     constexpr uint32_t kTournament = 0x8264C3B8, kFight = 384, kEntry = 12, kCharacter = 1, kRow = 11;
     const Memory memory{base};
-    std::vector<uint32_t> changed;
-    if (const uint32_t table = memory.get(kTournament))
+    std::vector<uint32_t> changed, others;
+    std::vector<const rb2::modloader::AddedForm*> forms;
+    if (const uint32_t table = memory.get(kTournament)) {
         for (uint32_t entry = table + kFight; entry < table + kFight + 10 * kEntry; entry += kEntry) {
-            const uint32_t row = memory.get(kSelection) + 16 + base[entry + kRow] * 20, added = GetAddedChoice(base, row);
-            if (added && base[entry + kCharacter] == memory.get16(row + 4)) base[entry + kCharacter] = uint8_t(added), changed.push_back(entry);
+            const uint32_t row = memory.get(kSelection) + 16 + base[entry + kRow] * 20;
+            const auto* const added = GetAddedChoice(base, row);
+            if (added && base[entry + kCharacter] == memory.get16(row + 4)) forms.push_back(added), changed.push_back(entry);
+            else others.push_back(base[entry + kCharacter]);
         }
+        if (GetAddedCharacters()) SeatForFight(base, forms, others);
+        for (size_t i = 0; i < changed.size(); ++i) base[changed[i] + kCharacter] = uint8_t(forms[i]->id);
+    }
     make_fighters.game(ctx, base);
     for (const uint32_t entry : changed) base[entry + kCharacter] = uint8_t(memory.get16(memory.get(kSelection) + 16 + base[entry + kRow] * 20 + 4));
 }

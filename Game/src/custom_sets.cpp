@@ -23,10 +23,7 @@ using Words = std::array<uint32_t, sizeof(Sets) / 4>;
 constexpr uint32_t kNone = 0xFFFFFFFF, kAttacks = 28;
 
 const rb2::modloader::AddedForm* added_form(uint32_t id) {
-    if (!GetAddedCharacters()) return nullptr;
-    const auto& forms = GetAddedCharacters()->forms();
-    const auto form = std::ranges::find(forms, id, &rb2::modloader::AddedForm::id);
-    return form == forms.end() ? nullptr : &*form;
+    return GetAddedCharacters() ? GetAddedCharacters()->form(id) : nullptr;
 }
 // Its number in the game changes with the other mods.
 std::string name_of(const rb2::modloader::AddedForm& form) { return std::to_string(form.form->number) + ' ' + form.form->mod->manifest.id; }
@@ -91,10 +88,10 @@ Sets first_sets(const Memory& memory, uint32_t form, uint32_t row) {
 // the added one's only for as long as the menu runs. So nobody else sees them, and what the game writes into the save file is never touched.
 // Its page of attacks works with the character whose attacks the added one has.
 Hook set_list{0x8236BEE8, nullptr};
-uint32_t editing = 0;
+const rb2::modloader::AddedForm* editing = nullptr;
 extern Hook customize_tick, attack_page;
 void AttackPage(PPCContext& __restrict ctx, uint8_t* base) {  // (page, character)
-    if (const auto* const form = editing ? added_form(editing) : nullptr) ctx.r4.u64 = form->attacks;
+    if (editing) ctx.r4.u64 = editing->attacks;
     attack_page.game(ctx, base);
 }
 Hook attack_page{0x82314F40, AttackPage};
@@ -105,9 +102,10 @@ void CustomizeTick(PPCContext& __restrict ctx, uint8_t* base) {
     const uint32_t menu = ctx.r3.u32;
     const bool opens = memory.get(menu + kState) == 0;
     // +20: a set for one fight, in Galaxy Mode or online.
-    if (opens) editing = memory.get(memory.get(kSetup) + 20) ? 0 : GetAddedChoice(base, memory.get(kSelection) + 336);
-    const auto* const form = editing ? added_form(editing) : nullptr;
+    if (opens) editing = memory.get(memory.get(kSetup) + 20) ? nullptr : GetAddedChoice(base, memory.get(kSelection) + 336);
+    const auto* const form = editing;
     if (!form) return customize_tick.game(ctx, base);
+    SeatForMenu(base, {&form, 1});
 
     const auto resident = [&](uint32_t kind, uint32_t place) {  // one of the files that the game always has
         uint32_t entry = memory.get(memory.get(kResident) + 16);
@@ -136,7 +134,7 @@ void CustomizeTick(PPCContext& __restrict ctx, uint8_t* base) {
     static const uint32_t attack_text = rex::kernel::ThreadState::Get()->GetAddressSpace()->SystemHeapAlloc(kListed * text_size(kLongest), 16);
     if (attack_text && attack_texts % 16 == 0)
         for (const auto& attack : GetAddedCharacters()->attack_names())
-            if (attack.id == form->id && attack.attack < kListed)
+            if (attack.form == form && attack.attack < kListed)
                 words[memory.get(memory.get(kAttackTable) + 8) + form->attacks * 168 + (kListed + attack.attack) * 4] = own_text(base, attack_texts, attack_text + attack.attack * text_size(kLongest), attack.name, kLongest);
     for (auto& [at, word] : words) {
         const uint32_t before = memory.get(at);

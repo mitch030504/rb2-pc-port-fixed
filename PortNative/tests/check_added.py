@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """check_added.py CHECK_ADDED: the characters that mods add get numbers from 101, rows in the game's tables, and files."""
-import json, pathlib, shutil, struct, subprocess, sys, tempfile, zlib
+import json, pathlib, re, shutil, struct, subprocess, sys, tempfile, zlib
 
 MOD = {"schema_version": 4, "id": 304, "name": "Mixed Fighter", "extends": "rb2:characters/007", "forms": [
     {"id": 304, "name": "Base", "model": "rb2:characters/012", "audio": {"voice": "local:voice", "voice_layout": "rb2:voices/012"}}, {"id": 306, "name": "Second Form", "model": "rb2:characters/005", "attacks": "rb2:attacks/012"}]}
@@ -21,9 +21,9 @@ WANT = {
     r"battle\character\model\chara_012_1p_model_m.pak": "|",  # the base game's own
     r"sound\US\character\cv_101502_us.adx": r"sound\US\character\cv_012502_us.adx|Krillin_0_502_US.adx",
     r"sound\US\character\cv_101503_us.adx": r"sound\US\character\cv_012503_us.adx|",
-    r"battle\character\screen\character_face_101_v.pak": "|character_face_101_v.pak",
+    r"battle\character\screen\character_face_101_v.pak": "|character_face_304_#_v.pak",
     r"battle\character\screen\character_face_101_m.pak": r"battle\character\screen\character_face_012_m.pak|",
-    r"progress\versus_chara\versus_chara_102_v.pak": "|versus_chara_102_v.pak",
+    r"progress\versus_chara\versus_chara_102_v.pak": "|versus_chara_306_#_v.pak",
     r"progress\chara_up_chips\chara_up_chips_l_101_v.pak": r"progress\chara_up_chips\chara_up_chips_l_012_v.pak|",  # its picture was broken
     r"sound\US\bgm\BTL_101_us.adx": "|",  # a number, but not of a character
 }
@@ -135,6 +135,7 @@ with tempfile.TemporaryDirectory() as temp:
     (pathlib.Path(temp, "Maps/Thumbnails")).mkdir()
     (pathlib.Path(temp, "Maps/Thumbnails/map_000.png")).write_bytes(b"x")
     done = subprocess.run([sys.argv[1], temp, *WANT], capture_output=True, text=True)
+    done.stdout = re.sub(r"(_30[46]_)\d+(_v\.pak)", r"\1#\2", done.stdout)  # from where the picture is
 assert done.returncode == 0, done.stdout
 lines = done.stdout.splitlines()
 ignored = [line for line in lines if line.startswith("attack_name_ignored")]

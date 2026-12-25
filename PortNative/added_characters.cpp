@@ -15,6 +15,7 @@
 #include "png.h"
 #include "ps3_convert.h"
 #include "third_party/nlohmann/json.hpp"
+#include "zip.h"
 
 namespace rb2::modloader {
 namespace {
@@ -128,8 +129,8 @@ AddedCharacters::AddedCharacters(const CharacterRegistry& registry) {
                 if (form.number >= kBaseCharacters || id >= kBaseCharacters) own.push_back(&form);
                 else edited_.push_back({form.number, form.number, form.number, form.number, {}, {}, &form});
             }
-        if (own.size() > kLast + 1 - kFirst - forms_.size()) {
-            diagnostics_.push_back({"added_character_skipped", mod->manifest.id, "the game has room for 27 added forms", mod->folder});
+        if (own.size() > kSeats) {
+            diagnostics_.push_back({"added_character_skipped", mod->manifest.id, "the game has room for 27 forms of a character", mod->folder});
             continue;
         }
         if (id < kBaseCharacters && std::ranges::none_of(registry.forms, [&](const RegisteredForm& form) { return form.mod == mod; })) {
@@ -139,7 +140,7 @@ AddedCharacters::AddedCharacters(const CharacterRegistry& registry) {
         if (own.empty()) continue;
         const size_t first = forms_.size();
         for (const RegisteredForm* form : own) {
-            AddedForm added{uint32_t(kFirst + forms_.size()), 0, 0, 0, mod->config ? mod->config->name : mod->manifest.name, {}, form};
+            AddedForm added{forms_.size() < kSeats ? uint32_t(kFirst + forms_.size()) : kNobody, 0, 0, 0, mod->config ? mod->config->name : mod->manifest.name, {}, form};
             if (const Form* config = config_of(added); config && (own.size() > 1 || id < kBaseCharacters)) added.form_name = config->name;
             if (const Form* config = config_of(added)) added.first_game = config->select_tab == "RB1";
             forms_.push_back(added);
@@ -158,6 +159,77 @@ AddedCharacters::AddedCharacters(const CharacterRegistry& registry) {
     }
     for (const auto* list : {&edited_, &forms_})
         for (const AddedForm& form : *list) read_attack_names(form), read_extras(form), read_pictures(form);
+    rows_.resize(forms_.size()), last_used_.resize(forms_.size());
+    number_again();
+}
+
+const AddedForm* AddedCharacters::form(uint32_t id) const {
+    const auto found = id < kFirst ? forms_.end() : std::ranges::find(forms_, id, &AddedForm::id);
+    return found == forms_.end() ? nullptr : &*found;
+}
+
+bool AddedCharacters::seat(std::span<const AddedForm* const> wanted) {
+    std::vector<size_t> needed;
+    for (const AddedForm* const form : wanted) need(needed, form->form->number);
+    return give_numbers(needed);
+}
+
+bool AddedCharacters::seat_fight(std::span<const AddedForm* const> wanted, std::span<const uint32_t> base) {
+    std::vector<size_t> needed;
+    for (const AddedForm* const form : wanted) need(needed, form->form->number);
+    const auto need_next = [&](const AddedForm& form) {
+        if (!form.form->transformer) return;
+        for (const TransformBranch& branch : form.form->transformer->branches) need(needed, branch.destination_id);
+        if (form.form->transformer->fusion)
+            for (const FusionBranch& branch : form.form->transformer->fusion->branches) need(needed, branch.destination_id);
+    };
+    for (const uint32_t character : base)
+        for (const AddedForm& edited : edited_)
+            if (character < families_.size() && families_[edited.id] == families_[character]) need_next(edited);
+    for (size_t n = 0; n < needed.size(); ++n) {
+        const AddedForm& form = forms_[needed[n]];
+        for (const AddedForm& other : forms_)
+            if (other.form->mod == form.form->mod && other.form->character == form.form->character) need(needed, other.form->number);
+        need_next(form);
+    }
+    return give_numbers(needed);
+}
+
+void AddedCharacters::need(std::vector<size_t>& needed, uint32_t in_mod) const {
+    const auto form = std::ranges::find_if(forms_, [&](const AddedForm& one) { return one.form->number == in_mod; });
+    const size_t i = size_t(form - forms_.begin());
+    if (form != forms_.end() && needed.size() < kSeats && !std::ranges::contains(needed, i)) needed.push_back(i);
+}
+
+bool AddedCharacters::give_numbers(const std::vector<size_t>& needed) {
+    ++uses_;
+    for (const size_t i : needed) last_used_[i] = uses_;
+    bool changed = false;
+    for (const size_t i : needed) {
+        if (forms_[i].id != kNobody) continue;
+        changed = true;
+        if (std::ranges::count(forms_, kNobody, &AddedForm::id) == ptrdiff_t(forms_.size() - kSeats)) {  // all are taken
+            size_t oldest = i;
+            for (size_t other = 0; other < forms_.size(); ++other)
+                if (forms_[other].id != kNobody && (oldest == i || last_used_[other] < last_used_[oldest])) oldest = other;
+            forms_[oldest].id = kNobody;
+        }
+        // Not the number that was free last: the game may still show its picture.
+        while (form(next_number_)) next_number_ = next_number_ == kLast ? kFirst : next_number_ + 1;
+        forms_[i].id = next_number_;
+        next_number_ = next_number_ == kLast ? kFirst : next_number_ + 1;
+    }
+    if (changed) number_again();
+    return changed;
+}
+
+// What other forms are called in the game, after their numbers changed.
+void AddedCharacters::number_again() {
+    for (FormExtras& own : extras_) {
+        for (auto* const lines : {&own.intro, &own.victory})
+            for (FormExtras::Line& line : *lines) line.opponent = number_in_game(line.of);
+        for (FormExtras::Quiet& quiet : own.quiet) quiet.destination = number_in_game(quiet.of);
+    }
 }
 
 uint8_t AddedCharacters::number_in_game(uint32_t in_mod) const {
@@ -177,7 +249,11 @@ std::string AddedCharacters::costume_name(uint32_t id, uint32_t costume) const {
 bool AddedCharacters::first_game_shaders(uint32_t id, uint32_t costume) const { return costume_text(id, costume, &Form::costume_shaders).starts_with("rb1"); }
 
 const FormExtras* AddedCharacters::extras(uint32_t id) const {
-    const auto found = std::ranges::find(extras_, id, &FormExtras::id);
+    const auto found = id == kNobody ? extras_.end() : std::ranges::find_if(extras_, [&](const FormExtras& own) { return own.form->id == id; });
+    return found == extras_.end() ? nullptr : &*found;
+}
+const FormExtras* AddedCharacters::extras(const AddedForm& form) const {
+    const auto found = std::ranges::find(extras_, &form, &FormExtras::form);
     return found == extras_.end() ? nullptr : &*found;
 }
 
@@ -218,19 +294,27 @@ void AddedCharacters::read_pictures(const AddedForm& added) {
                               {"versus_chara_", "versus_chara_", 128, 512}, {"character_face_", "character_face_", 128, 128}, {"character_face_", "sc_chara_", 128, 128}};
     const fs::path& mod = added.form->mod->folder;
     for (const Kind& kind : kinds) {
-        if (std::ranges::any_of(pictures_, [&](const OwnPicture& own) { return own.id == added.id && own.prefix == kind.file; })) continue;
+        if (std::ranges::any_of(pictures_, [&](const OwnPicture& own) { return own.form == &added && own.prefix == kind.file; })) continue;
         for (const fs::path& folder : folders_of(added)) {
             const fs::path file = folder / "CharacterSelect" / (kind.picture + three_digits(added.form->number) + ".png");
             if (!is_own_file(file, mod)) continue;
-            pictures_.push_back({added.id, kind.file, kind.width, kind.height, file, {}});
+            pictures_.push_back({&added, kind.file, kind.width, kind.height, file, {}});
             break;
         }
     }
 }
 
 void AddedCharacters::convert_pictures(const fs::path& cache) {
+    std::error_code error;
     for (OwnPicture& own : pictures_) try {
-            const std::string name = own.prefix + std::to_string(own.id);
+            const std::string place = utf8(own.picture);
+            const std::string name = own.prefix + std::to_string(own.form->form->number) + '_' + std::to_string(zip::crc32(place));
+            const fs::path path = cache / (name + "_v.pak");
+            // Made the last time the game ran.
+            if (fs::last_write_time(path, error) > fs::last_write_time(own.picture) && !error) {
+                own.pixels = path;
+                continue;
+            }
             const Bytes rows = read_png(own.picture, own.width, own.height);
             Bytes tiled(rows.size());
             for (uint32_t y = 0; y < own.height; ++y)
@@ -238,13 +322,17 @@ void AddedCharacters::convert_pictures(const fs::path& cache) {
             PackedFile file{1, 4096, {{{}, name + ".vram", std::move(tiled)}}};
             const Bytes bytes = pack(file);
             fs::create_directories(cache);
-            const fs::path path = cache / (name + "_v.pak");
             ModFileWriter out(path, ModFile(own.picture).encrypted(), bytes.size());
             if (!out.write(bytes.data(), bytes.size()) || !out.close()) throw std::runtime_error("cannot write " + utf8(path));
             own.pixels = path;
         } catch (const std::exception& e) {
             diagnostics_.push_back({"picture_ignored", utf8(own.picture.filename()), e.what(), own.picture});
         }
+    // Those of mods that are gone.
+    std::vector<fs::path> old;
+    for (const auto& entry : fs::directory_iterator(cache, error))
+        if (utf8(entry.path().filename()).ends_with("_v.pak") && std::ranges::find(pictures_, entry.path(), &OwnPicture::pixels) == pictures_.end()) old.push_back(entry.path());
+    for (const fs::path& file : old) fs::remove(file, error);
 }
 
 void AddedCharacters::read_extras(const AddedForm& added) {
@@ -252,7 +340,7 @@ void AddedCharacters::read_extras(const AddedForm& added) {
     const AcceptedMod& mod = *added.form->mod;
     const std::vector<fs::path> folders = folders_of(added);
 
-    FormExtras extras{added.id};
+    FormExtras extras{&added};
     bool any = false;
     const auto read = [&](const char* name, const std::function<void(const json&, FormExtras&)>& take) {
         for (const fs::path& folder : folders) {
@@ -281,9 +369,9 @@ void AddedCharacters::read_extras(const AddedForm& added) {
         } else if (root.contains("transformation_sound")) to.transformation_sounds.assign(kEffects, int32_t(whole(root["transformation_sound"], INT32_MIN, 11)));
         const auto lines = [&](const json& list, std::vector<FormExtras::Line>& lines) {
             for (const json& line : list) {
-                const uint32_t opponent = number_in_game(uint32_t(whole(line.at(0), 0, UINT32_MAX)));
-                const FormExtras::Line read{opponent, uint32_t(whole(line.at(1), 0, UINT8_MAX)), line.size() > 2 ? uint32_t(whole(line[2], 1, 2)) : 1};
-                if (opponent != kNobody) lines.push_back(read);
+                const uint32_t opponent = uint32_t(whole(line.at(0), 0, UINT32_MAX));
+                const FormExtras::Line read{kNobody, uint32_t(whole(line.at(1), 0, UINT8_MAX)), line.size() > 2 ? uint32_t(whole(line[2], 1, 2)) : 1, opponent};
+                if (opponent < kBaseCharacters || std::ranges::any_of(forms_, [&](const AddedForm& form) { return form.form->number == opponent; })) lines.push_back(read);
             }
         };
         if (root.contains("clips"))
@@ -305,7 +393,7 @@ void AddedCharacters::read_extras(const AddedForm& added) {
     if (added.form->transformer)
         for (const TransformBranch& branch : added.form->transformer->branches) {
             const auto off = [](const std::optional<bool>& own) { return !own.value_or(true); };
-            const FormExtras::Quiet quiet{number_in_game(branch.destination_id), off(branch.start_voice), off(branch.arrival_voice), off(branch.start_face), off(branch.arrival_face)};
+            const FormExtras::Quiet quiet{kNobody, off(branch.start_voice), off(branch.arrival_voice), off(branch.start_face), off(branch.arrival_face), branch.destination_id};
             if (quiet.start_voice || quiet.arrival_voice || quiet.start_face || quiet.arrival_face) extras.quiet.push_back(quiet), any = true;
         }
     if (const Form* const form = config_of(added)) {
@@ -350,12 +438,12 @@ void AddedCharacters::read_attack_names(const AddedForm& added) {
         }
         for (auto* const list : {&found[1], &found[0]}) names.merge(*list);
     }
-    for (auto& [attack, name] : names) attack_names_.push_back({added.id, attack, std::move(name)});
+    for (auto& [attack, name] : names) attack_names_.push_back({&added, attack, std::move(name)});
 }
 
 uint32_t AddedCharacters::attack_name(uint32_t id, uint32_t attack) const {
     for (size_t i = 0; i < attack_names_.size(); ++i)
-        if (attack_names_[i].id == id && attack_names_[i].attack == attack) return uint32_t(kGameAttackNames + i);
+        if (attack_names_[i].form->id == id && id != kNobody && attack_names_[i].attack == attack) return uint32_t(kGameAttackNames + i);
     return 0;
 }
 
@@ -377,11 +465,11 @@ void AddedCharacters::extend_attack_names(PackedFile& file) {
 Bytes AddedCharacters::transformer_row(const AddedForm& added) const {
     std::vector<const AddedForm*> family;
     for (const AddedForm& other : forms_)
-        if (other.form->character == added.form->character) family.push_back(&other);
+        if (other.form->character == added.form->character && other.id != kNobody) family.push_back(&other);
     const auto number = [&](uint32_t in_mod) { return number_in_game(in_mod); };
 
     Bytes row(kTransformerRow, 0);
-    row[0] = uint8_t(family.front()->id);
+    row[0] = uint8_t(family.empty() ? added.id : family.front()->id);
     row[1] = 0;  // effect
     row[2] = kNobody;
     std::fill_n(row.begin() + 3, 4, kNobody);   // turns into; behind it for each of these the ki it costs, the animation and the state
@@ -391,10 +479,10 @@ Bytes AddedCharacters::transformer_row(const AddedForm& added) const {
     const Transformer* const transformer = added.form->transformer;
     if (!transformer) {  // back to the first form, and on to the next ones
         size_t slot = 0;
-        if (&added != family.front() && added.id != family.front()->id) row[3] = uint8_t(family.front()->id), row[15] = 7, slot = 1;
+        if (!family.empty() && &added != family.front() && added.id != family.front()->id) row[3] = uint8_t(family.front()->id), row[15] = 7, slot = 1;
         uint8_t state = 0;
         for (const AddedForm* other : family)
-            if (other->id > added.id && slot < 4) row[3 + slot] = uint8_t(other->id), row[7 + slot] = uint8_t(30 + 10 * state), row[15 + slot] = std::min<uint8_t>(state++, 2), ++slot;
+            if (other > &added && slot < 4) row[3 + slot] = uint8_t(other->id), row[7 + slot] = uint8_t(30 + 10 * state), row[15 + slot] = std::min<uint8_t>(state++, 2), ++slot;
         return row;
     }
     row[1] = uint8_t(transformer->effect.value_or(0));
@@ -422,59 +510,99 @@ Bytes AddedCharacters::transformer_row(const AddedForm& added) const {
     return row;
 }
 
-void AddedCharacters::add_transformers(Bytes& table) const {
-    grow(table, kTransformerRow);
-    for (const AddedForm& added : forms_) set_row(table, kTransformerRow, added.id, transformer_row(added), 0);
-    for (const AddedForm& edited : edited_)
-        if (edited.form->transformer) set_row(table, kTransformerRow, edited.id, transformer_row(edited), 0);
+void AddedCharacters::write_transformers(uint8_t* table) const {
+    for (const auto* list : {&forms_, &edited_})
+        for (const AddedForm& form : *list)
+            if (form.id != kNobody && (list == &forms_ || form.form->transformer)) {
+                Bytes row = transformer_row(form);
+                // Some movements show a second body on the way, as Frieza's do, and the game stops without one. Where the mod names none, it is that of
+                // the base game's movements: the next form there is the next form here.
+                const PartSource* const moves = part_of(form, &PartSources::moveset);
+                const uint8_t* const base = table + (moves ? moves->base.value_or(form.donor) : form.donor) * kTransformerRow;
+                if (row[2] == kNobody && base[2] != kNobody) row[2] = base[2] == base[3] ? row[3] : base[2];
+                std::ranges::copy(row, table + form.id * kTransformerRow);
+            }
     // The game compares the partner of a fusion with the first number in the row of who is in the team, which is the first form's.
     for (const auto* list : {&forms_, &edited_})
         for (const AddedForm& form : *list) {
+            if (form.id == kNobody) continue;
             uint8_t& partner = table[form.id * kTransformerRow + 19];
             partner = partner == kNobody ? 67 : table[partner * kTransformerRow];
         }
+}
+
+bool AddedCharacters::write_tables(uint8_t* tables, const Bytes& head, bool menus) const {
+    if (head.empty() || !std::equal(head.begin(), head.end(), tables)) return false;
+    constexpr size_t kList = 16, kEntry = 48, kName = 16;  // see pack()
+    // The table with this name and room for all numbers.
+    const auto table = [&](const char* name, size_t least, size_t skip = 0) -> uint8_t* {
+        for (size_t at = kList; at < head.size(); at += kEntry)
+            if (std::string_view(reinterpret_cast<const char*>(&head[at + kName]), kEntry - kName).starts_with(name) && read_u32(head, at + 4) >= least && !skip--) return tables + read_u32(head, at);
+        return nullptr;
+    };
+    for (size_t i = 0; i < forms_.size(); ++i) {
+        const AddedForm& form = forms_[i];
+        if (form.id == kNobody) continue;
+        if (!menus) {
+            std::ranges::copy(rows_[i].parameters, table("db_op_prm_resident_character_inf", 0) + form.id * kParameterRow);
+            std::ranges::copy(rows_[i].special, table("db_op_prm_resident_skill.", 0) + 4 + form.id * kSpecialRow);
+            continue;
+        }
+        for (size_t t = 0; t < rows_[i].definitions.size(); ++t) {
+            uint8_t* const definitions = table("game_resident_character_param", (kLast + 1) * kDefinitionRow, t);
+            Bytes row = rows_[i].definitions[t];
+            if (rows_[i].own_aura) write_u32(row, 0, form.id);
+            std::ranges::copy(row, definitions + form.id * kDefinitionRow);
+            if (t) continue;
+            Bytes names(2 * kNameSize);
+            put_name(names, 0, form.name), put_name(names, kNameSize, form.form_name);
+            std::ranges::copy(names, definitions + kNamesAt + (form.id - kFirst) * names.size());
+        }
+    }
+    write_transformers(table(menus ? "game_resident_transformer_info" : "db_op_prm_resident_transformer_i", (kLast + 1) * kTransformerRow));
+    return true;
 }
 
 void AddedCharacters::extend_menu_file(PackedFile& file) {
     auto& packed = part_named(file, "game_resident_param_m");
     PackedFile tables = read_nested_file(packed.data);
     bool names = true;
+    for (Rows& rows : rows_) rows.definitions.clear();
     for (auto& part : tables.parts) {
         if (!part.name.starts_with("game_resident_character_param") || part.data.size() != kBaseCharacters * kDefinitionRow) continue;
         const Bytes original = part.data;
         grow(part.data, kDefinitionRow);
-        const auto define = [&](const AddedForm& added) {
-            const size_t row = added.id * kDefinitionRow;
-            change_row(added, "loadout", part.data, row, std::span(original).first(kBaseCharacters * kDefinitionRow), kDefinitionRow, loadout_fields(), added.donor);
+        const auto define = [&](const AddedForm& added, Bytes& to, size_t row) {
+            change_row(added, "loadout", to, row, std::span(original).first(kBaseCharacters * kDefinitionRow), kDefinitionRow, loadout_fields(), added.donor);
             if (const PartSource* aura = part_of(added, &PartSources::aura)) {
                 const uint32_t from = aura->base.value_or(added.donor);
-                write_u32(part.data, row, aura->local ? added.id : aura->aura_type ? from : read_u32(original, from * kDefinitionRow));
+                write_u32(to, row, aura->local ? added.id : aura->aura_type ? from : read_u32(original, from * kDefinitionRow));
             }
             const Form* const form = config_of(added);
             if (form && !form->presets.empty())
-                for (size_t i = 0; i < 5; ++i) write_u32(part.data, row + 4 + i * 4, form->presets[0].skills[i]);
-            if (form && form->power_battle) write_u32(part.data, row + 40, form->power_battle->standard);
+                for (size_t i = 0; i < 5; ++i) write_u32(to, row + 4 + i * 4, form->presets[0].skills[i]);
+            if (form && form->power_battle) write_u32(to, row + 40, form->power_battle->standard);
         };
-        for (const AddedForm& edited : edited_) define(edited);
-        for (const AddedForm& added : forms_) {
-            set_row(part.data, kDefinitionRow, added.id, original, added.donor);
+        for (const AddedForm& edited : edited_) define(edited, part.data, edited.id * kDefinitionRow);
+        for (size_t i = 0; i < forms_.size(); ++i) {
+            const AddedForm& added = forms_[i];
+            const auto game = original.begin() + ptrdiff_t(added.donor * kDefinitionRow);
+            Bytes row(game, game + ptrdiff_t(kDefinitionRow));
             // Its five attacks must be some that the character has whose attacks it uses.
-            std::copy_n(original.begin() + added.attacks * kDefinitionRow + 4, 20, part.data.begin() + added.id * kDefinitionRow + 4);
-            define(added);
+            std::copy_n(original.begin() + ptrdiff_t(added.attacks * kDefinitionRow + 4), 20, row.begin() + 4);
+            define(added, row, 0);
+            const PartSource* const aura = part_of(added, &PartSources::aura);
+            rows_[i].own_aura = aura && aura->local;
+            rows_[i].definitions.push_back(std::move(row));
         }
-        if (names) {
-            part.data.resize(kNamesAt + forms_.size() * 2 * kNameSize);
-            for (const AddedForm& added : forms_) {
-                const size_t at = kNamesAt + (added.id - kFirst) * 2 * kNameSize;
-                put_name(part.data, at, added.name);
-                put_name(part.data, at + kNameSize, added.form_name);
-            }
-        }
+        if (names) part.data.resize(kNamesAt + std::min<size_t>(forms_.size(), kSeats) * 2 * kNameSize);
         names = false;
     }
     if (names) throw std::runtime_error("the game's file has no table of characters");
-    add_transformers(part_named(tables, "game_resident_transformer_info", kBaseCharacters * kTransformerRow).data);
+    grow(part_named(tables, "game_resident_transformer_info", kBaseCharacters * kTransformerRow).data, kTransformerRow);
     packed.data = pack(tables);
+    menu_head_.assign(packed.data.begin(), packed.data.begin() + ptrdiff_t(16 + tables.parts.size() * 48));
+    write_menu_tables(packed.data.data());
 }
 
 void AddedCharacters::extend_fight_file(PackedFile& file) {
@@ -487,28 +615,28 @@ void AddedCharacters::extend_fight_file(PackedFile& file) {
     Bytes& parameters = part_named(tables, "db_op_prm_resident_character_inf", kBaseCharacters * kParameterRow).data;
     const Bytes original = parameters;
     grow(parameters, kParameterRow);
-    const auto define = [&](const AddedForm& added) {
-        set_row(parameters, kParameterRow, added.id, original, base_of(added, {&PartSources::parameters}));
+    const auto define = [&](const AddedForm& added, Bytes& to, uint32_t row) {
+        set_row(to, kParameterRow, row, original, base_of(added, {&PartSources::parameters}));
         const PartSource* const own = part_of(added, &PartSources::parameters);
         const AcceptedMod& mod = *added.form->mod;
         fs::path from = own && own->local ? *own->local : fs::path{};
         if (!mod.sources && mod.manifest.character.parameter_record) from = mod.folder / from_utf8(*mod.manifest.character.parameter_record);
         if (from.empty()) return;
         try {
-            set_row(parameters, kParameterRow, added.id, read_row(from, original, kParameterRow, parameter_fields(), base_of(added, {&PartSources::parameters})), 0);
+            set_row(to, kParameterRow, row, read_row(from, original, kParameterRow, parameter_fields(), base_of(added, {&PartSources::parameters})), 0);
         } catch (const std::exception& error) {
             diagnostics_.push_back({"parameters_ignored", mod.manifest.id, error.what(), from});
         }
     };
-    for (const AddedForm& edited : edited_) define(edited);
-    for (const AddedForm& added : forms_) define(added);
+    for (const AddedForm& edited : edited_) define(edited, parameters, edited.id);
+    for (size_t i = 0; i < forms_.size(); ++i) rows_[i].parameters.resize(kParameterRow), define(forms_[i], rows_[i].parameters, 0);
     // How it follows up a hit: 8 rows for each profile, and the parameters say which profile. A form with its own gets a new one.
     constexpr size_t kPursuitTable = 22, kProfile = 128, kProfileAt = 141;
     Bytes& pursuits = tables.parts.at(kPursuitTable).data;
     const Bytes profiles = pursuits;
     for (const auto* list : {&edited_, &forms_})
         for (const AddedForm& added : *list) {
-            uint8_t& profile = parameters[added.id * kParameterRow + kProfileAt];
+            uint8_t& profile = list == &forms_ ? rows_[size_t(&added - forms_.data())].parameters[kProfileAt] : parameters[added.id * kParameterRow + kProfileAt];
             const size_t next = (pursuits.size() + kProfile - 1) / kProfile;
             Bytes own(kProfile);
             if (next > 255 || !change_row(added, "attack_pursuit", own, 0, profiles, kProfile, {}, profile)) continue;
@@ -522,19 +650,27 @@ void AddedCharacters::extend_fight_file(PackedFile& file) {
     Bytes rows(specials.begin() + 4, specials.end());
     const Bytes special = rows;
     grow(rows, kSpecialRow);
-    for (const AddedForm& added : forms_) set_row(rows, kSpecialRow, added.id, special, added.donor);
-    for (const auto* list : {&edited_, &forms_})
-        for (const AddedForm& added : *list) change_row(added, "resident_skill", rows, added.id * kSpecialRow, special, kSpecialRow, {}, added.donor);
+    for (const AddedForm& edited : edited_) change_row(edited, "resident_skill", rows, edited.id * kSpecialRow, special, kSpecialRow, {}, edited.donor);
+    for (size_t i = 0; i < forms_.size(); ++i) {
+        const AddedForm& added = forms_[i];
+        rows_[i].special.resize(kSpecialRow);
+        set_row(rows_[i].special, kSpecialRow, 0, special, added.donor);
+        change_row(added, "resident_skill", rows_[i].special, 0, special, kSpecialRow, {}, added.donor);
+    }
     specials.resize(4);
     specials.insert(specials.end(), rows.begin(), rows.end());
     Bytes& cancels = part_named(tables, "db_op_prm_resident_cancel_info", kGameCancelRows * kCancelRow).data;
     for (FormExtras& own : extras_) {
-        if (own.cancels.empty()) continue;
+        if (own.cancels.empty() || cancels.size() / kCancelRow > UINT8_MAX) continue;  // the moveset has a byte for it
         own.cancel_row = uint32_t(cancels.size() / kCancelRow);
         for (const uint16_t set : own.cancels) cancels.push_back(uint8_t(set >> 8)), cancels.push_back(uint8_t(set));
     }
-    add_transformers(part_named(tables, "db_op_prm_resident_transformer_i", kBaseCharacters * kTransformerRow).data);
+    Bytes& transformers = part_named(tables, "db_op_prm_resident_transformer_i", kBaseCharacters * kTransformerRow).data;
+    for (size_t i = 0; i < families_.size(); ++i) families_[i] = transformers[i * kTransformerRow];
+    grow(transformers, kTransformerRow);
     packed.data = pack(tables);
+    fight_head_.assign(packed.data.begin(), packed.data.begin() + ptrdiff_t(16 + tables.parts.size() * 48));
+    write_fight_tables(packed.data.data());
 }
 
 // The Skill List of the pause menu has two numbers of texts for each of 14 attacks, by character.
@@ -552,8 +688,8 @@ void AddedCharacters::read_move_lists(const PackedFile& file) {
         for (const AddedForm& added : *list) {
             Bytes own(kRow);
             if (!change_row(added, "move_list", own, 0, std::span(table).subspan(kHead, kBaseCharacters * kRow), kRow, move_list_fields(), added.attacks)) continue;
-            auto extras = std::ranges::find(extras_, added.id, &FormExtras::id);
-            if (extras == extras_.end()) extras = extras_.insert(extras_.end(), FormExtras{added.id});
+            auto extras = std::ranges::find(extras_, &added, &FormExtras::form);
+            if (extras == extras_.end()) extras = extras_.insert(extras_.end(), FormExtras{&added});
             for (size_t i = 0; i < extras->move_list.size(); ++i) extras->move_list[i] = read_u32(own, i * 4);
         }
 }
@@ -567,8 +703,8 @@ AddedFile AddedCharacters::find(const std::string& path) const {
     for (const std::string start : {"chara_up_chips_l_", "chara_up_chips_r_", "chara_", "character_face_", "effect_aura_type_", "se_chara_us_", "se_chara_jp_", "cv_", "versus_chara_"})
         if (!at && wanted.compare(name_at, start.size(), start) == 0) at = name_at + start.size();
     if (!at || wanted.size() < at + 3) return {};
-    const auto added = std::ranges::find(forms_, wanted.substr(at, 3), [](const AddedForm& form) { return std::to_string(form.id); });
-    if (added == forms_.end()) return {};
+    const AddedForm* const added = form(uint32_t(std::strtoul(wanted.substr(at, 3).c_str(), nullptr, 10)));
+    if (!added) return {};
     const auto game_file = [&](uint32_t number, size_t digits = 3) {
         std::string result = path;
         const std::string text = three_digits(number);
@@ -581,10 +717,10 @@ AddedFile AddedCharacters::find(const std::string& path) const {
     const Component component = last == 'i' ? Component::I : last == 'v' ? Component::V : Component::S;
     const auto number_after = [&](size_t from) { return uint32_t(std::strtoul(wanted.c_str() + from, nullptr, 10)); };
     const Form* const config = config_of(*added);
-    const uint32_t form = config ? config->id : added->form->number;
+    const uint32_t in_mod = config ? config->id : added->form->number;
     const auto local = [&](const std::function<bool(const AssetName&)>& same) -> fs::path {
         for (const LocalArchive& archive : added->form->mod->archives.archives)
-            if (archive.form == form && same(archive.name)) return archive.path;
+            if (archive.form == in_mod && same(archive.name)) return archive.path;
         return {};
     };
     const auto choose = [&](const fs::path& own, std::initializer_list<Part> parts) { return own.empty() ? game_file(base_of(*added, parts)) : AddedFile{own, {}}; };
@@ -606,7 +742,7 @@ AddedFile AddedCharacters::find(const std::string& path) const {
 
     if (last == 'v')
         for (const OwnPicture& own : pictures_)
-            if (own.id == added->id && !own.pixels.empty() && wanted.compare(name_at, at - name_at, own.prefix) == 0) return {own.pixels, {}};
+            if (own.form == added && !own.pixels.empty() && wanted.compare(name_at, at - name_at, own.prefix) == 0) return {own.pixels, {}};
 
     if (begins("battle\\character\\model\\")) {
         const bool damaged = wanted.compare(at + 3, 3, "_d_") == 0;
@@ -650,8 +786,8 @@ fs::path AddedCharacters::find_voice(const std::string& path, const std::string&
     const std::string wanted = lower(path);
     const size_t at = wanted.rfind("\\cv_");
     if (at == std::string::npos || wanted.size() < at + 7) return {};
-    const auto added = std::ranges::find(forms_, wanted.substr(at + 4, 3), [](const AddedForm& form) { return std::to_string(form.id); });
-    if (added == forms_.end()) return {};
+    const AddedForm* const added = form(uint32_t(std::strtoul(wanted.substr(at + 4, 3).c_str(), nullptr, 10)));
+    if (!added) return {};
     const std::string plain = game_name(name.substr(0, name.rfind('.')));
     const Form* const config = config_of(*added);
     const uint32_t number = config ? config->id : added->form->number;

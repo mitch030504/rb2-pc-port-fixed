@@ -5,6 +5,7 @@
 #include <span>
 #include <string>
 
+#include "../../PortNative/added_characters.h"
 #include "hook.h"
 
 constexpr uint32_t kUp = 0x1001, kDown = 0x2002, kLeft = 0x4004, kRight = 0x8008;  // directions, as the menus of this screen get them
@@ -23,8 +24,8 @@ bool ItemOpen(uint8_t* base, int item);
 // What the game may know of a character's forms while an added one is chosen directly: a record with that character alone. 0 at other times.
 uint32_t OneForm(uint8_t* base, uint32_t character);
 
-// In hooks.cpp. Shows a character, added or not, as the one under the cursor of a menu of this screen: its name and big picture.
-void ShowCharacter(PPCContext& ctx, uint8_t* base, uint32_t menu, uint32_t character);
-// The added form that a row of choices stands for, or 0.
-uint32_t GetAddedChoice(uint8_t* base, uint32_t row);
-void SetAddedChoice(uint8_t* base, uint32_t row, uint32_t form);
+// In hooks.cpp. Shows an added form as the one under the cursor of a menu of this screen: its name and big picture.
+void ShowCharacter(PPCContext& ctx, uint8_t* base, uint32_t menu, const rb2::modloader::AddedForm& form);
+// The added form that a row of choices stands for, or null.
+const rb2::modloader::AddedForm* GetAddedChoice(uint8_t* base, uint32_t row);
+void SetAddedChoice(uint8_t* base, uint32_t row, const rb2::modloader::AddedForm& form);

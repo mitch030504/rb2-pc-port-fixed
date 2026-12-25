@@ -30,6 +30,7 @@ int main(int argc, char** argv) try {
     }
     tables.parts[2] = {{}, "db_op_prm_resident_cancel_info.d", Bytes(15 * 64, 6)};
     tables.parts[3].name = "db_op_prm_resident_character_inf", tables.parts[11].name = "db_op_prm_resident_transformer_i";
+    for (size_t i = 0; i < 100; ++i) tables.parts[11].data[i * 33 + 2] = 100;  // no second body in their movements
     tables.parts[16] = {{}, "db_op_prm_resident_skill.dat", Bytes(4 + 100 * 92, 5)};
     const PackedFile before = tables;
     PackedFile file{1, 2048, {{{}, "operate_resident_param.pak", pack(tables)}}};
@@ -76,7 +77,7 @@ int main(int argc, char** argv) try {
         for (const auto& d : *list) std::printf("%s %s\n", d.status.c_str(), d.message.c_str());
 
     // The menus' table: which words of the rows differ from those of the character they come from.
-    PackedFile menus{1, 16, {{{}, "game_resident_character_param.dat", Bytes(100 * 56, 1)}, {{}, "game_resident_transformer_info.dat", Bytes(100 * 33, 1)}}};
+    PackedFile menus{1, 16, {{{}, "game_resident_character_param.dat", Bytes(100 * 56, 1)}, {{}, "game_resident_transformer_info.dat", Bytes(100 * 33, 100)}}};
     for (size_t i = 0; i < 100 * 56; ++i) menus.parts[0].data[i] = uint8_t(i / 56);
     PackedFile menu_file{1, 2048, {{{}, "game_resident_param_m.pak", pack(menus)}}};
     added.extend_menu_file(menu_file);
@@ -96,8 +97,8 @@ int main(int argc, char** argv) try {
     added.extend_attack_names(screen_file);
     const auto names = read_nested_file(read_nested_file(screen_file.parts.at(0).data).parts.at(0).data).parts;
     for (const AttackName& own : added.attack_names()) {
-        const uint32_t number = added.attack_name(own.id, own.attack);
-        std::printf("%u attack %u = text %u:", own.id, own.attack, number);
+        const uint32_t number = added.attack_name(own.form->id, own.attack);
+        std::printf("%u attack %u = text %u:", own.form->id, own.attack, number);
         const Bytes& text = names.at(number).data;
         for (size_t i = 0; i + 1 < text.size() && (text[i] || text[i + 1]); i += 2) std::printf(" %x", text[i] | text[i + 1] << 8);
         std::printf("\n");
@@ -144,7 +145,7 @@ int main(int argc, char** argv) try {
         for (const auto& form : list) {
             const FormExtras* const own = added.extras(form.id);
             if (!own) continue;
-            std::printf("%u extras: sounds", own->id);
+            std::printf("%u extras: sounds", own->form->id);
             for (const int32_t sound : own->transformation_sounds) std::printf(" %d", sound);
             for (const auto& [name, lines] : {std::pair{"intro", &own->intro}, {"victory", &own->victory}})
                 for (const auto& line : *lines) std::printf(", %s %u %u %u", name, line.opponent, line.line, line.order);
@@ -158,7 +159,7 @@ int main(int argc, char** argv) try {
         }
     added.convert_pictures(std::filesystem::path(argv[1]) / "Cache" / "AddedCharacters");
     for (const auto& own : added.pictures()) {
-        std::printf("picture %u %s", own.id, own.picture.filename().string().c_str());
+        std::printf("picture %u %s", own.form->id, own.picture.filename().string().c_str());
         if (!own.pixels.empty()) {
             const Bytes pixels = read_packed_file(own.pixels).parts.at(0).data;
             std::printf(" %zu bytes: %08x %08x %08x", pixels.size(), read_u32(pixels, 0), read_u32(pixels, 256), read_u32(pixels, pixels.size() - 4));

@@ -14,6 +14,7 @@
 #include "../../PortNative/patched_archive.h"
 #include "../../PortNative/paths.h"
 #include "../../PortNative/rb2mod_install.h"
+#include "hook.h"
 
 namespace fs = std::filesystem;
 namespace mods = rb2::modloader;
@@ -123,6 +124,11 @@ struct Added {
     mods::ModFolders folders;
     mods::CharacterRegistry registry;
     std::unique_ptr<mods::AddedCharacters> characters;
+    // The file with the tables for fights, when the forms do not have a number each.
+    mods::Bytes fight_file;
+    size_t fight_tables = 0;  // in it
+    fs::path fight_path;
+    bool fight_changed = false;
     std::vector<mods::Stage> stages;
     std::vector<fs::path> songs;
     mods::Props props;
@@ -199,6 +205,34 @@ mods::Bytes read_file(const fs::path& path) {
 const mods::ButtonIcons* GetButtonIcons() { return button_icons.get(); }
 mods::Bytes ReadProgressFile(uint32_t number) { return mods::read_archived_file(locate(game_files, "st_pack_progress_pt_x360.afs"), number); }
 const mods::AddedCharacters* GetAddedCharacters() { return added.characters.get(); }
+namespace {
+void write_fight_file() {
+    if (!added.fight_changed) return;
+    added.characters->write_fight_tables(&added.fight_file[added.fight_tables]);
+    mods::ModFileWriter out(added.fight_path, mods::any_protected(), added.fight_file.size());
+    if (!out.write(added.fight_file.data(), added.fight_file.size()) || !out.close()) REXLOG_WARN("mods: the fighters cannot be written into {}", mods::utf8(added.fight_path));
+    added.fight_changed = false;
+}
+// The game has the menus' tables all the time, and those for fights from the start of a fight to its end.
+void write_into_game(uint8_t* base) {
+    const auto word = [memory = Memory{base}](uint32_t at) { return at ? memory.get(at) : 0; };
+    if (const uint32_t resident = word(word(0x8264C2D0) + 16)) {
+        const uint32_t files = word((word(resident + 40) == 1 ? resident : word(resident + 12)) + 104);
+        if (!added.characters->write_menu_tables(base + word(files + 48) + word(word(files + 68) + 112))) REXLOG_WARN("mods: the menus' tables are not where they should be");
+    }
+    const uint32_t battle = word(0x8264C31C), fight = battle ? word(battle + 60) : 0, tables = fight ? word(fight) : 0;
+    if (tables) added.characters->write_fight_tables(base + tables);
+    added.fight_changed = true;
+}
+}  // namespace
+void SeatForMenu(uint8_t* base, std::span<const mods::AddedForm* const> forms) {
+    if (added.fight_tables && added.characters->seat(forms)) write_into_game(base);
+}
+void SeatForFight(uint8_t* base, std::span<const mods::AddedForm* const> forms, std::span<const uint32_t> others) {
+    if (!added.fight_tables) return;
+    if (added.characters->seat_fight(forms, others)) write_into_game(base);
+    write_fight_file();
+}
 const std::vector<mods::Stage>& GetStages() { return added.stages; }
 const std::vector<fs::path>& GetSongs() { return added.songs; }
 const mods::Props& GetProps() { return added.props; }
@@ -260,6 +294,12 @@ std::shared_ptr<IFileSystemProvider> FindMods(const fs::path& game, const fs::pa
         };
         by_number["boot"][kMenuFile] = write_tables(mods::read_archived_file(locate(game, boot_file), kMenuFile), cache, "menu.pak", &mods::AddedCharacters::extend_menu_file);
         by_number["battle_others"][kFightFile] = write_tables(fight_file("operate_resident_param", kFightFile), cache, "fight.pak", &mods::AddedCharacters::extend_fight_file);
+        if (added.characters->forms().size() > mods::AddedCharacters::kSeats) {
+            added.fight_path = cache / "fight.pak";
+            added.fight_file = read_file(added.fight_path);
+            for (uint32_t i = 0; i < mods::read_u32(added.fight_file, 8); ++i)
+                if (std::string_view(reinterpret_cast<const char*>(&added.fight_file.at(16 + i * 48 + 16)), 32).starts_with("operate_resident_param")) added.fight_tables = mods::read_u32(added.fight_file, 16 + i * 48);
+        }
         if (!added.characters->attack_names().empty())
             for (const std::string language : {"DE", "FR", "IT", "JP", "SP", "US"}) {
                 const std::string name = "battle_screen_main_" + language + "_m";
@@ -271,7 +311,10 @@ std::shared_ptr<IFileSystemProvider> FindMods(const fs::path& game, const fs::pa
         collect_files();
         for (const auto& d : added.characters->diagnostics()) REXLOG_INFO("mods: {} {}: {}", d.status, d.mod, d.message);
         for (const auto& form : added.characters->forms())
-            REXLOG_INFO("mods: {} {} is character {}, chosen with the base game's {}", form.name, form.form_name, form.id, form.donor);
+            {
+            if (form.id >= mods::AddedCharacters::kFirst) REXLOG_INFO("mods: {} {} is character {}, chosen with the base game's {}", form.name, form.form_name, form.id, form.donor);
+            else REXLOG_INFO("mods: {} {} gets a number when it is chosen, with the base game's {}", form.name, form.form_name, form.donor);
+        }
     } catch (const std::exception& error) {
         REXLOG_WARN("mods: the added characters are left out: {}", error.what());
         added.characters.reset();

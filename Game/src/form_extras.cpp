@@ -49,9 +49,8 @@ void Transform(PPCContext& __restrict ctx, uint8_t* base) {
     transform.game(ctx, base);
     transforming = before;
     // Back in its first form nothing of the others stays.
-    const auto& forms = GetAddedCharacters()->forms();
-    const uint32_t to = memory.get(fighter + Fighter::kDestination) - AddedCharacters::kFirst, from = started_as[side] - AddedCharacters::kFirst;
-    if (message == 1 && to < forms.size() && from < forms.size() && from != to && forms[to].form->index == 0) memory.set(fighter + Fighter::kEffect, 0);
+    const auto *const to = GetAddedCharacters()->form(memory.get(fighter + Fighter::kDestination)), *const from = GetAddedCharacters()->form(started_as[side]);
+    if (message == 1 && to && from && from != to && to->form->index == 0) memory.set(fighter + Fighter::kEffect, 0);
     for (const uint32_t one : changed)
         if (one && memory.get(one + Fighter::kLoops) == 3) memory.set(one + Fighter::kLoops, 4);
 }

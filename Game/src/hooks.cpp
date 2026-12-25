@@ -47,8 +47,7 @@ namespace {
 
 const rb2::modloader::AddedForm* added_form(uint32_t id) {
     const auto* added = GetAddedCharacters();
-    const uint32_t place = id - rb2::modloader::AddedCharacters::kFirst;
-    return added && place < added->forms().size() ? &added->forms()[place] : nullptr;
+    return added ? added->form(id) : nullptr;
 }
 
 constexpr uint32_t kCharacterArchive = 1;
@@ -250,7 +249,7 @@ struct Strip {
     static constexpr uint32_t kSelection = 48, kInput = 52, kPlayer = 56, kState = 60, kScreen = 20, kOpen = 92, kCursor = 96, kForms = 132;
 };
 Hook form_under_cursor{0x822B43B0, nullptr};
-std::array<uint32_t, 2> chosen{};  // by both players: the number of an added form, or 0
+std::array<const rb2::modloader::AddedForm*, 2> chosen{}, shown{};  // by both players and for them: an added form, or null
 
 std::string song_name(const Memory& memory, uint32_t at);
 // Shows a character's name: (what in, character). Then all names are there, for Tag Team.
@@ -266,9 +265,19 @@ void ShowName(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook show_name{0x82377DE8, ShowName};
 
-void show(PPCContext& ctx, uint8_t* base, uint32_t strip, uint32_t character) {
+// Shows a character of the base game, or if there is one the added form.
+void show(PPCContext& ctx, uint8_t* base, uint32_t strip, uint32_t character, const rb2::modloader::AddedForm* form = nullptr) {
     const Memory memory{base};
-    const auto* form = added_form(character);
+    const uint32_t player = memory.get(strip + Strip::kPlayer);
+    if (player < shown.size()) shown[player] = form;
+    if (form) {
+        std::vector<const rb2::modloader::AddedForm*> forms{form};
+        for (const auto* const list : {&shown, &chosen})
+            for (const auto* const other : *list)
+                if (other) forms.push_back(other);
+        SeatForMenu(base, forms);
+        character = form->id;
+    }
     const uint32_t names = memory.get(memory.get(memory.get(strip + Strip::kScreen) + 64) + 88);
     call(show_name, ctx, base, {names, form ? form->donor : character});
     if (form) {
@@ -307,23 +316,71 @@ Hook take_picture{0x82377890, TakePicture};
 // What a player chose is a row of 20 bytes: flags, character, form... The game copies it whole, so the added form goes with it in
 // a part of the flags that the game does not use.
 constexpr uint32_t kAddedShift = 16, kAddedMask = 0x7Fu << kAddedShift;
+// What these bits stand for; 0 is nobody. As long as every form has a number of its own, it is that one, also in a saved replay.
+std::array<const rb2::modloader::AddedForm*, (kAddedMask >> kAddedShift) + 1>& in_rows() {
+    static auto forms = [] {
+        std::array<const rb2::modloader::AddedForm*, (kAddedMask >> kAddedShift) + 1> all{};
+        for (uint32_t id = 0; id < all.size(); ++id) all[id] = added_form(id);
+        return all;
+    }();
+    return forms;
+}
 uint32_t selection_rows(const Memory& memory) { return memory.get(0x8264C39C); }
+
+uint32_t bits_for(const Memory& memory, const rb2::modloader::AddedForm* form) {
+    if (!form) return 0;
+    static size_t next = 0;
+    auto& known = in_rows();
+    size_t place = size_t(std::ranges::find(known, form) - known.begin());
+    if (place == known.size()) {
+        constexpr uint32_t kRows = 18;  // both teams, or 16 for a tournament, and two choices
+        const auto taken = [&](size_t one) {
+            for (uint32_t row = selection_rows(memory) + 16, end = row + kRows * 20; row < end; row += 20)
+                if ((memory.get(row) & kAddedMask) >> kAddedShift == one) return true;
+            return false;
+        };
+        do next = next + 1 == known.size() ? 1 : next + 1;
+        while (taken(next));
+        known[place = next] = form;
+    }
+    return uint32_t(place) << kAddedShift;
+}
+
+// The members of both teams get numbers in the game, the first ones first.
+void seat_teams(uint8_t* base) {
+    if (!GetAddedCharacters()) return;
+    const Memory memory{base};
+    std::vector<const rb2::modloader::AddedForm*> forms;
+    std::vector<uint32_t> others;
+    for (uint32_t member = 0; member < 5; ++member)
+        for (const uint32_t side : {0, 1}) {
+            const uint32_t row = selection_rows(memory) + 16 + (side * 5 + member) * 20, character = memory.get16(row + 4);
+            const auto* const form = GetAddedChoice(base, row);
+            if (form && form->donor == character) forms.push_back(form);
+            else others.push_back(character);
+        }
+    SeatForFight(base, forms, others);
+    for (const auto* const form : forms) NameFighter(form->id, form->name);
+}
 
 // The versus screen loads the same pictures as the select screen, but asks for the character that the added form is based on.
 bool after_map_select = false;
 
-// Loads that picture: (loader, 0 for the left and 1 for the right side, character...). From 100 up it would always be the left one, and
+// Loads that picture: (loader, 0 for the left and 1 for the right side, or for teams 0..9 for the members, character...). From 100 up it would always be the left one, and
 // the game has such files itself: 100 + a character is for Power Battle. So the number goes in as a negative one, and FindFile gets
 // "chara_up_chips_r_-101_m.pak".
 extern Hook load_picture;
 void LoadPicture(PPCContext& __restrict ctx, uint8_t* base) {
     const Memory memory{base};
-    if (after_map_select && ctx.r4.u32 < 2)
-        for (uint32_t row = selection_rows(memory) + 16 + ctx.r4.u32 * 100, end = row + 100; row < end; row += 20)
-            if (const auto* form = added_form((memory.get(row) & kAddedMask) >> kAddedShift); form && form->donor == ctx.r5.u32 && memory.get16(row + 4) == form->donor) {
+    const bool teams = memory.get(ctx.r3.u32 + 44);
+    if (after_map_select && ctx.r4.u32 < (teams ? 10 : 2)) {
+        seat_teams(base);
+        for (uint32_t row = selection_rows(memory) + 16 + ctx.r4.u32 * (teams ? 20 : 100), end = row + (teams ? 20 : 100); row < end; row += 20)
+            if (const auto* form = GetAddedChoice(base, row); form && form->donor == ctx.r5.u32 && memory.get16(row + 4) == form->donor) {
                 ctx.r5.u64 = form->id;
                 break;
             }
+    }
     if (added_form(ctx.r5.u32)) ctx.r5.s64 = -int64_t(ctx.r5.u32);
     load_picture.game(ctx, base);
 }
@@ -356,9 +413,9 @@ void StripOpen(PPCContext& __restrict ctx, uint8_t* base) {
 Hook strip_open{0x822B3B30, StripOpen};
 
 // Some fights only allow a group of characters. The game asks that for the character an added form is based on; the mod can say more.
-bool allowed(const Memory& memory, uint32_t id) {
+bool allowed(const Memory& memory, const rb2::modloader::AddedForm& form) {
     const uint32_t rows = selection_rows(memory), rule = memory.get(rows + 392);
-    const auto* const own = GetAddedCharacters()->extras(id);
+    const auto* const own = GetAddedCharacters()->extras(form);
     return !own || !(memory.get(rows) & 0x4000) || rule > 10 || own->rules >> rule & 1;
 }
 
@@ -372,16 +429,16 @@ void StripUpdate(PPCContext& __restrict ctx, uint8_t* base) {
         const uint32_t input = memory.get(strip + Strip::kInput), buttons = memory.get(input + 16);
         const bool up = buttons & 0x1001, down = buttons & 0x2002, other = memory.get(input + 20) || memory.get(input + 24);
         const int32_t character = int32_t(call(form_under_cursor, ctx, base, {strip}));
-        if (memory.get(input + 24) && chosen[player] && character >= 0) chosen[player] = 0, show(ctx, base, strip, uint32_t(character));  // back to the grid
+        if (memory.get(input + 24) && chosen[player] && character >= 0) chosen[player] = nullptr, show(ctx, base, strip, uint32_t(character));  // back to the grid
         if (up != down && !other && character >= 0) {
-            std::vector<uint32_t> choices{uint32_t(character)};
+            std::vector<const rb2::modloader::AddedForm*> choices{nullptr};  // the first is the game's own
             for (const auto& form : added->forms())
-                if (form.donor == uint32_t(character) && allowed(memory, form.id)) choices.push_back(form.id);
+                if (form.donor == uint32_t(character) && allowed(memory, form)) choices.push_back(&form);
             if (choices.size() > 1) {
                 const size_t now = chosen[player] ? size_t(std::ranges::find(choices, chosen[player]) - choices.begin()) % choices.size() : 0;
                 const size_t next = (now + (down ? 1 : choices.size() - 1)) % choices.size();
-                chosen[player] = next ? choices[next] : 0;
-                show(ctx, base, strip, choices[next]);
+                chosen[player] = choices[next];
+                show(ctx, base, strip, uint32_t(character), choices[next]);
                 call(move_sound, ctx, base, {strip});
                 return;
             }
@@ -394,7 +451,7 @@ Hook strip_update{0x822B36C8, StripUpdate};
 // Another form, or the strip opens.
 extern Hook strip_move;
 void StripMove(PPCContext& __restrict ctx, uint8_t* base) {
-    if (const uint32_t player = Memory{base}.get(ctx.r3.u32 + Strip::kPlayer); player < chosen.size()) chosen[player] = 0;
+    if (const uint32_t player = Memory{base}.get(ctx.r3.u32 + Strip::kPlayer); player < chosen.size()) chosen[player] = nullptr;
     strip_move.game(ctx, base);
 }
 Hook strip_move{0x822B41E8, StripMove};
@@ -403,7 +460,7 @@ extern Hook strip_confirm;
 void StripConfirm(PPCContext& __restrict ctx, uint8_t* base) {
     const Memory memory{base};
     const uint32_t player = memory.get(ctx.r3.u32 + Strip::kPlayer), row = selection_rows(memory) + 336 + player * 20;
-    if (player < chosen.size()) memory.set(row, (memory.get(row) & ~kAddedMask) | chosen[player] << kAddedShift);
+    if (player < chosen.size()) memory.set(row, (memory.get(row) & ~kAddedMask) | bits_for(memory, chosen[player]));
     strip_confirm.game(ctx, base);
 }
 Hook strip_confirm{0x822B3F98, StripConfirm};
@@ -415,7 +472,10 @@ void EnterFight(PPCContext& __restrict ctx, uint8_t* base) {
     const uint32_t row = selection_rows(memory) + 16 + (ctx.r5.u32 * 5 + ctx.r6.u32) * 20;
     const uint32_t flags = memory.get(row);
     const uint16_t character = memory.get16(row + 4), form = memory.get16(row + 6);
-    const auto* added = added_form((flags & kAddedMask) >> kAddedShift);
+    const auto* added = GetAddedChoice(base, row);
+    // The rows of a tournament are not teams, see MakeFighters.
+    if (!memory.get(0x8264C3B8)) seat_teams(base);
+    else if (added) SeatForFight(base, {&added, 1}, {});
     if (!added || added->donor != character) return enter_fight.game(ctx, base);
     memory.set(row, flags & ~kAddedMask);
     memory.set16(row + 4, uint16_t(added->id));
@@ -1146,12 +1206,9 @@ Hook* const all[] = {&time_zone, &name_texts, &after_characters, &console_memory
 
 }  // namespace
 
-void ShowCharacter(PPCContext& ctx, uint8_t* base, uint32_t menu, uint32_t character) { show(ctx, base, menu, character); }
-uint32_t GetAddedChoice(uint8_t* base, uint32_t row) {
-    const uint32_t form = (Memory{base}.get(row) & kAddedMask) >> kAddedShift;
-    return added_form(form) ? form : 0;
-}
-void SetAddedChoice(uint8_t* base, uint32_t row, uint32_t form) { Memory{base}.set(row, (Memory{base}.get(row) & ~kAddedMask) | form << kAddedShift); }
+void ShowCharacter(PPCContext& ctx, uint8_t* base, uint32_t menu, const rb2::modloader::AddedForm& form) { show(ctx, base, menu, form.donor, &form); }
+const rb2::modloader::AddedForm* GetAddedChoice(uint8_t* base, uint32_t row) { return in_rows()[(Memory{base}.get(row) & kAddedMask) >> kAddedShift]; }
+void SetAddedChoice(uint8_t* base, uint32_t row, const rb2::modloader::AddedForm& form) { Memory{base}.set(row, (Memory{base}.get(row) & ~kAddedMask) | bits_for({base}, &form)); }
 
 void ShowNames(const PPCContext& ctx, uint8_t* base, uint32_t object, uint32_t entry) {
     PPCContext own = ctx;

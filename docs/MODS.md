@@ -21,6 +21,7 @@ that is not in the form folder is taken from the mod's folder, for all forms.
 | `resident_skill.json`, form folder | The 92 bytes of the special skill; `source_id` is a character |
 | `Resident/<table>/<row>.json` or `.bin`, form folder | Changes a row of a table that all fighters share, see [Tables of the fight](#tables-of-the-fight) |
 | `start_voice`, `arrival_voice`, `start_face`, `arrival_face` | In a branch of `transformer` in `character.json`. `false` leaves out the game's own line or expression |
+| `transformer.partner_id` in `character.json` | Who is seen halfway through movements such as Frieza's. Without it, whoever the form turns into |
 | `transformer.fusion` in `character.json` | Fusions with and into characters of mods; the partner has to be in the team, in any of its forms |
 | `presets`, `selection_rules` in `character.json` | Attacks and items of the four sets, items 0 to 377; sets 2 to 4 are used when the player chose one for the character it is based on. `category_mask` limits in which restricted selections it may be chosen |
 | `costume_names` in `character.json` | In a form: `{"1": "Turtle Gi"}` shows that name in place of "Costume 1" on the select screen, up to 64 characters |
@@ -137,7 +138,9 @@ with this project. It was tested with stand-ins made from Raging Blast 2's own f
 | `content/rb1/shaders/000022__db_font_pad_PS3_s.zpak`, or `Modloader/Shaders/RB1/db_font_pad_PS3_s.zpak` | The first game's way of drawing characters. A form of a character asks for it for each costume, in fights: `"costume_shaders": {"1": "rb1"}` |
 
 A form with `"select_tab": "RB1"` comes before the other added characters on the select screen, in a tab of its own in the Sparking! ZERO look. With
-such a form installed, PC Settings has a third look, Raging Blast 1, which opens on these characters. All mods together can add 27 forms.
+such a form installed, PC Settings has a third look, Raging Blast 1, which opens on these characters. Any number of forms can be installed. The game itself has
+room for 27 at a time: with more, they go to the ones that are shown, chosen or in the fight. So one character can have 27 forms at most, a fight
+with full teams may not have room for everything that all of them can turn into, and a saved replay may show the base game's character instead.
 
 ## New stages
 

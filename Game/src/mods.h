@@ -2,6 +2,7 @@
 #pragma once
 #include <filesystem>
 #include <memory>
+#include <span>
 
 #include <rex/filesystem/file_system_provider.h>
 
@@ -22,6 +23,9 @@ const rb2::modloader::ButtonIcons* GetButtonIcons();
 rb2::modloader::Bytes ReadProgressFile(uint32_t number);
 // After FindMods. Null when no mod adds a character that can be used.
 const rb2::modloader::AddedCharacters* GetAddedCharacters();
+// Gives these forms numbers in the game, for its menus or for a fight, where `others` are the base game's characters: see AddedCharacters::seat().
+void SeatForMenu(uint8_t* base, std::span<const rb2::modloader::AddedForm* const> forms);
+void SeatForFight(uint8_t* base, std::span<const rb2::modloader::AddedForm* const> forms, std::span<const uint32_t> others);
 // After FindMods. The shaders of characters from the player's own Raging Blast 1, or empty.
 const rb2::modloader::Bytes& GetFirstGameShaders();
 // The files of added characters and stages are behind the archive of characters. The game gets numbers for them that go on from the archive's last one.
