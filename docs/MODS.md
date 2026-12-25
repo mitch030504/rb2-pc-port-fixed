@@ -61,11 +61,11 @@ anywhere in the mod. This was made from the original's reader; it was not tried 
 | File | What this port does with it |
 |---|---|
 | `.xv2face` | Moves the bones of the face for each picture of the eyes and the mouth, in fights. A costume without one takes that of another costume, if its model has all the bones |
-| `.szface` | Moves the vertices of the face in fights: for the eyes and the mouth that the game shows, and with bones of the face. `chara_304.szface` is for all costumes without one of their own |
+| `.szface` | Moves the vertices of the face in fights: for the eyes and the mouth that the game shows, with bones of the face, and by its tracks in intros; the eyes of version 4 follow the opponent. `chara_304.szface` is for all costumes without one of their own |
 | `.xv2char` | Is turned into a model of the game when the game starts, and shown in place of the normal one. Torn clothes without a file of their own show the whole ones. See below for what is lost |
 | `Forms/304_name/costume_glow.json` | `{"no_glow": [1, 3]}`: costumes 1 and 3 of form 304 do not glow in fights |
 | `Forms/304_name/tail_physics.json` | The bones `TAIL1`, `TAIL2`... of form 304 swing in fights. As in the original only words in the file count: `daima` and `ape` or `oozaru` are two other kinds of tail |
-| `Forms/304_name/sz_physics.json` | The chains of bones in its `nodes` swing in fights, by the numbers of Sparking! ZERO. A chain with `"tail": true` is taken instead of `tail_physics.json`. Giants (`hit_box` 2 or more) keep the game's own movement in both kinds, as in the original. `rigs`, `wind`, `snake` and the original's extra steps for skirts are not supported; the log says so for the first three |
+| `Forms/304_name/sz_physics.json` | The chains of bones in its `nodes` swing in fights, by the numbers of Sparking! ZERO. A chain with `"tail": true` is taken instead of `tail_physics.json`. Giants (`hit_box` 2 or more) keep the game's own movement in both kinds, as in the original. Its `rigs` turn helper bones by others before that |
 | `.xv2anim` | Beside an `.xv2char`: its own animations, each shown while the game plays the one that it is named after |
 | `.szchar` | A model from Sparking! ZERO, shown like an `.xv2char`. Its own animations are played too |
 | `.szshade` | The normal model with the colours of Sparking! ZERO for the meshes that the file names |
@@ -77,11 +77,19 @@ A costume uses one of `.szchar`, `.szshade`, `.xv2char` and `.utfur`, the first 
 A chain in `sz_physics.json` has `root` (a bone; all below it belong to the chain, but for those in `exclude`), and may have `damping`, `stiffness`, `radius`, `limit_angle`,
 `world_damping_location`, `world_damping_rotation` (each times its list of numbers from root to tip in `curves`, if there is one), `gravity`, `dummy_bone_length`,
 `teleport_distance`, `teleport_rotation`, `depth_rate`, `depth_rate_offset`, `strength`, `collide_from_depth`, and `spheres`, `capsules` and `planes` on other bones that stop it. Lengths are in metres,
-angles in degrees. The original also gives tails to forms 233, 234 and 238 without such a file; this port does not.
+angles in degrees. `wind` moves a chain with `"tail": true` by its own `curves`, faster while the fighter charges; with `"snake": true` the curves go along the tail.
+A chain is a skirt with `"cloth": true` or a root whose name starts with `SKT`: those lie round the body in the order of their names, and legs do not go through.
+
+For all chains of the file: `margin` (added to what stops them), `margin_caps` (the most of it, by bone), `radii` (by bone), `segments` (what lies between
+two bones is stopped too), `whole_thighs`, `back_angle_after`, `skirt_passes` (up to 16) and `ring_stretch` (how far apart neighbours of a skirt may get, 1 is as they are at rest).
+
+Forms 233, 234 and 238 swing their tails without such a file, as in the original.
+
+This, the rigs and the tracks of `.szface` were made from the original's reader and tried with files made for the test only: no real file was at hand.
 
 An `.szface` says by number which vertices it moves, so it only fits the model that it was made for: the `_i` file of that costume. One that asks for more than
-the file has is ignored; the log says so. Not supported are its tracks for intros and eyes that follow the opponent (version 4). Two fighters
-with the same model also share the face.
+the file has is ignored; the log says so. Two fighters with the same model also share the face. Its first track plays in the intro. In the original it ends
+at once there, because its check only knows the actions of skills; its other code for intros shows that this was not meant, so here it goes on.
 
 The original draws an `.xv2char` with the shaders of Xenoverse 2 that are in it. This port cannot run those, so it draws the model like the game's own
 characters: with their light and shadow, their outlines, and the first picture of each material. What is different or lost:
@@ -244,13 +252,13 @@ Beside the game's own kinds of events, these work, for either player:
 | 33 | | Sound of the character's own bank, in the intro too |
 | 47 | | 0 hides the props of both players, 1 shows them again. A prop that comes within 5 seconds after is hidden too |
 | 49 | | 1 turns the fighter's second look on and 0 off, seconds it takes (0 to 10) |
+| 50 | | Number of a track of the fighter's `.szface`, which starts |
+| 52 | | The voice of the intro starts now. With a track for the intro it waits for this event, and is not heard without it, as in the original |
 
 The second look is in the model itself, by name: while it is on, a material `BODY` looks like the material `BODY#alt`, and a picture `body.tga` like
 `body.tga#alt`. `body.tga#fade` is the other way round: at first it shows `body.tga`, then itself. Pictures only change into one of the same size and
-format; they do it in small blocks. The glow that the original adds to a `#fade` picture is left out. This is made from the original's reader and was
+format; they do it in small blocks. While it is on, the changed materials glow in a pulse. This is made from the original's reader and was
 tried with a model made for the test, not with one of a real mod.
-
-Kinds 50 and 52 are left out: they need the tracks of an `.szface` file, which this port does not play.
 
 A movement with a camera of its own (track kind 1 or 2, as the game's films have it) is seen through that camera in every attack and in the intro, and the camera shakes
 with the attack. Auras are not drawn then, and in the first steps of an attack the opponent is not either.

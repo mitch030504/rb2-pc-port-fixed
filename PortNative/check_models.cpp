@@ -51,28 +51,84 @@ static void swing(const SwingChain& chain) {
     std::vector<Placed> local(1);
     for (const std::string name : {"A", "TAIL"})
         for (int i = 1; i <= 5; ++i) {
-            bones.push_back({name + std::to_string(i), i == 1 ? 0 : int(bones.size()) - 1, i == 1 ? 1 : .2f});
             local.push_back({.place = i == 1 ? Vec3{0, 1, 0} : Vec3{0, 0, .2f}});
+            bones.push_back({name + std::to_string(i), i == 1 ? 0 : int(bones.size()) - 1, local.back()});
         }
-    Swing swing(chain, bones);
+    Swings swing({.chains = {&chain}}, bones);
     std::printf("swing %s:", chain.root.c_str());
-    if (swing.empty()) return void(std::puts(" no bones"));
-    const std::vector<Placed> pose = place_bones(local, bones);
+    if (!swing.count()) return void(std::puts(" no bones"));
     float stretched = 0;
     for (int step = 0; step <= 1000; ++step) {
-        swing.step(pose, {.place = {float(std::min(step, 60)) * .05f, 0, 0}});
+        const Placed model{.place = {float(std::min(step, 60)) * .05f, 0, 0}};
         std::vector<Placed> moved = local;
-        swing.apply(pose, moved);
+        swing.move(moved, &model, step > 500 ? 0x37 : -1);  // stands and charges
         moved = place_bones(moved, bones);
         const auto last = [&](const std::vector<Placed>& all) { return all[chain.root.starts_with("TAIL") ? 10 : 5].place; };
         for (size_t i = 1; i < bones.size(); ++i) {
             const Vec3 &a = moved[i].place, &b = moved[size_t(bones[i].parent)].place;
-            stretched = std::max(stretched, std::abs(std::hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) - bones[i].length));
+            stretched = std::max(stretched, std::abs(std::hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) - std::hypot(local[i].place[0], local[i].place[1], local[i].place[2])));
             if (!std::isfinite(a[0] + a[1] + a[2])) stretched = INFINITY;
         }
         if (step == 60 || step == 1000) std::printf(" %.2f %.2f %.2f", last(moved)[0] + 0., last(moved)[1] + 0., last(moved)[2] + 0.);
     }
     std::puts(stretched < 1e-3f ? "" : " STRETCHED");
+}
+
+// All chains of a file on a made-up model that stands: two thighs, four strands of a skirt round them and a tail behind. It lifts its left leg to the
+// front and then to the back, goes a step to the side with its body and then stands on the ground again. Prints how near the skirt came to that leg each
+// time, how far neighbours in the skirt came apart, where the end of the tail is, and how far the skirt is from its pose before and after the end.
+static void dance(const SwingFile& file) {
+    std::vector<SwingBone> bones{{"HIPS", -1, {.place = {0, 1, 0}}}};
+    const auto add = [&](const std::string& name, int parent, Vec3 place) { return bones.push_back({name, parent, {.place = place}}), int(bones.size()) - 1; };
+    const int thigh = add("THIGH_L", 0, {.1f, 0, 0}), knee = add("CALF_L", thigh, {0, -.4f, 0});
+    add("CALF_R", add("THIGH_R", 0, {-.1f, 0, 0}), {0, -.4f, 0});
+    std::vector<std::vector<int>> strands;
+    for (const auto& [name, x, z] : {std::tuple("FR", 0.f, .2f), {"LT", .3f, 0.f}, {"BK", 0.f, -.2f}, {"RT", -.3f, 0.f}}) {
+        std::vector<int>& strand = strands.emplace_back();
+        for (int i = 1; i <= 4; ++i) strand.push_back(add("SKT_" + std::string(name) + "_01_" + std::to_string(i), i == 1 ? 0 : strand.back(), i == 1 ? Vec3{x, 0, z} : Vec3{0, -.1f, 0}));
+    }
+    int tail = 0;
+    for (int i = 1; i <= 3; ++i) tail = add("TAIL" + std::to_string(i), tail, {0, 0, -.2f});
+    SwingParts all{.chains = {}, .rigs = file.rigs};
+    for (const SwingChain& chain : file.chains) all.chains.push_back(&chain);
+    Swings swings(all, bones);
+    std::vector<Placed> local, moved;
+    for (const SwingBone& bone : bones) local.push_back(bone.rest);
+    const Placed model;
+    const auto far = [](const Vec3& a, const Vec3& b) { return std::hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); };
+    float nearest = 9, apart = 0;
+    const auto step = [&](int action) {
+        moved = local, swings.move(moved, &model, action), moved = place_bones(moved, bones);
+        const Vec3 &a = moved[size_t(thigh)].place, &b = moved[size_t(knee)].place;
+        for (size_t s = 0; s < strands.size(); ++s)
+            for (size_t i = 1; i < strands[s].size(); ++i) {
+                const Vec3 &at = moved[size_t(strands[s][i])].place, &next = moved[size_t(strands[(s + 1) % strands.size()][i])].place;
+                apart = std::max(apart, far(at, next));
+                for (int part = 0; part <= 20; ++part) nearest = std::min(nearest, far(at, {std::lerp(a[0], b[0], part / 20.f), std::lerp(a[1], b[1], part / 20.f), std::lerp(a[2], b[2], part / 20.f)}));
+            }
+    };
+    const auto lift = [&](int from, int to) {
+        nearest = 9;
+        for (int i = from; i != to; i += to > from ? 1 : -1) {
+            const float angle = float(i) * 3.14159265f / 180, c = std::cos(angle), s = std::sin(angle);
+            local[size_t(thigh)].axes = {{{1, 0, 0}, {0, c, -s}, {0, s, c}}};
+            step(5);
+        }
+        return nearest;
+    };
+    const float front = lift(0, 90), back = (lift(90, 0), lift(0, -90));
+    for (int i = 0; i < 10; ++i) local[0].place[0] += .02f, step(5);
+    const Vec3 end = moved[size_t(tail)].place;
+    const auto far_off = [&] {
+        float off = 0;
+        const std::vector<Placed> pose = place_bones(local, bones);
+        for (const auto& strand : strands)
+            for (const int bone : strand) off = std::max(off, far(moved[size_t(bone)].place, pose[size_t(bone)].place));
+        return off;
+    };
+    const float before = far_off();
+    for (int i = 0; i < 12; ++i) step(0);
+    std::printf("dance: leg %.3f %.3f apart %.3f tail %.3f %.3f %.3f off %.3f %.3f\n", front, back, apart, end[0] + 0., end[1] + 0., end[2] + 0., before, far_off());
 }
 
 // Shapes on a made-up model of three bones that stands somewhere, turned: the second (the jaw) turns and sinks, the third (a lid) turns.
@@ -86,9 +142,9 @@ static void show(const FaceShapes& face) {
     for (const auto& is : cases) {
         const Placed bones[] = {turned(90, {5, 1, 2}), {turned(90 + is.jaw, {}).axes, {5, 1, 3 - is.jaw / 100}}, turned(is.lid, {})};
         std::printf("shapes %u %u %g %g:", is.eye, is.mouth, is.jaw, is.lid);
-        std::vector<float> kept, now = face.show(bones, is.eye, is.mouth, kept);
+        std::vector<float> kept, now = face.show(bones, is.eye, is.mouth, kept, {});
         for (const float part : now) std::printf(" %g", std::round(part * 1000) / 1000);
-        for (int i = 0; i < 100; ++i) now = face.show(bones, is.eye, is.mouth, kept);
+        for (int i = 0; i < 100; ++i) now = face.show(bones, is.eye, is.mouth, kept, {});
         std::printf(" then");
         for (const float part : now) std::printf(" %g", std::isfinite(part) ? std::round(part * 1000) / 1000 : 999);
         std::puts("");
@@ -97,6 +153,36 @@ static void show(const FaceShapes& face) {
         for (const auto& look : face.looks) {
             const auto to = FaceShapes::look_at(picture, look, {.75f, .5f});
             std::printf("look %g %g\n", to[0], to[1]);
+        }
+    if (face.looks.empty()) return;
+    // The eyes: an opponent in front, 20 degrees to the side and up, far to the side, behind, none. Then a bone of the eye that turns.
+    const auto see = [&](const char* what, std::span<const Placed> bones, FaceShapes::Play& play, const std::optional<Vec3>& at) {
+        std::array<float, 6> first = face.look(bones, 0, 0, play, at), last{};
+        for (int i = 0; i < 100; ++i) last = face.look(bones, 0, 0, play, at);
+        std::printf("%s:", what);
+        for (const auto* const look : {&first, &last})
+            for (const float number : *look) std::printf(" %g", std::isfinite(number) ? std::round(number * 1000) / 1000 + 0. : 999);
+        std::puts("");
+    };
+    const Placed still[] = {turned(0, {5, 1, 2}), turned(0, {5, 1, 3}), turned(0, {})}, rolled[] = {still[0], turned(90, {5, 1, 3}), still[2]};
+    const float aside = std::tan(20 * 3.14159265f / 180) * 10;
+    if (face.follow) {
+        for (const auto& [name, at] : std::initializer_list<std::pair<const char*, std::optional<Vec3>>>{
+                 {"eyes front", Vec3{5, 1, 12}}, {"eyes aside", Vec3{5 + aside, 1, 12}}, {"eyes up", Vec3{5, 1 + aside, 12}}, {"eyes far", Vec3{25, 1, 3}}, {"eyes behind", Vec3{6, 1, -8}}, {"eyes alone", {}}}) {
+            FaceShapes::Play play;
+            see(name, still, play, at);
+        }
+        FaceShapes::Play play;
+        see("eyes roll", rolled, play, {});
+    }
+    for (int track = 0; track < int(face.tracks.size()); ++track)
+        for (const uint32_t frame : {0u, 1u, 9u}) {
+            FaceShapes::Play play{.track = track, .frame = frame};
+            std::vector<float> kept;
+            std::printf("track %u at %u:", face.tracks[size_t(track)].id, frame);
+            for (const float part : face.show(still, 0, 0, kept, play)) std::printf(" %g", std::isfinite(part) ? std::round(part * 1000) / 1000 : 999);
+            for (const float number : face.look(still, 0, 0, play, {})) std::printf(" %g", std::isfinite(number) ? std::round(number * 1000) / 1000 + 0. : 999);
+            std::puts("");
         }
 }
 
@@ -121,10 +207,11 @@ int main(int argc, char** argv) {
     for (const auto* list : {&files.swinging, &files.tails})
         for (const ModelSwings& file : *list) {
             std::printf("%s of %u\n", file.file.filename().string().c_str(), file.character);
-            for (const SwingChain& chain : file.chains) swing(chain);
+            if (file.character >= 600) dance(file.swings);
+            else for (const SwingChain& chain : file.swings.chains) swing(chain);
         }
-    for (const uint32_t form : {304u, 305u})
-        for (const SwingChain* chain : files.swings({}, form)) std::printf("%u has %s\n", form, chain->root.c_str());
+    for (const uint32_t form : {234u, 304u, 305u})
+        for (const SwingChain* chain : files.swings({}, form).chains) std::printf("%u has %s\n", form, chain->root.c_str());
     for (const ModelFace& face : files.faces) {
         std::printf("face %s\n", face.file.filename().string().c_str());
         for (const FaceRegion& region : face.poses.regions)

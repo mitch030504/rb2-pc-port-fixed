@@ -2,7 +2,10 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
+#include <cmath>
 #include <cstring>
+#include <span>
 #include <string_view>
 #include <vector>
 
@@ -39,6 +42,7 @@ struct Picture {
 struct SecondLook {
     uint32_t model = 0;
     float part = 0, goal = 0, step = 1;
+    float turn = 0, glow = 0;  // of the materials: a pulse, once a second
     std::vector<Material> materials;
     std::vector<Picture> pictures;
 };
@@ -123,6 +127,56 @@ void show(const Memory& memory, const SecondLook& look, float before) {
     }
 }
 
+// While a model is drawn, the number that says how much it glows is set for each material: those with a second look glow more. In the first of the two
+// loops over the materials the number is read before the one that is asked for here, so it is set for the next.
+struct {
+    const SecondLook* look = nullptr;
+    uint32_t glow = 0;  // where the number is
+    float own = 0;
+} drawn;
+void set_glow(const Memory& memory, uint32_t record) {
+    const bool second = std::ranges::contains(drawn.look->materials, record, &Material::record);
+    memory.set(drawn.glow, std::bit_cast<uint32_t>(second ? std::max(drawn.look->glow, drawn.own) : drawn.own));
+}
+
+extern Hook draw_materials, get_glow;
+void DrawMaterials(PPCContext& __restrict ctx, uint8_t* base) {
+    const Memory memory{base};
+    const uint32_t model = ctx.r3.u32;
+    const auto look = std::ranges::find_if(looks, [&](const SecondLook& l) { return model && l.model == model && l.part > 0 && !l.materials.empty(); });
+    if (look == std::end(looks)) return draw_materials.game(ctx, base);
+    drawn = {look, model + 1332, std::bit_cast<float>(memory.get(model + 1332))};
+    set_glow(memory, memory.get(model + Record::kTable));
+    draw_materials.game(ctx, base);
+    memory.set(drawn.glow, std::bit_cast<uint32_t>(drawn.own));
+    drawn = {};
+}
+Hook draw_materials{0x8212D1C8, DrawMaterials};
+
+void GetGlow(PPCContext& __restrict ctx, uint8_t* base) {
+    constexpr uint32_t kFirstLoop = 0x8212DEBC, kSecondLoop = 0x8212E8A4;
+    const uint32_t from = uint32_t(ctx.lr), first = ctx.r24.u32, second = ctx.r27.u32;
+    const bool ours = drawn.look && ctx.r3.u32 + 1332 == drawn.glow;
+    const Memory memory{base};
+    if (ours && from == kSecondLoop) set_glow(memory, memory.get(ctx.r3.u32 + Record::kTable) + second);
+    get_glow.game(ctx, base);
+    if (ours && from == kFirstLoop) set_glow(memory, first + Record::kSize);
+}
+Hook get_glow{0x8212F928, GetGlow};
+
+Hook* const all[] = {&draw_materials, &get_glow};
+
+void change(const Memory& memory, uint32_t side, SecondLook& look) {
+    const float before = look.part;
+    if (!before) {
+        begin(memory, side, look);
+        for (const Picture& picture : look.pictures) std::memcpy(memory.base + picture.at, picture.from.data(), picture.from.size());
+    }
+    look.part = look.goal > before ? std::min(before + look.step, 1.f) : std::max(before - look.step, 0.f);
+    show(memory, look, before);
+    if (!look.part) put_back(memory, look);
+}
+
 }  // namespace
 
 void SetSecondLook(const Memory& memory, uint32_t side, uint32_t model, bool on, float seconds) {
@@ -136,13 +190,10 @@ void TickSecondLook(const Memory& memory, uint32_t side, uint32_t model) {
     SecondLook& look = looks[side];
     if (!look.model) return;
     if (look.model != model) return put_back(memory, look);
-    if (look.part == look.goal) return;
-    const float before = look.part;
-    if (!before) {
-        begin(memory, side, look);
-        for (const Picture& picture : look.pictures) std::memcpy(memory.base + picture.at, picture.from.data(), picture.from.size());
-    }
-    look.part = look.goal > before ? std::min(before + look.step, 1.f) : std::max(before - look.step, 0.f);
-    show(memory, look, before);
-    if (!look.part) put_back(memory, look);
+    if (look.part != look.goal) change(memory, side, look);
+    if (!look.part) return;
+    look.turn = std::fmod(look.turn + 6, 360.f);
+    look.glow = (.6f - .1f * std::sin(look.turn * 3.14159265f / 180)) * look.part;
 }
+
+std::span<Hook* const> SecondLookHooks() { return all; }

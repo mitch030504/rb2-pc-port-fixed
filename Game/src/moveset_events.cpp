@@ -10,6 +10,7 @@
 
 #include "clip_camera.h"
 #include "hook.h"
+#include "model_extras.h"
 #include "mods.h"
 #include "planet_destruction.h"
 #include "second_looks.h"
@@ -19,7 +20,7 @@
 namespace {
 
 // What stands in a moveset at a time of a movement: the time, the kind (16 bits), a value (16 bits) and where the rest is.
-enum Kind : uint32_t { kFirstTrigger = 5, kLastTrigger = 14, kOwnEffect = 20, kSignal = 21, kHold = 24, kCamera = 25, kTeleport = 29, kIntroSound = 33, kShowProps = 47, kSecondLook = 49 };
+enum Kind : uint32_t { kFirstTrigger = 5, kLastTrigger = 14, kOwnEffect = 20, kSignal = 21, kHold = 24, kCamera = 25, kTeleport = 29, kIntroSound = 33, kShowProps = 47, kSecondLook = 49, kFaceTrack = 50, kIntroLine = 52 };
 constexpr uint32_t kOfHit = 0xFD, kOfMovement = 0xFE;  // values of kHold and kCamera
 constexpr uint32_t kSkillEffects = 0xFF, kWithBone = 0x100;  // values of kSignal: the effects of the attack itself, and at another bone
 
@@ -416,7 +417,7 @@ void MovesetEvents(const PPCContext& ctx, uint8_t* base, uint32_t view) {
     const auto seen = [&](uint32_t kind) { return base[view + View::kSeen + kind / 8] >> (kind % 8) & 1; };
     for (uint32_t kind = kFirstTrigger; kind <= kLastTrigger; ++kind)
         if (const uint32_t value = seen(kind) ? memory.get(view + View::kValues + kind * 4) : 0; value & kWithBone) of.trigger_bone = value & 0xFF;
-    if (seen(kOwnEffect) || seen(kSignal) || seen(kHold) || seen(kCamera) || seen(kTeleport) || seen(kIntroSound) || seen(kShowProps) || seen(kSecondLook)) {
+    if (seen(kOwnEffect) || seen(kSignal) || seen(kHold) || seen(kCamera) || seen(kTeleport) || seen(kIntroSound) || seen(kShowProps) || seen(kSecondLook) || seen(kFaceTrack) || seen(kIntroLine)) {
         const uint32_t model = call(model_of, ctx, base, {side});
         const uint32_t movement = !model ? 0 : memory.get(model + 0x5C) ? memory.get(model + 0x5C) : memory.get(model + 0x58);
         const uint32_t list = movement ? memory.get(movement + 0x40) : 0;
@@ -426,6 +427,8 @@ void MovesetEvents(const PPCContext& ctx, uint8_t* base, uint32_t view) {
             if (kind == kTeleport) teleport(ctx, base, side, at, value, data);
             if (kind == kShowProps) show_props(data && memory.get(data));
             if (kind == kSecondLook && model) SetSecondLook(memory, side, model, data && memory.get(data), data ? get_float(memory, data + 4) : 0);
+            if (kind == kFaceTrack) PlayFaceTrack(memory, side, data ? get_float(memory, data) : -1);
+            if (kind == kIntroLine) SayIntroLine(ctx, base, side);
             if (!data) continue;
             const uint32_t number = memory.get(data);
             if (kind == kHold && value == kOfHit) hold(memory, side ^ 1, action, data);

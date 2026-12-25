@@ -36,7 +36,7 @@ Vec3 away_from_rest(const Placed& now, const Placed& rest) {
 
 }  // namespace
 
-std::vector<float> FaceShapes::show(std::span<const Placed> bones, uint32_t eye, uint32_t mouth, std::vector<float>& kept) const {
+std::vector<float> FaceShapes::show(std::span<const Placed> bones, uint32_t eye, uint32_t mouth, std::vector<float>& kept, const Play& play) const {
     std::vector<Vec3> away;
     for (const Measure& m : measures) {
         if (m.bone >= bones.size()) away.push_back({});
@@ -65,6 +65,11 @@ std::vector<float> FaceShapes::show(std::span<const Placed> bones, uint32_t eye,
         if (seen.shape != kNone) now[seen.shape] *= 1 - shut;
         now[blink] = std::max(now[blink], shut);
     }
+    if (play.track >= 0) {
+        const Track& track = tracks[size_t(play.track)];
+        const float* weight = track.weights.data() + std::min(play.frame, track.frames - 1) * track.shapes.size();
+        for (const uint16_t shape : track.shapes) now[shape] = kept[shape] = *weight++;
+    }
     for (const Rule& rule : rules) {
         const auto value = [&](size_t i) {
             const float by = away[rule.measures[i]][rule.kind];
@@ -74,6 +79,43 @@ std::vector<float> FaceShapes::show(std::span<const Placed> bones, uint32_t eye,
         now[rule.shape] = std::max(now[rule.shape], rule.how == Rule::kDifference ? first - second : rule.how == Rule::kLesser ? std::min(first, second) : first);
     }
     return now;
+}
+
+std::array<float, 6> FaceShapes::look(std::span<const Placed> bones, uint32_t eye, uint32_t mouth, Play& play, const std::optional<Vec3>& at) const {
+    std::array<float, 6> out = looks[std::min<size_t>(eye, eyes.size() - 1) * mouths.size() + std::min<size_t>(mouth, mouths.size() - 1)];
+    if (play.track >= 0)
+        if (const Track& track = tracks[size_t(play.track)]; !track.looks.empty()) out = track.looks[std::min(play.frame, track.frames - 1)];
+    if (!follow) return out;
+
+    std::array<float, 2> goal{};
+    if (at && follow->head < bones.size()) {
+        const Placed& head = bones[follow->head];
+        const Vec3 way{(*at)[0] - head.place[0], (*at)[1] - head.place[1], (*at)[2] - head.place[2]};
+        Vec3 seen{};  // beside, above and before the face
+        for (size_t i = 0; i < 3; ++i) {
+            Vec3 axis{};
+            for (size_t row = 0; row < 3; ++row)
+                for (size_t n = 0; n < 3; ++n) axis[n] += follow->axes[row][i] * head.axes[row][n];
+            if (const float length = std::sqrt(dot(axis, axis)); length > 1e-6f) seen[i] = dot(axis, way) / length;
+        }
+        constexpr float kDegrees = 180 / std::numbers::pi_v<float>, kBehind = 110;
+        const float side = std::atan2(seen[0], seen[2]) * kDegrees, up = std::atan2(seen[1], std::hypot(seen[0], seen[2])) * kDegrees;
+        const auto part_of = [](float angle, float most) { return most != 0 ? std::clamp(angle / most, -1.f, 1.f) : 0; };
+        if (std::abs(side) < kBehind) goal = {part_of(side, follow->most[0]), part_of(up, follow->most[1])};
+    }
+    for (size_t i = 0; i < 2; ++i) play.turned[i] += (goal[i] - play.turned[i]) * .2f;
+    const float c = std::cos(follow->roll / 180 * std::numbers::pi_v<float>), s = std::sin(follow->roll / 180 * std::numbers::pi_v<float>);
+    const float x = (c * play.turned[0] - s * play.turned[1]) * follow->amount, y = (c * play.turned[1] + s * play.turned[0]) * follow->amount;
+    for (size_t eye_bone = 0; eye_bone < 2; ++eye_bone) {
+        const Measure& m = measures[follow->measures[eye_bone]];
+        if (m.bone >= bones.size()) continue;
+        const Placed now = m.beside < bones.size() ? seen_from(bones[m.bone], bones[m.beside]) : bones[m.bone];
+        const auto front = [&](size_t n) { return (now.axes[2][n] - m.rest.axes[2][n]) * follow->reach + now.place[n] - m.rest.place[n]; };
+        const float across = front(0) + x, above = front(1) + y;
+        for (size_t i = 0; i < 2; ++i)
+            out[2 + eye_bone * 2 + i] += (follow->to_picture[eye_bone * 4 + i * 2] * across + follow->to_picture[eye_bone * 4 + i * 2 + 1] * above) / std::max(out[i], .05f);
+    }
+    return out;
 }
 
 std::array<float, 2> FaceShapes::look_at(const EyePicture& picture, const std::array<float, 6>& look, std::array<float, 2> from) {
@@ -150,14 +192,40 @@ FaceShapes read_face_shapes(const Bytes& file) {
     else face.looks.resize(looks);
     for (auto& look : face.looks)
         for (float& number : look) number = in.number();
-    if (version == 4) in.bytes(0x60);  // for eyes that follow
-    const std::string lips = in.left() >= 8 ? in.text(4) : "";
-    if (lips != "LIPS" && lips != "LIP2") return face;
-    if (in.take<uint32_t>() != face.mouths.size()) throw std::runtime_error("it does not have the lips for each mouth");
-    if (lips == "LIP2") face.lips = measure();
-    for (auto& mouth : face.mouths) {
-        mouth.middle = in.number(), mouth.width = in.number();
-        if (lips == "LIP2") mouth.between = {shape(true), shape(true)};
+    if (version == 4) {
+        FaceShapes::Follow& follow = face.follow.emplace();
+        follow.measures[0] = measure(), follow.measures[1] = measure(), follow.reach = in.number();
+        for (float& number : follow.to_picture) number = in.number();
+        follow.head = in.take<uint32_t>();
+        for (Vec3& row : follow.axes)
+            for (float& number : row) number = in.number();
+        follow.amount = in.number(), follow.roll = in.number();
+        for (float& most : follow.most) most = in.number();
+    }
+    std::string part = in.left() >= 8 ? in.text(4) : "";
+    if (part == "LIPS" || part == "LIP2") {
+        if (in.take<uint32_t>() != face.mouths.size()) throw std::runtime_error("it does not have the lips for each mouth");
+        if (part == "LIP2") face.lips = measure();
+        for (auto& mouth : face.mouths) {
+            mouth.middle = in.number(), mouth.width = in.number();
+            if (part == "LIP2") mouth.between = {shape(true), shape(true)};
+        }
+        part = in.left() >= 8 ? in.text(4) : "";
+    }
+    if (part != "TRAK") return face;
+    for (uint32_t left = in.count(63, 16); left; --left) {
+        FaceShapes::Track& track = face.tracks.emplace_back();
+        track.id = in.take<uint32_t>(), track.frames = in.take<uint32_t>();
+        if (!track.frames || track.frames > 100000) throw std::runtime_error("it has a track without frames or with too many");
+        for (uint32_t shapes = in.count(256, 2); shapes; --shapes) track.shapes.push_back(shape());
+        if (uint64_t(track.frames) * track.shapes.size() * 4 > in.left()) throw std::runtime_error("it ends too early");
+        track.weights.resize(track.frames * track.shapes.size());
+        for (float& weight : track.weights) weight = in.number();
+        if (!in.take<uint32_t>()) continue;
+        if (uint64_t(track.frames) * 24 > in.left()) throw std::runtime_error("it ends too early");
+        track.looks.resize(track.frames);
+        for (auto& look : track.looks)
+            for (float& number : look) number = in.number();
     }
     return face;
 }

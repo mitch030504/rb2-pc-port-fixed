@@ -83,16 +83,18 @@ bool ModelFiles::glows(const fs::path& folder, uint32_t character, uint32_t cost
     return std::ranges::none_of(without_glow, [&](const ModelName& m) { return m.character == character && m.costume == costume && (folder.empty() || is_inside(m.file, folder)); });
 }
 
-std::vector<const SwingChain*> ModelFiles::swings(const fs::path& folder, uint32_t character) const {
-    std::vector<const SwingChain*> chains;
+SwingParts ModelFiles::swings(const fs::path& folder, uint32_t character) const {
+    SwingParts parts;
     const auto add = [&](const std::vector<ModelSwings>& files) {
         const auto file = std::ranges::find_if(files, [&](const ModelSwings& f) { return f.character == character && (folder.empty() || is_inside(f.file, folder)); });
         if (file == files.end()) return;
-        for (const SwingChain& chain : file->chains) chains.push_back(&chain);
+        for (const SwingChain& chain : file->swings.chains) parts.chains.push_back(&chain);
+        if (!file->swings.rigs.empty()) parts.rigs = file->swings.rigs;
     };
     add(swinging);
-    if (std::ranges::none_of(chains, &SwingChain::tail)) add(tails);
-    return chains;
+    if (std::ranges::none_of(parts.chains, &SwingChain::tail)) add(tails);
+    if (const SwingChain* const tail = known_tail(character); tail && std::ranges::none_of(parts.chains, &SwingChain::tail)) parts.chains.push_back(tail);
+    return parts;
 }
 
 const ModelFace* ModelFiles::face(const fs::path& folder, uint32_t character, uint32_t costume, bool damaged) const {
@@ -168,11 +170,7 @@ ModelFiles find_model_files(const fs::path& modloader, std::vector<Diagnostic>& 
                 }
                 if (kind == ".json") {
                     const bool tail = name == "tail_physics.json";
-                    ModelSwings swings{{.file = file, .character = form_of(file)}, {}};
-                    SwingFile read = tail ? read_tail_physics(read_file(file)) : read_sz_physics(read_file(file));
-                    for (const std::string& what : read.ignored) diagnostics.push_back({"model_file_in_part", utf8(file.lexically_relative(characters)), "not supported in it: " + what, file});
-                    swings.chains = std::move(read.chains);
-                    (tail ? found.tails : found.swinging).push_back(std::move(swings));
+                    (tail ? found.tails : found.swinging).push_back({{.file = file, .character = form_of(file)}, tail ? read_tail_physics(read_file(file)) : read_sz_physics(read_file(file))});
                     continue;
                 }
                 const ModelName model = name_of(file, kind == ".szface");
