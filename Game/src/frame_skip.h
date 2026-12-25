@@ -22,7 +22,8 @@ public:
         due_ = waited || slow_ ? std::clamp(due_ + period, now - 4 * period, now) : now;
         if (waited && now - due_ > period) slow_ = kCalm;
     }
-    Clock::time_point due() const { return due_; }  // when the last tick should have ended
+    // The earliest end of this tick. A shown picture only waits for the one before it, and after a left out one that is long done.
+    Clock::time_point not_before(Clock::duration period) const { return slow_ ? due_ + period : Clock::time_point{}; }
 
 private:
     static constexpr int kInARow = 5, kCalm = 120;  // ticks

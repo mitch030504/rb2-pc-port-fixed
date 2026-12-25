@@ -10,6 +10,7 @@
 
 #include "pad.h"
 #include "pc_menu.h"
+#include "tag_team.h"
 #include "world_draw.h"
 
 namespace {
@@ -410,7 +411,9 @@ Hook part_1{0x823A6E80, Part<&part_1>}, part_2{0x823A6F28, Part<&part_2>}, part_
 
 extern Hook battle_camera;
 void BattleCamera(PPCContext& __restrict ctx, uint8_t* base) {
-    if (!photo.active()) battle_camera.game(ctx, base);
+    if (photo.active()) return;
+    const Duel duel(Memory{base}, CameraFighter(Memory{base}, ctx.r3.u32));
+    battle_camera.game(ctx, base);
 }
 Hook battle_camera{0x821A1438, BattleCamera};
 
@@ -466,4 +469,5 @@ Hook* const all[] = {&frame_start, &part_1, &part_2, &part_3, &part_5, &battle_c
 std::span<Hook* const> PhotoModeHooks() { return all; }
 bool PhotoPad(uint32_t user, uint8_t* state, bool fight) { return photo.pad(user, state, fight); }
 void PhotoSees(const Camera& camera) { photo.see(camera); }
+bool PhotoHidesHud() { return photo.hides_hud(); }
 bool PhotoHidesEffects() { return photo.hides_effects(); }

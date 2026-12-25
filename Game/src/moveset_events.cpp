@@ -13,6 +13,7 @@
 #include "mods.h"
 #include "planet_destruction.h"
 #include "second_looks.h"
+#include "tag_team.h"
 #include "world_draw.h"
 
 namespace {
@@ -101,7 +102,9 @@ void begin_effect(const PPCContext& ctx, uint8_t* base, uint32_t side, uint32_t 
     const float size = data ? get_float(memory, data + 8) : 1;
     set_float(memory, room + 0x44, size > 0 && size < 1000 ? size : 1);
     memory.set(room + 0x50, memory.get(0x820C56E4));  // as the game does it for its own
-    sides[side].own[slot] = {int32_t(call(start_effect, own, base, {kEffects[slot].bank, room, 0})), flags & 2 ? action : 0};
+    const uint32_t made = call(start_effect, own, base, {kEffects[slot].bank, room, 0});
+    RememberEffect(made);
+    sides[side].own[slot] = {int32_t(made), flags & 2 ? action : 0};
 }
 
 void move(const PPCContext& ctx, uint8_t* base, uint32_t fighter, float distance, bool start) {

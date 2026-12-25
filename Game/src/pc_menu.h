@@ -52,6 +52,16 @@ struct PhotoMenu {
     bool round = false;  // the camera goes round a player
 };
 void ShowPhotoMenu(PhotoMenu menu);
+// How many of a team fight at once in Team Battle: 1 as in the game, 2, 3, or kRoyale: the rest of them are copies then.
+constexpr int kRoyale = 50;
+int TagTeam();
+// Draws the names and the health of the partners in a Tag Team fight. To be told every frame.
+struct TeamMember {
+    std::string name;
+    float health;
+    bool right, chosen;  // on the second side; the one that the player fights
+};
+void ShowTeam(std::vector<TeamMember> team);
 // Whether everything has to be unlocked in the save file, and the note that a save with that is being written.
 bool UnlockAll();
 void UnlockedAll();

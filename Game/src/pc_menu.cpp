@@ -37,6 +37,7 @@ public:
     REX_SETTING(std::string, character_select, "rb2", "Character select screen: the game's, or a list with fighters in 3D", rex::Allowed("rb2", "zero", "rb1"));
     REX_SETTING(i32, select_stage, 0, "Stage of the Sparking! ZERO character select", rex::Range{0, 13});
     REX_SETTING(bool, select_stand, false, "Fighters stand at ease in the Sparking! ZERO character select");
+    REX_SETTING(i32, tag_team, 1, "How many of a team fight at once in Team Battle. 1 is the game's own way, 4 is Battle Royale", rex::Range{1, 4});
     REX_SETTING(bool, unlock_all, false, "Unlocks everything in the save file, the next time the game saves. Turns itself off then");
 };
 
@@ -147,7 +148,7 @@ private:
         drawing_ = 0;
         auto& picture = program->GetGraphics().GetSettings();
         if (pressed(pad::kY)) {
-            for (rex::SettingBase* setting : std::initializer_list<rex::SettingBase*>{&picture.anisotropic_override, &picture.resolution_scale_x, &picture.resolution_scale_y, &picture.vsync, &pc.frame_rate, &pc.sharper_image, &pc.soft_bloom, &pc.rising_rocks, &pc.raging_rain, &pc.planet_destruction,
+            for (rex::SettingBase* setting : std::initializer_list<rex::SettingBase*>{&picture.anisotropic_override, &picture.resolution_scale_x, &picture.resolution_scale_y, &picture.vsync, &pc.frame_rate, &pc.sharper_image, &pc.soft_bloom, &pc.rising_rocks, &pc.raging_rain, &pc.planet_destruction, &pc.tag_team,
                                                                                      &pc.control_style, &pc.instant_triggers, &pc.super_rise_assist, &pc.button_icons}) (void)setting->Reset();
             set_timing();
             save();
@@ -175,6 +176,7 @@ private:
         if (!FirstGameItems()) apply(pc.character_select, std::string(choice("Character Select", about, std::array{"Raging Blast 2", "Sparking! ZERO"}, look == "zero") ? "zero" : "rb2"));
         else apply(pc.character_select, std::string(std::array{"rb2", "zero", "rb1"}[size_t(choice("Character Select", "Raging Blast 1 opens on the page with the characters of that game. Sparking! ZERO shows the fighters in 3D on a stage, with a list at the side.",
                                                                                                 std::array{"Raging Blast 2", "Sparking! ZERO", "Raging Blast 1"}, look == "zero" ? 1 : look == "rb1" ? 2 : 0))]));
+        apply(pc.tag_team, choice("Tag Team", "In Team Battle and Power Battle the whole team fights at once. Counts from the next fight, and only offline.", std::array{"Off", "2 against 2", "3 against 3", "Battle Royale"}, std::clamp(pc.tag_team.Get(), 1, 4) - 1) + 1);
         ImGui::SeparatorText("Controls");
         apply(pc.control_style, std::string(choice("Buttons in a fight", "Menus keep the game's buttons. For a layout of your own, use Options, Controller in the game's main menu.", std::array{"Raging Blast 2", "Budokai Tenkaichi 3"}, pc.control_style.Get() == "bt3") ? "bt3" : "rb2"));
         apply(pc.instant_triggers, on_off("Instant triggers", "A trigger counts as fully pressed as soon as it moves. Leave it off if your triggers do not return all the way.", pc.instant_triggers.Get()));
@@ -276,6 +278,36 @@ public:
     }
 };
 
+std::mutex team_lock;
+std::vector<TeamMember> team;
+int64_t team_time;
+std::atomic<bool> team_shown;
+
+class TeamWindow final : public rex::ui::DialogBase {
+public:
+    void OnClose() override { team_shown = false; }
+
+    bool Draw(ImGuiIO& io) override {
+        const std::lock_guard lock(team_lock);
+        if (now() - team_time > 200) return false;
+        const float unit = io.DisplaySize.y / 720, size = 18 * unit;
+        ImDrawList& draw = *ImGui::GetBackgroundDrawList();
+        float y[2] = {40 * unit, 40 * unit};
+        for (const auto& [name, health, right, chosen] : team) {
+            const float width = 190 * unit, x = right ? io.DisplaySize.x - 270 * unit - width : 270 * unit, top = y[right], bar = top + 22 * unit, down = bar + 7 * unit;
+            const float text = right ? x + width - ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0, name.c_str()).x : x;
+            draw.AddText(ImGui::GetFont(), size, {text + unit, top + unit}, IM_COL32_BLACK, name.c_str());
+            draw.AddText(ImGui::GetFont(), size, {text, top}, chosen ? IM_COL32(255, 196, 40, 255) : health > 0 ? IM_COL32_WHITE : IM_COL32(150, 150, 150, 255), name.c_str());
+            draw.AddRectFilled({x - 2 * unit, bar - 2 * unit}, {x + width + 2 * unit, down + 2 * unit}, IM_COL32(0, 0, 0, 170));
+            const float full = width * std::clamp(health, 0.f, 1.f);
+            draw.AddRectFilled({right ? x + width - full : x, bar}, {right ? x + width : x + full, down}, health > .3f ? IM_COL32(110, 220, 60, 255) : IM_COL32(230, 60, 40, 255));
+            y[right] += 42 * unit;
+        }
+        return true;
+    }
+};
+
+std::unique_ptr<rex::ui::IDialog> make_team(rex::ui::IUISystem&) { return std::make_unique<TeamWindow>(); }
 std::unique_ptr<rex::ui::IDialog> make_photo(rex::ui::IUISystem&) { return std::make_unique<PhotoWindow>(); }
 std::unique_ptr<rex::ui::IDialog> make_menu(rex::ui::IUISystem&) { return std::make_unique<PcMenu>(); }
 std::unique_ptr<rex::ui::IDialog> make_songs(rex::ui::IUISystem&) { return std::make_unique<SongWindow>(); }
@@ -287,7 +319,7 @@ rex::Result<void> RegisterPcSettings(rex::SettingsRegistry& settings) { return s
 rex::Result<void> AddPcMenu(rex::app::App& app) {
     program = &app;
     set_timing();
-    static constexpr rex::ui::OverlayConfig kOverlays[] = {{"pc_settings", {rex::VirtualKey::kF1}, make_menu}, {"songs", {}, make_songs}, {"photo", {}, make_photo}};
+    static constexpr rex::ui::OverlayConfig kOverlays[] = {{"pc_settings", {rex::VirtualKey::kF1}, make_menu}, {"songs", {}, make_songs}, {"photo", {}, make_photo}, {"team", {}, make_team}};
     return app.GetUI().AddOverlays(kOverlays);
 }
 
@@ -325,6 +357,14 @@ void ShowPhotoMenu(PhotoMenu menu) {
     if (!photo_shown.exchange(true)) program->GetUI().PostTask([] { program->GetUI().ShowOverlay("photo", true); });
 }
 
+void ShowTeam(std::vector<TeamMember> members) {
+    {
+        const std::lock_guard lock(team_lock);
+        team = std::move(members), team_time = now();
+    }
+    if (!team_shown.exchange(true)) program->GetUI().PostTask([] { program->GetUI().ShowOverlay("team", true); });
+}
+
 bool PlayStationIcons() { return pc.button_icons.Get() == "playstation"; }
 bool SuperRiseAssist() { return pc.super_rise_assist.Get(); }
 bool SoftBloom() { return pc.soft_bloom.Get(); }
@@ -342,6 +382,7 @@ void SetSelectView(SelectView view, bool keep) {
     if (keep) save();
 }
 bool PlanetDestruction() { return pc.planet_destruction.Get(); }
+int TagTeam() { return pc.tag_team.Get() > 3 ? kRoyale : pc.tag_team.Get(); }
 bool UnlockAll() { return pc.unlock_all.Get(); }
 void UnlockedAll() {
     program->GetUI().PostTask([] {

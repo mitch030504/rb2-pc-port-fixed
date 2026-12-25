@@ -328,7 +328,7 @@ void Present(PPCContext& __restrict ctx, uint8_t* base) {
     const uint32_t device = memory.get(kMainDevice), interval = memory.get(device + kInterval);
     const auto period = std::chrono::nanoseconds(1'000'000'000 / 60) * std::clamp(ctx.r4.u32, 1u, 4u);
     if (skip.leaves_out()) {
-        std::this_thread::sleep_until(skip.due() + period);
+        std::this_thread::sleep_until(skip.not_before(period));
         return skip.tick(Clock::now(), period, false);
     }
     const bool waits = may_skip() && picture_pending(memory, device);
@@ -338,6 +338,7 @@ void Present(PPCContext& __restrict ctx, uint8_t* base) {
     memory.set(device + kInterval, interval);
     shown_twice = false;
     if (Fps120()) pace.tick();
+    if (may_skip()) std::this_thread::sleep_until(skip.not_before(period));
     skip.tick(Clock::now(), period, waits);
 }
 Hook present{0x823A8400, Present};

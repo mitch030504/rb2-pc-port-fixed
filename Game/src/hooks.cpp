@@ -26,6 +26,7 @@
 #include "pc_menu.h"
 #include "photo_mode.h"
 #include "select_fighters.h"
+#include "tag_team_parts.h"
 #include "ultimate_items.h"
 #include "unlock.h"
 #include "../../PortNative/paths.h"
@@ -139,11 +140,13 @@ constexpr uint32_t kHeaps = 0x8264C554;  // main, small, and those for files of 
 struct Ends { uint32_t heap, start, end; };
 std::array<Ends, 2> right_ends{};
 
-void widen_heap(const Memory& memory, uint32_t kind, uint32_t start, uint32_t size) {
+}  // namespace
+void WidenHeap(const Memory& memory, uint32_t kind, uint32_t start, uint32_t size) {
     const uint32_t heap = memory.get(kHeaps + kind * 4), first = memory.get(heap + 12), last = memory.get(heap + 16);
     if (!right_ends[kind - 2].heap) right_ends[kind - 2] = {heap, first, last};
     memory.set(heap + 12, std::min(first, start)), memory.set(heap + 16, std::max(last, start + size));
 }
+namespace {
 void with_right_ends(PPCContext& ctx, uint8_t* base, uint32_t heap, const Hook& function) {
     const auto ends = std::ranges::find(right_ends, heap, &Ends::heap);
     if (!heap || ends == right_ends.end()) return function.game(ctx, base);
@@ -221,7 +224,7 @@ void MakeRoom(PPCContext& __restrict ctx, uint8_t* base) {
         }
         const uint32_t contents = memory.get(block + 16);
         for (const auto& [to, value] : {std::pair{48u, contents}, {52u, size}, {56u, 1u}, {68u, contents}}) memory.set(file + to, value);
-        return widen_heap(memory, kind, contents, size);
+        return WidenHeap(memory, kind, contents, size);
     }
     make_room.game(ctx, base);
 }
@@ -231,8 +234,22 @@ Hook make_room{0x823BD978, MakeRoom};
 struct Strip {
     static constexpr uint32_t kSelection = 48, kInput = 52, kPlayer = 56, kState = 60, kScreen = 20, kOpen = 92, kCursor = 96, kForms = 132;
 };
-Hook form_under_cursor{0x822B43B0, nullptr}, show_name{0x82377DE8, nullptr};
+Hook form_under_cursor{0x822B43B0, nullptr};
 std::array<uint32_t, 2> chosen{};  // by both players: the number of an added form, or 0
+
+std::string song_name(const Memory& memory, uint32_t at);
+// Shows a character's name: (what in, character). Then all names are there, for Tag Team.
+extern Hook show_name;
+Hook name_texts{0x8237FA78, nullptr};
+void ShowName(PPCContext& __restrict ctx, uint8_t* base) {
+    show_name.game(ctx, base);
+    if (TagTeam() < 2) return;
+    const Memory memory{base};
+    const uint32_t texts = call(name_texts, ctx, base, {}), characters = memory.get(memory.get(memory.get(0x8264C3EC) + 52) + 4);
+    for (uint32_t character = 0; character < 100; ++character)
+        if (const uint32_t text = memory.get(characters + character * 80 + 4); text != ~0u) NameFighter(character, song_name(memory, texts + memory.get(texts + text * 48 + 16)));
+}
+Hook show_name{0x82377DE8, ShowName};
 
 void show(PPCContext& ctx, uint8_t* base, uint32_t strip, uint32_t character) {
     const Memory memory{base};
@@ -246,6 +263,7 @@ void show(PPCContext& ctx, uint8_t* base, uint32_t strip, uint32_t character) {
         const uint32_t tables = memory.get(files + 48) + memory.get(memory.get(files + 68) + 112);
         const uint32_t text = tables + memory.get(tables + 16) + uint32_t(rb2::modloader::AddedCharacters::kNamesAt + (form->id - rb2::modloader::AddedCharacters::kFirst) * 2 * rb2::modloader::AddedCharacters::kNameSize);
         memory.set(memory.get(names + 16) + 84, text);
+        NameFighter(character, song_name(memory, text));
         memory.set(memory.get(names + 20) + 84, form->form_name.empty() ? 0 : text + uint32_t(rb2::modloader::AddedCharacters::kNameSize));
     }
     const uint32_t row = memory.get(strip + Strip::kSelection) + memory.get(strip + Strip::kPlayer) * 12;
@@ -467,6 +485,7 @@ Hook form_menu{0x821AF5F0, FormMenuBuilt};
 extern Hook attack_names;
 void AttackNames(PPCContext& __restrict ctx, uint8_t* base) {
     const Memory memory{base};
+    if (KeepNames(memory, ctx.r3.u32, ctx.r4.u32)) return;
     const uint32_t at = ctx.r3.u32 + 24;
     const auto* const form = added_form(memory.get(at));
     if (form) memory.set(at, form->attacks);
@@ -631,6 +650,7 @@ Hook find_commands{0x821AC170, FindCommands};
 // Sends a message to a fighter's state: (fighter, state, message). Standing knows the command itself, these states do not.
 extern Hook state_message;
 void StateMessage(PPCContext& __restrict ctx, uint8_t* base) {
+    const Duel duel(Memory{base}, ctx.r3.u32);
     const uint32_t fighter = ctx.r3.u32, state = ctx.r4.u32;
     constexpr uint32_t kLook = 6, kRun = 2, kBrake = 4, kUpDown = 9, kJump = 16, kSuperRise = 27;
     if (ctx.r5.u32 == kLook && (state == kRun || state == kBrake || state == kUpDown || state == kJump) && SuperRiseAssist()) {
@@ -656,6 +676,7 @@ constexpr uint32_t kMainHeap = kHeaps, kSmallHeap = kHeaps + 4, kFromMain = 2, k
 extern Hook take_small, free_memory;
 void TakeSmall(PPCContext& __restrict ctx, uint8_t* base) {
     const uint32_t size = ctx.r3.u32;
+    if (const uint32_t at = CrowdMemory(ctx, base, size)) return void(ctx.r3.u64 = at);
     take_small.game(ctx, base);
     if (ctx.r3.u32 || !size) return;
     const Memory memory{base};
@@ -669,6 +690,7 @@ Hook take_small{0x823B85E0, TakeSmall};
 void FreeMemory(PPCContext& __restrict ctx, uint8_t* base) {
     const Memory memory{base};
     const uint32_t block = ctx.r4.u32, use = block ? memory.get(block + 4) : 0;
+    if (use == kFromCrowd) return;
     if (use == kOwn) return memory.set(block + 4, 0);
     if (use == kFromMain) {
         ctx.r3.u64 = memory.get(kMainHeap);
@@ -1080,7 +1102,7 @@ void TexturesReady(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook textures_ready{0x823BF058, TexturesReady};
 
-Hook* const all[] = {&after_characters, &console_memory, &console_memory_back, &textures_ready, &save_checksum, &read_pad, &map_select, &draw_map_select, &show_card, &get_picture, &song_title, &song_file, &clip_camera, &projection, &play_song, &play_sound, &draw_bloom, &shrink_scene, &lay_over_scene, &set_pixel_centre, &draw, &find_commands, &change_state, &take_memory, &take_small, &free_memory, &make_effects, &draw_layer, &material_state, &state_message, &move_fighters, &find_file, &place_of_file, &make_room, &list_block, &make_heap, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &find_forms, &strip_open, &strip_update, &strip_move, &strip_confirm, &enter_fight, &next_form, &next_fusion, &form_record, &loaded_record, &same_record, &find_display, &is_forbidden, &form_menu, &attack_names, &attack_bar, &skill_list, &find_rush, &remember_fighters};
+Hook* const all[] = {&name_texts, &after_characters, &console_memory, &console_memory_back, &textures_ready, &save_checksum, &read_pad, &map_select, &draw_map_select, &show_card, &get_picture, &song_title, &song_file, &clip_camera, &projection, &play_song, &play_sound, &draw_bloom, &shrink_scene, &lay_over_scene, &set_pixel_centre, &draw, &find_commands, &change_state, &take_memory, &take_small, &free_memory, &make_effects, &draw_layer, &material_state, &state_message, &move_fighters, &find_file, &place_of_file, &make_room, &list_block, &make_heap, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &find_forms, &strip_open, &strip_update, &strip_move, &strip_confirm, &enter_fight, &next_form, &next_fusion, &form_record, &loaded_record, &same_record, &find_display, &is_forbidden, &form_menu, &attack_names, &attack_bar, &skill_list, &find_rush, &remember_fighters};
 
 }  // namespace
 
@@ -1091,9 +1113,28 @@ uint32_t GetAddedChoice(uint8_t* base, uint32_t row) {
 }
 void SetAddedChoice(uint8_t* base, uint32_t row, uint32_t form) { Memory{base}.set(row, (Memory{base}.get(row) & ~kAddedMask) | form << kAddedShift); }
 
+void ShowNames(const PPCContext& ctx, uint8_t* base, uint32_t object, uint32_t entry) {
+    PPCContext own = ctx;
+    own.r3.u64 = object, own.r4.u64 = entry;
+    AttackNames(own, base);
+}
+
+uint32_t TakeMemory(const PPCContext& ctx, uint8_t* base, uint32_t size) {
+    PPCContext own = ctx;
+    own.r3.u64 = size;
+    TakeSmall(own, base);
+    return own.r3.u32;
+}
+
+void GiveBack(const PPCContext& ctx, uint8_t* base, uint32_t object) {
+    PPCContext own = ctx;
+    own.r3.u64 = Memory{base}.get(kSmallHeap), own.r4.u64 = Memory{base}.get(object - 4);
+    FreeMemory(own, base);
+}
+
 bool InstallHooks(const GameCode& code) {
     std::vector<Hook*> hooks(std::begin(all), std::end(all));
-    for (const auto more : {WorldEffectHooks(), ClipCameraHooks(), PhotoModeHooks(), Fps120Hooks(), FormExtrasHooks(), ModelExtrasHooks(), MovesetEventHooks(), AuraHooks(), CharacterSelectHooks(), SelectFightersHooks(), CharacterListHooks(), UltimateItemHooks(), CustomSetHooks(), GiantHooks()}) hooks.insert(hooks.end(), more.begin(), more.end());
+    for (const auto more : {WorldEffectHooks(), ClipCameraHooks(), PhotoModeHooks(), Fps120Hooks(), FormExtrasHooks(), ModelExtrasHooks(), MovesetEventHooks(), AuraHooks(), CharacterSelectHooks(), SelectFightersHooks(), CharacterListHooks(), UltimateItemHooks(), CustomSetHooks(), GiantHooks(), TagTeamHooks(), tag_team::FightHooks()}) hooks.insert(hooks.end(), more.begin(), more.end());
     for (Hook* hook : hooks) {
         const GameHook* place = code.hooks;
         while (place->address && place->address != hook->address) place++;

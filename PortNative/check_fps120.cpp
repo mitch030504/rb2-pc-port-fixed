@@ -44,23 +44,23 @@ int main() {
         using namespace std::chrono;
         constexpr nanoseconds kTick{16'666'667};
         FrameSkip skip;
-        FrameSkip::Clock::time_point now{hours(1)}, done = now;  // done: when the card has finished the last picture
+        FrameSkip::Clock::time_point now{hours(1)}, done = now;  // done: when the last picture is seen, for which the game waits before it shows one more
         const auto start = now;
         int drawn = 0;
         for (int i = 0; i < 600; ++i) {
             if (skip.leave_out(on && done > now)) {
-                now = std::max(now + milliseconds(5), skip.due() + kTick), skip.tick(now, kTick, false);
+                now = std::max(now + milliseconds(5), skip.not_before(kTick)), skip.tick(now, kTick, false);
                 continue;
             }
             const bool waits = on && done > now;
-            now = std::max(now + kTick, done);
-            done = now + milliseconds(picture), ++drawn;
+            now = std::max({now + milliseconds(5), done, skip.not_before(kTick)});
+            done = FrameSkip::Clock::time_point((now + milliseconds(picture)).time_since_epoch() / kTick * kTick + kTick), ++drawn;
             skip.tick(now, kTick, waits);
         }
         return std::pair(duration<double>(now - start).count(), drawn);
     };
     assert(play(10, true).second == 600);
-    for (const int64_t picture : {25, 50, 80}) assert(play(picture, true).first < 10.3 && play(picture, false).first > .59 * double(picture) && play(picture, true).second >= 100);
+    for (const int64_t picture : {25, 50, 80}) assert(play(picture, true).first < 10.3 && play(picture, true).first > 9.7 && play(picture, false).first > .59 * double(picture) && play(picture, true).second >= 100);
     assert(play(300, true).second >= 100);  // at least every sixth
     std::puts("fps120: ok");
 }

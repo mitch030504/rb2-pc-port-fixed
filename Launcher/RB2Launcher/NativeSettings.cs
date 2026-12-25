@@ -36,6 +36,7 @@ public static class NativeSettings
 		new("rb2.rising_rocks", "Rising Rocks", "Stones and dust rise round a fighter who charges ki.", [(false, "Off"), (true, "On")]),
 		new("rb2.raging_rain", "Raging Rain", "It rains while a fighter is in Raging Soul.", [(false, "Off"), (true, "On")]),
 		new("rb2.planet_destruction", "Planet Destruction", "An ultimate attack on an opponent with less than 45% health is seen from space.", [(false, "Off"), (true, "On")]),
+		new("rb2.tag_team", "Tag Team", "In Team Battle and Power Battle the whole team fights at once.", [(1, "Off"), (2, "2 against 2"), (3, "3 against 3"), (4, "Battle Royale")]),
 		new("rb2.control_style", "Buttons in a fight", "Menus keep the game's own buttons.", [("rb2", "Raging Blast 2"), ("bt3", "Budokai Tenkaichi 3")]),
 		new("rb2.instant_triggers", "Instant triggers", "A trigger counts as fully pressed as soon as it moves. Not for worn triggers.", [(false, "Off"), (true, "On")]),
 		new("rb2.super_rise_assist", "Super Rise Assist", "Ascend and Descend together start a Super Rise. Always off online.", [(false, "Off"), (true, "On")])

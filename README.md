@@ -21,9 +21,9 @@ On Windows you need Microsoft's [Visual C++ runtime](https://aka.ms/vs/17/releas
 
 | Part | State |
 |---|---|
-| Game (`Game`) | Runs natively on Linux and Windows: videos, menus, saves, sound, and Galaxy Mode with whole fights, results and unlocks. Other modes were not played yet |
+| Game (`Game`) | Runs natively on Linux and Windows: videos, menus, saves, sound, and all modes for one player: Galaxy Mode, Battle Zone, Tutorial, Training, the Battle modes, World Tournament with its prizes, and the Museum with replays. Two players on one screen and online play were not tried yet |
 | Mods that replace game files | Work: Xbox 360 files (`.zpak` or `.pak`) and characters, movesets, attacks and stages from the PS3 game, which are converted by themselves |
-| Mods that add characters | Work in 1P battles. On the select screen LB and RB turn to the pages with added characters. They are also among the forms of the character that the mod is based on. |
+| Mods that add characters | Work in fights against the computer. On the select screen LB and RB turn to the pages with added characters. They are also among the forms of the character that the mod is based on. |
 | Mods that change a character of the game | Work: files, parameters (`.bin` or `.json`), attacks on the buttons, Power Battle costs and transformations. Forms that such a mod adds are chosen like added characters |
 | Small files of a mod | Pictures for the menus and the health bar, names of attacks, sounds and lines, cancels and more: see [Files a mod can have](docs/MODS.md) |
 | Mods that only add a transformation or costume to another character | Skipped, as in the original port. Transformations between the forms of an added character do work |
@@ -34,13 +34,13 @@ On Windows you need Microsoft's [Visual C++ runtime](https://aka.ms/vs/17/releas
 | Stages from mods | On Map Select, X (or Square) opens a list of them. See [New stages](docs/MODS.md#new-stages) for making one and for how large it can be. Training has Map Select too, as in the original port |
 | Rising Rocks and Raging Rain | Off until you switch them on in PC Settings or on the launcher's EXTRAS page. Stones and dust rise round a fighter who charges ki, and it rains during Raging Soul. The rain has a sound only with [a file for it](docs/MODS.md#rain-and-planet). |
 | Planet Destruction | Off until you switch it on in the same places. An ultimate attack on an opponent with less than 45% health is seen from space for five seconds. It uses the planet and the stars that your disc has for the screen before a fight, not the Earth of the original port. The damage stays the same. There is no sound of its own yet, and every beam is white and blue. Off online. |
+| Tag Team | The mode that the original port hides. Off until you choose 2 against 2, 3 against 3 or Battle Royale (50 against 50) in PC Settings or on the launcher's EXTRAS page; then all members of a team fight at once in Team Battle and Power Battle, led by the computer. Left and right on the D-pad choose your opponent, and when you fall, a partner takes over. Nobody fuses here. Battle Royale needs a strong processor: only the nearest fighters move at full speed, the crowd has an eighth of the health, and nobody transforms. With large characters or large stages there are fewer than 50. Off online |
 | 120 pictures a second | Off until you choose it as the frame rate in PC Settings or on the launcher's EXTRAS page. Between two pictures of the game it shows one more with the camera, the fighters and the objects half way; the game itself keeps its speed. Health bars, text and most effects stay at 60. It needs a screen with 120 Hz and a graphics card that can draw the game twice as often: when it cannot, the extra picture is left out for a while. |
 | Photo Mode | In Training, press Back (Select, or Backspace) to stop the fight and move the camera freely or around the head, chest or waist of a fighter. You can zoom, roll, go on by a single frame, hide effects, blur what is out of focus, and change the light (the sun angle only turns the light on the stage), and choose the expression, eyes, mouth and pupils of both fighters. B leaves it. In other fights Back hides and shows the health bars. The faces are not in a release yet. |
 | Everything unlocked | The launcher asks before the first start, and has the button Unlock All. It adds all characters, attacks, stages and extras to your own save and keeps a copy of the old one. Galaxy Mode stays yours to play. |
 | Launcher | Builds the game from your disc, starts it, sets the picture and keys, and says when there is a new version. To give a controller's buttons other tasks, use Options, Controller in the game's main menu |
 | Mod manager | Runs natively on Linux and Windows |
 | Weak graphics cards | Pictures are left out so that the game keeps its speed, as long as the card manages about 30 a second. `frame_skip = false` below `[rb2]` in `rb2.toml` turns that off |
-| Not here, but in the original port | The hidden Tag Team mode |
 
 The Windows version was tried in GE-Proton only, not on Windows itself.
 

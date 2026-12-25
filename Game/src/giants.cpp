@@ -47,7 +47,8 @@ float waist(const Memory& memory, uint32_t model) {
     return std::isfinite(height) ? height : 0;
 }
 
-// By place: who stands there, and how many times larger than usual (0 = not a giant). The game moves its fighters on several threads.
+// Each model that was measured, and how many times larger than usual it is (0 = not a giant). Not by place: with Tag Team the fighters of a side
+// take turns in its place. The game moves its fighters on several threads.
 struct Giant {
     std::atomic<uint32_t> model = 0;
     std::atomic<uint32_t> looks = 0;
@@ -57,7 +58,8 @@ std::array<Giant, kPlaces> giants;
 
 float giant(const Memory& memory, uint32_t place) {
     const uint32_t model = model_in(memory, place);
-    return model && giants[place].model == model ? giants[place].size.load() : 0;
+    const auto it = std::ranges::find_if(giants, [&](const Giant& one) { return one.model == model; });
+    return model && it != giants.end() ? it->size.load() : 0;
 }
 
 // Who hits whom, for the game's functions that are not told.
@@ -208,7 +210,15 @@ void MeasureGiant(const Memory& memory, uint32_t model) {
     constexpr uint32_t kLooks = 30, kTurnedBones = 1832, kTurn = 1828;
     for (uint32_t place = 0; place < kPlaces; ++place) {
         if (model_in(memory, place) != model) continue;
-        Giant& it = giants[place];
+        // Its own row, or the row of a model that is in no place any more. There is always one, because there are as many rows as places.
+        auto row = std::ranges::find_if(giants, [&](const Giant& one) { return one.model == model; });
+        if (row == giants.end()) row = std::ranges::find_if(giants, [&](const Giant& one) {
+            for (uint32_t other = 0; other < kPlaces; ++other)
+                if (one.model && model_in(memory, other) == one.model) return false;
+            return true;
+        });
+        if (row == giants.end()) return;
+        Giant& it = *row;
         const uint32_t character = memory.get(fight_of(memory) + place * kPlaceSize + kPlaceCharacter);
         if (!(hit_box(memory, character) >= kGiant)) {
             it.size = 0;
