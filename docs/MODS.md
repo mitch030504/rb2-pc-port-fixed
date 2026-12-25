@@ -138,6 +138,7 @@ two ghosts, tree trunk, capsule, ring and spear. A mod adds others up to 255, or
 `Props/108_sword`, that holds the three files of the model: `<name>_s.zpak`, `<name>_i.zpak` and `<name>_v.zpak`. `Props` can be in `Modloader`, in a
 `.rb2mod` or in the folder of a character. If two mods use the same number, the first one counts, and the log names the other.
 A prop of a mod glows softly, as in the original, unless its folder has a file called `no_glow`.
+Props from 120 up are drawn without the dark outline, and only from the front, also where a material has two sides.
 
 ## Music
 

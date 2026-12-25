@@ -307,6 +307,7 @@ struct Prop {
     bool hidden = false;
     bool own = false, glows = false;  // of a mod
     float turn = 0;
+    bool plain = false;  // without outline and back sides
 };
 std::map<uint32_t, Prop> props;
 std::mutex props_lock;
@@ -334,7 +335,7 @@ void SetUpModel(PPCContext& __restrict ctx, uint8_t* base) {
     const bool own = file != GetProps().end();
     std::error_code error;
     // The event may come before the prop.
-    props[model] = {props_hidden && std::chrono::steady_clock::now() - props_since < std::chrono::seconds(5), own, own && !std::filesystem::exists(file->second[0].parent_path() / "no_glow", error)};
+    props[model] = {props_hidden && std::chrono::steady_clock::now() - props_since < std::chrono::seconds(5), own, own && !std::filesystem::exists(file->second[0].parent_path() / "no_glow", error), 0, number >= 520};
 }
 Hook set_up_model{0x8226BB60, SetUpModel};
 
@@ -357,8 +358,34 @@ void IsOutOfView(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook is_out_of_view{0x823C5CB8, IsOutOfView};
 
+bool is_plain(uint32_t model) {
+    const std::lock_guard lock(props_lock);
+    const auto known = props.find(model);
+    return known != props.end() && known->second.plain;
+}
+
+// The outline of a model: (model, view). Props from 120 up have none, as in the original.
+extern Hook draw_outline;
+void DrawOutline(PPCContext& __restrict ctx, uint8_t* base) {
+    if (!is_plain(ctx.r3.u32)) draw_outline.game(ctx, base);
+}
+Hook draw_outline{0x8212EB98, DrawOutline};
+
+// The states of a part of a model: (model, ...). A material with two sides turns the culling off, if the model allows it.
+template <Hook* kHook>
+void PartStates(PPCContext& __restrict ctx, uint8_t* base) {
+    const Memory memory{base};
+    const uint32_t flags = ctx.r3.u32 + 84, before = memory.get(flags);
+    const bool plain = before & 1 && is_plain(ctx.r3.u32);
+    if (plain) memory.set(flags, before & ~1u);
+    kHook->game(ctx, base);
+    if (plain) memory.set(flags, before);
+}
+extern Hook solid_states, blended_states;
+Hook solid_states{0x823C83C0, PartStates<&solid_states>}, blended_states{0x823C8118, PartStates<&blended_states>};
+
 Hook* const all[] = {&model_of, &sounds_of, &place_of_bone, &turn_of_bone, &start_effect, &signal_effect, &change_speed, &pursue, &triggers, &effect_tick, &goes_on, &is_drawn,
-                     &place_part, &place_line, &move_particle, &set_up_model, &is_out_of_view};
+                     &place_part, &place_line, &move_particle, &set_up_model, &is_out_of_view, &draw_outline, &solid_states, &blended_states};
 
 }  // namespace
 
