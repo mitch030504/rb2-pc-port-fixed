@@ -88,7 +88,9 @@ with tempfile.TemporaryDirectory() as temp:
     # Looks of the rain and the planet: a file at half the rate of the game, and in a later mod one line that is wrong, so its whole file counts for nothing.
     wave = struct.pack("<4sI4s4sIHHIIHH4sI", b"RIFF", 0, b"WAVE", b"fmt ", 16, 1, 1, 24000, 48000, 2, 16, b"data", 8) + struct.pack("<4h", 0, 16384, 0, -16384)
     for name, data in {"Features/raging_rain/raging_rain.ini": b"\xef\xbb\xbfspeed = 30\r\nwind=-1, 2\r\nunknown = x\r\n", "Features/raging_rain/rain.wav": wave,
-                       "Features/planet_destruction/planet_destruction.ini": b"hp_percent = 30\nimpact_tint = 0:10=0.5,0.8,1.0 34:5=0,0,0\n[beam]\nhp_percent = 1\n",
+                       "Features/planet_destruction/planet_destruction.ini": b"hp_percent = 30\nimpact_tint = 0:10=0.5,0.8,1.0 34:5=0,0,0\nfreeze_at = 50\nexplosion_skills = 0:10@47, 51:9\noff_skills =\nrush = beam\n[beam]\nhp_percent = 1\nsounds = one.wav@30x0.5\nplanet_radius = 24\n[explosion]\nfreeze_at = 62\nimpact_color = 1,0.5,0.15\nut_blast = 2\n",
+                       "Features/planet_destruction/one.wav": wave,
+                       "Cache/Rb2Mods/x/Features/planet_destruction/planet_destruction.ini": b"[beam]\nsounds = ../../../../../out.wav\n", "Cache/Rb2Mods/x/Features/planet_destruction/space_atlas.png": b"no picture",
                        "Cache/Rb2Mods/x/Features/raging_rain/raging_rain.ini": b"speed = 50\ncolor = 1, 2\n", "Cache/Rb2Mods/x/Features/raging_rain/rain.wav": b"RIFF"}.items():
         path = pathlib.Path(temp, name)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -163,7 +165,11 @@ assert rows == ["skill of 101: 91=6", "skill of 102: 91=6", "pursuit of 101: 26"
 lines = [line for line in lines if line not in rows]
 features = [line for line in lines if line.startswith("feature")]
 assert features == ["features: speed 30, wind -1 2, colour 0.75 0.82 0.92 0.35, sound 8: 0.25 0.5 0.25, health 30, tint 0:10 0.8",
-                    "feature_ignored raging_rain.ini: color must be 4 number(s) from 0 to 1", "feature_ignored rain.wav: must be a wave file with 16 bits and one or two channels"], features
+                    "feature planet: cut 50, impact 55 180, size 1, planet 2, colour 0.55, sounds 1", "feature planet: cut 62, impact 20 180, size 1, planet 1, colour 0.5, sounds 0",
+                    "feature explosion 0:10@47", "feature explosion 51:9@0", "feature sound at 30 x0.5, off 0, rush 1, sky 0",
+                    "feature_ignored raging_rain.ini: color must be 4 number(s) from 0 to 1", "feature_ignored rain.wav: must be a wave file with 16 bits and one or two channels",
+                    "feature_ignored planet_destruction.ini: sounds names a sound that is not in the folder", features[-1]], features
+assert features[-1].startswith("feature_ignored space_atlas.png"), features[-1]
 lines = [line for line in lines if line not in features]
 items = [line for line in lines if line.startswith("item")]
 assert items == ['item text 7 "Seven" ""', 'item list t:cat "Powers" "Strong" in Etc.', 'item 366 t:early "Item 1" in 5, cost -3, scores 1 2 3 4, mask ff, against 7 367; 1.3.-1 56-7', 'item 367 t:late "Item 0" in 5, cost 1 (hidden), scores 10 -5 60 0, mask 0, against 366; 0.0.-1 0+10 1+10 2+10 3+10 4+10; 0.0.-1 5-5 6-5 7-5 8-5; 0.28.15',

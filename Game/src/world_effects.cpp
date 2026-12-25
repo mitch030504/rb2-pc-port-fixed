@@ -8,11 +8,11 @@
 #include "auras.h"
 #include "mods.h"
 #include "moveset_events.h"
+#include "own_sound.h"
 #include "pc_menu.h"
 #include "photo_mode.h"
 #include "planet_destruction.h"
 #include "world_draw.h"
-#include <rex/apu/audio_system.h>
 #include <rex/logging/log_category.h>
 
 namespace {
@@ -61,36 +61,20 @@ private:
     float half_, least_flat_;
 };
 
-// The sound of the rain, when a mod has one: a loop that goes on by itself beside the game's sound. Its queue holds about 40 ms and is filled in every tick.
+// The sound of the rain, when a mod has one: a loop.
 // shortcut: it stops at once in the pause menu, where no ticks come; the original fades it out in 0.3 s.
 void play_rain(float volume) {
     const auto& sound = GetFeatures().sound;
-    static std::optional<rex::apu::AudioStreamID> stream;
+    static OwnSound out;
     static size_t at;
     static float loud;
-    auto* const audio = sound.empty() || (volume <= 0 && loud == 0) || loud < 0 ? nullptr : REX_AUDIO();
-    if (!audio) return;
-    if (!stream) {
-        auto opened = audio->OpenStream([] {});
-        if (!opened) {
-            REXLOG_WARN("the sound of the rain has no place in the sound system");
-            loud = -1;
-            return;
-        }
-        stream = *opened;
-    }
-    constexpr size_t kSamples = rex::apu::kAudioChannelSamples;
-    for (std::array<float, rex::apu::kAudioFrameSamples> frame{};;) {  // the channels one after another, left and right first
-        const size_t before = at;
-        const float was = loud;
-        for (size_t i = 0; i < kSamples; ++i, at = (at + 1) % sound.size()) {
-            loud += std::clamp(volume - loud, -1 / 14400.f, 1 / 14400.f);  // all of it in 0.3 s
-            frame[i] = sound[at][0] * loud, frame[kSamples + i] = sound[at][1] * loud;
-        }
-        if (audio->Submit(*stream, frame)) continue;
-        at = before, loud = was;  // the queue is full
-        return;
-    }
+    if (sound.empty() || (volume <= 0 && loud == 0)) return;
+    out.feed([&] {
+        loud += std::clamp(volume - loud, -1 / 14400.f, 1 / 14400.f);  // all of it in 0.3 s
+        const auto sample = sound[at];
+        at = (at + 1) % sound.size();
+        return std::array{sample[0] * loud, sample[1] * loud};
+    });
 }
 
 // Raging Rain: it rains while a fighter is in Raging Soul. The numbers are the original port's, or a mod's.

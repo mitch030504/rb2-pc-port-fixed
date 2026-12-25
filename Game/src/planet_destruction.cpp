@@ -7,8 +7,10 @@
 #include <future>
 
 #include "../../PortNative/packed_file.h"
+#include "../../PortNative/png.h"
 #include "../../PortNative/texture_package.h"
 #include "mods.h"
+#include "own_sound.h"
 #include "pc_menu.h"
 
 namespace {
@@ -17,6 +19,7 @@ namespace mods = rb2::modloader;
 
 // The pictures are those of the player's disc for the screen before a fight.
 enum Picture { kStars, kBlueGas, kRedGas, kPlanet, kClouds, kFlash, kWave, kBeam, kBeamTip, kLightning, kSparks, kPictures };
+enum { kSky = kPictures, kGlobe, kAllPictures };  // of a mod
 struct PictureFile {
     const char* package;
     int number;  // in the package
@@ -27,7 +30,7 @@ struct Loaded {
     uint32_t width = 0, height = 0;
     mods::Bytes pixels;
 };
-using Pictures = std::array<Loaded, kPictures>;
+using Pictures = std::array<Loaded, kAllPictures>;
 
 // Throws std::runtime_error when the disc does not have them.
 Pictures read_pictures() {
@@ -50,11 +53,21 @@ Pictures read_pictures() {
         });
         if (pictures[i].pixels.empty()) throw std::runtime_error("another picture than expected in " + std::string(kFiles[i].package));
     }
+    if (const auto& file = GetFeatures().space; !file.empty()) try {
+        constexpr uint32_t kSide = 1024;
+        const mods::Bytes both = mods::read_png(file, 2 * kSide, 1536);
+        for (const int i : {kSky, kGlobe}) {
+            pictures[i] = {kSide, kSide, mods::Bytes(kSide * kSide * 4)};
+            for (uint32_t y = 0; y < kSide; ++y) std::copy_n(both.begin() + ptrdiff_t((y * 2 + (i == kGlobe)) * kSide * 4), kSide * 4, pictures[i].pixels.begin() + ptrdiff_t(y * kSide * 4));
+        }
+    } catch (const std::exception& error) {
+        REXLOG_WARN("Planet Destruction keeps its own sky: {}", error.what());
+    }
     return pictures;
 }
 
 // Reads them in the background when they are first wanted. True once they can be drawn.
-std::array<uint32_t, kPictures> textures{};
+std::array<uint32_t, kAllPictures> textures{};
 bool ready(uint8_t* base) {
     static std::future<Pictures> reading;
     static bool started = false, done = false;
@@ -66,9 +79,11 @@ bool ready(uint8_t* base) {
     done = true;
     try {
         const Pictures pictures = reading.get();
-        std::array<uint32_t, kPictures> made{};
-        for (int i = 0; i < kPictures; ++i) {
-            const Texture texture = new_texture(base, pictures[i].width, pictures[i].height, true);
+        std::array<uint32_t, kAllPictures> made{};
+        for (int i = 0; i < kAllPictures; ++i) {
+            if (pictures[i].pixels.empty()) continue;
+            const Texture texture = new_texture(base, pictures[i].width, pictures[i].height, i < kPictures);
+            if (!texture.at && i >= kPictures) break;
             if (!texture.at) throw std::runtime_error("no memory left");
             std::memcpy(base + texture.pixels, pictures[i].pixels.data(), pictures[i].pixels.size());
             made[i] = texture.at;
@@ -104,6 +119,7 @@ public:
         const Memory memory{base};
         if (const uint32_t now = battle(memory); now != battle_) *this = {}, battle_ = now;
         if (!battle_ || !fighter(memory, 0) || !fighter(memory, 1)) return;
+        play();
         const auto action = [&](uint32_t player) { return memory.get(fighter(memory, player) + 0xB90); };
         ++time_;
         if (phase_ == Phase::kFades && time_ >= kFadeOut) phase_ = Phase::kNone;
@@ -134,12 +150,15 @@ public:
         }
         if (phase_ == Phase::kScene && time_ >= kLength) phase_ = Phase::kEnds;
         if (phase_ == Phase::kScene) set_speeds(memory, 0);
-        if (phase_ == Phase::kScene && time_ == int(impact()) && sound_.first) {
+        if (phase_ == Phase::kScene && time_ == int(impact()) && sound_.first && course().sounds.empty()) {
             PPCContext own = ctx;
             own.r3.u64 = memory.get(memory.get(0x8264C318) + 4), own.r4.u64 = sound_.first, own.r5.u64 = sound_.second, own.r9.u64 = own.r10.u64 = 0;
             own.f1.f64 = 1, own.f2.f64 = own.f3.f64 = 0;
             play_effect.game(own, base);
         }
+        if (phase_ == Phase::kScene)
+            for (const auto& sound : course().sounds)
+                if (sound.tick == time_) playing_.push_back({&sound, 0});
         if (phase_ == Phase::kEnds) set_speeds(memory, GetFeatures().resume_speed);
     }
 
@@ -171,27 +190,56 @@ public:
 
         cover({0, 0, .015f}, 1);
         const float drift = t / kLength;
-        for (int column = -2; column <= 2; ++column)
-            for (int row = -1; row <= 1; ++row) add(float(column) * 2.4f - .25f * drift, float(row) * 1.2f, .6f, 0, ~0u, 2);
+        const auto& set = GetFeatures();
+        const auto grey = [](float light) { return color(Vec{1, 1, 1} * std::min(light, 1.f), 1); };
+        const bool own_sky = textures[kSky] && textures[kGlobe];
+        if (own_sky) {
+            for (int column = -2; column <= 2; ++column) add(float(column) * 2.6f - .25f * drift, 0, 1.3f, 0, grey(set.sky_brightness));
+            show(textures[kSky], {.glow = true});
+        }
+        for (int column = -2; column <= 2 && !own_sky; ++column)
+            for (int row = -1; row <= 1; ++row) add(float(column) * 2.4f - .25f * drift, float(row) * 1.2f, .6f, 0, grey(set.sky_brightness), 2);
+        if (!own_sky) {
         show(textures[kStars], {.glow = true});
         add(-.5f - .1f * drift, .1f, 2.4f, .2f * drift, ~0u);
         show(textures[kBlueGas], {.glow = true});
         add(-.9f - .15f * drift, -.5f, 1.5f, -.3f * drift, color({1, 1, 1}, .55f));
         show(textures[kRedGas], {.glow = true});
+        }
 
-        const float radius = std::lerp(.42f, .6f, smooth(drift)), x = .62f, y = .12f;
+        const float radius = std::lerp(.42f, .6f, smooth(drift)) * course().planet_radius, x = .62f, y = .12f;
         constexpr float kInPicture = .31f;  // the planet's radius in it, the width is 1
         const float shake = .012f * power_at(t) * (float(time_ % 4) - 1.5f);
-        add(x + shake, y - shake, .5f * radius / kInPicture, 0, ~0u);
-        show(textures[kPlanet], {});
-        add(x + shake, y - shake, .5f * radius / kInPicture, .5f * drift, color({1, 1, 1}, .8f));
-        show(textures[kClouds], {.glow = true});
+        if (own_sky) {  // a disc out of the picture, and the haze around it
+            constexpr int kSides = 64;
+            const auto on = [&](int side, float far) {
+                const float angle = float(side) * 6.2831853f / kSides, c = std::cos(angle), s = std::sin(angle);
+                return std::pair{place(x + shake + c * radius * far, y - shake + s * radius * far), std::pair{.5f + .5f * c, .5f - .5f * s}};
+            };
+            const uint32_t light = grey(set.planet_brightness), haze = color({.612f, .713f, .85f}, .8f), none = color({.612f, .713f, .85f}, 0);
+            for (int i = 0; i < kSides; i += 2) {
+                corners.push_back({place(x + shake, y - shake), light, .5f, .5f});
+                for (int k = 0; k < 3; ++k) {
+                    const auto [at, uv] = on(i + k, 1);
+                    corners.push_back({at, light, uv.first, uv.second});
+                }
+            }
+            show(textures[kGlobe], {});
+            for (const auto [from, to, inner, outer] : {std::tuple{.94f, 1.f, none, haze}, std::tuple{1.f, 1.12f, haze, none}})
+                for (int i = 0; i < kSides; ++i) corners.insert(corners.end(), {{on(i, from).first, inner}, {on(i + 1, from).first, inner}, {on(i + 1, to).first, outer}, {on(i, to).first, outer}});
+            show(0, {.solid = true});
+        } else {
+            add(x + shake, y - shake, .5f * radius / kInPicture, 0, grey(set.planet_brightness));
+            show(textures[kPlanet], {});
+            add(x + shake, y - shake, .5f * radius / kInPicture, .5f * drift, color({1, 1, 1}, .8f));
+            show(textures[kClouds], {.glow = true});
+        }
 
         // The beam flies from beside the eye to the planet.
         const float hit_x = x - .25f * radius, hit_y = y - .1f * radius;
         if (beam_) {
             const Vec from = place(-1.3f * wide, -1.5f, 1.2f), to = place(hit_x, hit_y, 12);
-            const float reach = smooth(clamp01(t / kImpact)), gone = clamp01((t - 230) / 30);
+            const float reach = smooth(clamp01(t / std::max(1.f, impact()))), gone = clamp01((t - 230) / 30);
             const Vec along = to - from;
             const float thick = tall * (.95f + .1f * std::sin(t * 1.9f)) * (1 - gone);
             float width = 1;
@@ -229,17 +277,16 @@ public:
             add(hit_x, hit_y, .5f + .5f * power, 0, ~0u);
             for (auto& corner : corners) corner.u = (corner.u + float(frame % 4)) / 4, corner.v = (corner.v + float(frame / 4)) / 4;
             show(textures[kSparks], {.glow = true});
-            const float size = .25f + .75f * power + 3 * smooth((t - 215) / 70) + .03f * std::sin(t * 1.7f);
+            const float size = (.25f + .75f * power) * course().impact_size + 3 * smooth((t - 215) / 70) + .03f * std::sin(t * 1.7f);
             add(hit_x, hit_y, size * 1.7f, 0, color(tint_, 1)), add(hit_x, hit_y, size, 0, ~0u);
             show(textures[kFlash], {.glow = true});
         }
-        if (const float white = std::max({1 - t / 24, clamp01((t - 240) / 50), 0.f}); white > 0) cover({1, 1, 1}, white);
+        if (const float white = std::max({1 - t / std::max(1.f, set.flash_frames), clamp01((t - 240) / 50), 0.f}); white > 0) cover({1, 1, 1}, white);
         return true;
     }
 
 private:
     static constexpr uint32_t kSpeed = 0xA04;
-    static constexpr float kImpact = 55;
     enum class Phase { kNone, kNot, kWaits, kScene, kEnds, kFades };  // kNot: this ultimate goes on as usual
 
     uint32_t battle_ = 0, attacker_ = 0;
@@ -250,9 +297,28 @@ private:
     float cut_ = 0;
     std::pair<uint32_t, uint32_t> sound_;  // bank and number
     Vec tint_;
+    struct Playing {
+        const mods::Features::Sound* sound;
+        size_t at;
+    };
+    std::vector<Playing> playing_;
 
-    float impact() const { return beam_ ? kImpact : 20; }
-    float power_at(float t) const { return clamp01((t - impact()) / 180); }
+    const mods::Features::Course& course() const { return beam_ ? GetFeatures().beam : GetFeatures().explosion; }
+
+    void play() {
+        static OwnSound out;
+        if (playing_.empty()) return;
+        out.feed([&] {
+            std::array<float, 2> all{};
+            for (auto& [sound, at] : playing_)
+                if (at < sound->samples.size()) all[0] += sound->samples[at][0] * sound->volume * .36f, all[1] += sound->samples[at][1] * sound->volume * .36f, ++at;
+            return all;
+        });
+        std::erase_if(playing_, [](const Playing& one) { return one.at >= one.sound->samples.size(); });
+    }
+
+    float impact() const { return course().impact_start; }
+    float power_at(float t) const { return clamp01((t - impact()) / course().impact_frames); }
 
     void set_speeds(const Memory& memory, float factor) const {
         for (uint32_t player = 0; player < 2; ++player) set_float(memory, fighter(memory, player) + kSpeed, speeds_[player] * factor);
@@ -264,13 +330,25 @@ private:
         const uint32_t kind = memory.get(at + 0xD48), member = memory.get(memory.get(fight + 0x487C + victim * 4) + 0x1C);
         if (memory.get(at + 0xD40) != 4 || !kind || member > 4) return false;
         const uint8_t type = memory.base[kind], part = memory.base[kind + 1];
-        if ((type == 4 && part != 11) || type == 10) return false;
-        beam_ = type != 4, cut_ = beam_ ? 58 : 62, tint_ = {1, .55f, .2f};
+        const auto& set = GetFeatures();
+        const bool rush = (type == 4 && part != 11) || type == 10;
+        beam_ = rush ? set.rush == mods::Features::Rush::kBeam : type != 4;
+        const auto at_first = [&] { cut_ = course().freeze_at, tint_ = {course().impact_color[0], course().impact_color[1], course().impact_color[2]}; };
+        at_first();
         uint32_t character = memory.get(at + 0x24);
         if (const auto* added = GetAddedCharacters())
             if (const auto form = std::ranges::find(added->forms(), character, &mods::AddedForm::id); form != added->forms().end()) character = form->attacks;
         for (const Ultimate& known : kUltimates)
-            if (known.character == character && known.attack == memory.get(at + 0xD44)) beam_ = known.beam, tint_ = known.tint, cut_ = known.cut ? known.cut : beam_ ? 58 : 62;
+            if (known.character == character && known.attack == memory.get(at + 0xD44)) beam_ = known.beam, at_first(), tint_ = known.tint, cut_ = known.cut ? known.cut : cut_;
+        const auto in = [&](const std::vector<mods::Features::Attack>& list) {
+            const auto found = std::ranges::find_if(list, [&](const auto& own) { return own.character == character && own.attack == memory.get(at + 0xD44); });
+            return found == list.end() ? nullptr : &*found;
+        };
+        if (in(set.without)) return false;
+        const auto* const own_explosion = in(set.explosions);
+        const auto* const own = own_explosion ? own_explosion : in(set.beams);
+        if (own) beam_ = !own_explosion, cut_ = own->cut ? own->cut : course().freeze_at;
+        else if (rush && set.rush == mods::Features::Rush::kOff) return false;
         for (const auto& own : GetFeatures().tints)
             if (own.character == character && own.attack == memory.get(at + 0xD44)) tint_ = {own.color[0], own.color[1], own.color[2]};
         const uint32_t health = fight + victim * 0xB85C + member * 0x24DC + 0x4924;

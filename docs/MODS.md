@@ -166,13 +166,16 @@ This port draws them in its own way, so they resemble the original's but are not
 
 ## Rain and planet
 
-A mod can change two of the extras with files in `Features` (in `Modloader` or in a `.rb2mod`). The original's own files work, too: with a copy of its folder `content/features` as `Modloader/Features`, the rain has its sound.
+A mod can change two of the extras with files in `Features` (in `Modloader` or in a `.rb2mod`). The original's own files work, too: with a copy of its folder `content/features` as `Modloader/Features`, the rain and the planet have their sounds, and the planet is the Earth.
 
 - `raging_rain/raging_rain.ini`: `rise_seconds`, `fall_seconds`, `speed`, `wind` (two numbers), `density` (0 to 1), `brightness`, `color` (red, green, blue, opacity), `splashes`, `splash_size`, `splash_color`, `volume`.
 - `raging_rain/rain.wav`: the sound, as a loop. 16 bits, one or two channels.
-- `planet_destruction/planet_destruction.ini`: `hp_percent` (health below which it happens), `resume_speed`, `impact_tint` (`character:attack=red,green,blue`, with spaces between them).
+- `planet_destruction/planet_destruction.ini`: `hp_percent` (health below which it happens), `freeze_at` (percent of the attack's film where it cuts to space), `resume_speed`, `flash_frames`, `sky_brightness` and `planet_brightness` (0 to 1),
+  `beam_skills`, `explosion_skills` and `off_skills` (`character:attack`, or `character:attack@percent` for an own cut), `rush` (`off`, `beam` or `explosion`, for attacks with blows), `impact_tint` (`character:attack=red,green,blue`, with spaces between them).
+  Below `[beam]` or `[explosion]`, for one of the two kinds: `freeze_at`, `impact_start`, `impact_frames`, `impact_size`, `impact_color`, `planet_radius`, `sounds` (`name.wav@tick`, or `name.wav@tickx0.5` with a volume; 60 ticks are a second).
+- `planet_destruction/space_atlas.png`: 2048 x 1536 pixels with the sky in the first 1024 x 1024 and the planet beside it.
 
-Each line is `name = value`. Other names, and the original's pictures of the planet, are left out without a message.
+Each line is `name = value`. Other names, and the original's camera paths and beams from another game (`.spa`, `.efdr`, `ut_…`), are left out without a message.
 
 ## Items for Ultimate Customize
 

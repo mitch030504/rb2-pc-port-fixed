@@ -12,6 +12,7 @@
 
 #include "mod_file.h"
 #include "paths.h"
+#include "png.h"
 
 namespace rb2::modloader {
 namespace {
@@ -52,13 +53,54 @@ void read_tints(const std::string& text, std::vector<Features::Tint>& tints) {  
     }
 }
 
+std::vector<Features::Attack> read_attacks(std::string text) {  // "0:10@47, 0:11"
+    std::ranges::replace(text, ',', ' ');
+    std::istringstream words(text);
+    std::vector<Features::Attack> attacks;
+    for (std::string word; words >> word;) {
+        Features::Attack attack{};
+        const char* const end = word.data() + word.size();
+        auto at = std::from_chars(word.data(), end, attack.character);
+        if (at.ec == std::errc() && at.ptr != end && *at.ptr == ':') {
+            at = std::from_chars(at.ptr + 1, end, attack.attack);
+            if (at.ec == std::errc() && at.ptr != end && *at.ptr == '@') at = std::from_chars(at.ptr + 1, end, attack.cut);
+            if (at.ec == std::errc() && at.ptr == end && attack.cut >= 0 && attack.cut <= 100) {
+                attacks.push_back(attack);
+                continue;
+            }
+        }
+        throw std::runtime_error("must be like 0:10@47, 0:11");
+    }
+    return attacks;
+}
+
+std::vector<std::array<float, 2>> read_wave(const fs::path& path);
+
+std::vector<Features::Sound> read_sounds(std::string text, const fs::path& folder) {  // "one.wav@0, two.wav@60x0.5": the tick and the volume
+    std::ranges::replace(text, ',', ' ');
+    std::istringstream words(text);
+    std::vector<Features::Sound> sounds;
+    for (std::string word; words >> word;) {
+        const size_t mark = word.rfind('@'), times = mark == word.npos ? word.npos : word.find('x', mark);
+        float tick = 0, volume = 1;
+        if (mark != word.npos) read_numbers(std::string_view(word).substr(mark + 1, times == word.npos ? word.npos : times - mark - 1), std::span(&tick, 1), 0, 900);
+        if (times != word.npos) read_numbers(std::string_view(word).substr(times + 1), std::span(&volume, 1), 0, 4);
+        const fs::path file = folder / from_utf8(word.substr(0, mark));
+        if (!is_own_file(file, folder)) throw std::runtime_error("names a sound that is not in the folder");
+        sounds.push_back({read_wave(file), int(tick), volume});
+    }
+    return sounds;
+}
+
 void read_settings(const fs::path& path, Features& look, bool rain) {
     const auto data = read_all(path);
     const bool marked = data.size() >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF;  // UTF-8, as Notepad writes it
     std::istringstream lines(std::string(data.begin() + (marked ? 3 : 0), data.end()));
+    Features::Course* course = nullptr;  // sections are for one kind of attack
+    bool section = false;
     for (std::string line; std::getline(lines, line);) {
         const size_t equal = line.find('=');
-        if (line.starts_with("[")) break;  // sections are for one kind of attack, with sizes of pictures that only the original has
+        if (line.starts_with("[")) course = rain ? nullptr : line.starts_with("[beam]") ? &look.beam : line.starts_with("[explosion]") ? &look.explosion : nullptr, section = true;
         if (equal == line.npos || line.starts_with(";") || line.starts_with("#")) continue;
         const std::string key = line.substr(line.find_first_not_of(" \t"), line.find_last_not_of(" \t", equal - 1) + 1 - line.find_first_not_of(" \t")), value = line.substr(equal + 1);
         const auto set = [&](const char* name, std::span<float> out, float least, float most) {
@@ -66,12 +108,27 @@ void read_settings(const fs::path& path, Features& look, bool rain) {
         };
         const auto one = [](float& number) { return std::span(&number, 1); };
         try {
-            if (rain) {
+            if (section) {
+                if (!course) continue;
+                const bool beam = course == &look.beam;
+                const auto part = [&](const char* name, float& out, float usual, float most) {
+                    if (key == name) read_numbers(value, one(out), 0, most), out /= usual;
+                };
+                set("freeze_at", one(course->freeze_at), 0, 100), set("impact_start", one(course->impact_start), 0, 290), set("impact_frames", one(course->impact_frames), 1, 900);
+                set("impact_color", course->impact_color, 0, 1), part("impact_size", course->impact_size, beam ? 24 : 13, 90), part("planet_radius", course->planet_radius, beam ? 12 : 20, 60);
+                if (key == "sounds") course->sounds = read_sounds(value, path.parent_path());
+            } else if (rain) {
                 set("rise_seconds", one(look.rise_seconds), 0, 60), set("fall_seconds", one(look.fall_seconds), 0, 60), set("speed", one(look.speed), 1, 200), set("wind", look.wind, -100, 100);
                 set("density", one(look.density), 0, 1), set("brightness", one(look.brightness), 0, 4), set("color", look.color, 0, 1), set("splashes", one(look.splashes), 0, 4);
                 set("splash_size", one(look.splash_size), 0, 2), set("splash_color", look.splash_color, 0, 1), set("volume", one(look.volume), 0, 1);
             } else {
                 set("hp_percent", one(look.hp_percent), 0, 100), set("resume_speed", one(look.resume_speed), 1, 16);
+                set("flash_frames", one(look.flash_frames), 0, 290), set("sky_brightness", one(look.sky_brightness), 0, 4), set("planet_brightness", one(look.planet_brightness), 0, 4);
+                if (key == "freeze_at") read_numbers(value, one(look.beam.freeze_at), 0, 100), look.explosion.freeze_at = look.beam.freeze_at;
+                if (key == "beam_skills") look.beams = read_attacks(value);
+                if (key == "explosion_skills") look.explosions = read_attacks(value);
+                if (key == "off_skills") look.without = read_attacks(value);
+                if (key == "rush") look.rush = value.find("beam") != value.npos ? Features::Rush::kBeam : value.find("explosion") != value.npos ? Features::Rush::kExplosion : Features::Rush::kOff;
                 if (key == "impact_tint") read_tints(value, look.tints);
             }
         } catch (const std::exception& e) {
@@ -133,6 +190,10 @@ Features find_features(const fs::path& modloader, std::vector<Diagnostic>& diagn
         load(folder / "raging_rain" / "raging_rain.ini", [](const fs::path& file, Features& look) { read_settings(file, look, true); });
         load(folder / "raging_rain" / "rain.wav", [](const fs::path& file, Features& look) { look.sound = read_wave(file); });
         load(folder / "planet_destruction" / "planet_destruction.ini", [](const fs::path& file, Features& look) { read_settings(file, look, false); });
+        load(folder / "planet_destruction" / "space_atlas.png", [](const fs::path& file, Features& look) {
+            if (png_size(file) != std::pair(2048u, 1536u)) throw std::runtime_error("must have 2048 x 1536 pixels");
+            look.space = file;
+        });
     }
     return found;
 }

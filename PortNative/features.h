@@ -19,8 +19,26 @@ struct Features {
         uint32_t character, attack;
         std::array<float, 3> color;
     };
-    float hp_percent = 45, resume_speed = 4;
+    struct Attack {
+        uint32_t character, attack;
+        float cut = 0;  // percent of its film, 0 as for the others
+    };
+    struct Sound {
+        std::vector<std::array<float, 2>> samples;
+        int tick;
+        float volume;
+    };
+    struct Course {  // of an attack with a beam, or one that explodes. The sizes are parts of the usual ones.
+        float freeze_at, impact_start, impact_frames = 180, impact_size = 1, planet_radius = 1;
+        std::array<float, 3> impact_color{1, .55f, .2f};
+        std::vector<Sound> sounds;
+    };
+    float hp_percent = 45, resume_speed = 4, flash_frames = 24, sky_brightness = 1, planet_brightness = 1;
+    Course beam{58, 55}, explosion{62, 20};
+    std::vector<Attack> beams, explosions, without;  // go before the usual ones
+    enum class Rush { kOff, kBeam, kExplosion } rush = Rush::kOff;  // attacks with blows
     std::vector<Tint> tints;
+    std::filesystem::path space;  // 2048 x 1536: the sky and the planet, each 1024 x 1024, and below them pictures that only the original uses
 };
 
 // Looks where the original has them (content/features beside the game), in Modloader/Features and in the unpacked .rb2mod files. The last one wins.
