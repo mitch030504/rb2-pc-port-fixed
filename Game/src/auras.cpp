@@ -171,9 +171,9 @@ public:
         add_square(lights, center, side * (wide * 2.3f * spread * look.outer_width), up * (tall * .8f * spread), color(look.outer_own > 0 ? tint(look, look.outer_near) : edge, halo * alpha));
         if (ki_look) add_square(lights, hips, side * (wide * 1.2f), up * (wide * 1.6f), color(given(look.inner_light_color) ? tint(look, look.inner_light_color) : mix(middle, {1, 1, 1}, .22f), .5f * look.inner_light * low_ * alpha));
         if (ground_ && look.ground_light > 0) {
-            const float near = 1 - clamp01((hips.y - ground_->point.y - .9f) / 1.5f), wide_light = wide * 2.2f;
+            const float nearness = 1 - clamp01((hips.y - ground_->point.y - .9f) / 1.5f), wide_light = wide * 2.2f;
             const Vec one = normalized(cross(ground_->normal, {0, 0, 1})) * wide_light, other = normalized(cross(one, ground_->normal)) * wide_light;
-            add_square(lights, {hips.x, ground_->point.y, hips.z}, one, other, color(edge, .4f * near * look.ground_light * light * low_ * alpha));
+            add_square(lights, {hips.x, ground_->point.y, hips.z}, one, other, color(edge, .4f * nearness * look.ground_light * light * low_ * alpha));
             // Nearer to the eye, at the same place on the screen: the ground is not quite flat and would cut into it.
             for (auto corner = lights.end() - 4; corner != lights.end(); ++corner) corner->at = mix(corner->at, camera.eye, .06f);
         }

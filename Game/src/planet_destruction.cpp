@@ -220,9 +220,9 @@ public:
         const float shake = .012f * power_at(t) * (float(time_ % 4) - 1.5f);
         if (own_sky) {  // a disc out of the picture, and the haze around it
             constexpr int kSides = 64;
-            const auto on = [&](int side, float far) {
+            const auto on = [&](int side, float reach) {
                 const float angle = float(side) * 6.2831853f / kSides, c = std::cos(angle), s = std::sin(angle);
-                return std::pair{place(x + shake + c * radius * far, y - shake + s * radius * far), std::pair{.5f + .5f * c, .5f - .5f * s}};
+                return std::pair{place(x + shake + c * radius * reach, y - shake + s * radius * reach), std::pair{.5f + .5f * c, .5f - .5f * s}};
             };
             const uint32_t light = grey(set.planet_brightness), haze = color({.612f, .713f, .85f}, .8f), none = color({.612f, .713f, .85f}, 0);
             for (int i = 0; i < kSides; i += 2) {

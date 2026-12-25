@@ -251,14 +251,14 @@ void DrawSpace(PPCContext& ctx, uint8_t* base, uint32_t list) {
     float radius = std::tan(course.planet_radius * (film.shot.beam ? 12 : 20) * kDegree);
     if (!film.shot.beam) {  // here it is a ball beside the place that explodes
         const Vec to = film.place({.61f, -10, -63.1f}) - camera.eye;
-        const float far = length(to), ball = 30 * film.size * course.planet_radius;
-        at = normalized(to), radius = far > ball * 1.01f ? ball / std::sqrt(far * far - ball * ball) : 1;
+        const float distance = length(to), ball = 30 * film.size * course.planet_radius;
+        at = normalized(to), radius = distance > ball * 1.01f ? ball / std::sqrt(distance * distance - ball * ball) : 1;
     }
     const Vec across = normalized(cross(at, cross(side, at))), above = cross(across, at) * (dot(cross(across, at), then.up) < 0 ? -1.f : 1.f);
     constexpr int kSides = 64;
-    const auto on = [&](int n, float far) {
+    const auto on = [&](int n, float distance) {
         const float angle = float(n) * 2 * kPi / kSides;
-        return camera.eye + (at + (across * std::cos(angle) + above * std::sin(angle)) * (radius * far)) * kNear;
+        return camera.eye + (at + (across * std::cos(angle) + above * std::sin(angle)) * (radius * distance)) * kNear;
     };
     const uint32_t light = grey(set.planet_brightness), haze = color({.612f, .713f, .85f}, .8f), none = color({.612f, .713f, .85f}, 0);
     for (int i = 0; i < kSides; i += 2) {
