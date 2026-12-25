@@ -28,7 +28,7 @@ using Error = std::runtime_error;
 
 // Rows of the game's table that are the same placeholder or have no effect, and that its menu does not show.
 constexpr uint32_t kFree[] = {364, 365, 366, 367, 368, 369, 370, 371, 372, 373, 374, 375, 376, 377, 138, 146, 147, 149, 152, 153, 155, 157, 158, 226};
-constexpr uint32_t kGameCategories = 9, kSpecial = 4;
+constexpr uint32_t kGameCategories = 9, kSpecial = 4, kAbilityDown = 5;
 constexpr int64_t kLeast = std::numeric_limits<int32_t>::min(), kMost = std::numeric_limits<int32_t>::max(), kAny = std::numeric_limits<uint32_t>::max();
 
 void check_keys(const json& object, std::initializer_list<std::string_view> allowed) {
@@ -139,6 +139,7 @@ struct Found {  // an item, before it has a row
     UltimateItem item;
     std::vector<std::string> conflicts, groups;
     std::string category;
+    UltimateList list;  // without a key if it is one of the game's
     int64_t category_order, order;
 };
 struct Limits {
@@ -150,11 +151,14 @@ struct Package {
     struct Category {
         uint32_t game = kSpecial;
         int64_t order = 0;
-        bool visible = true;
+        bool visible = true, added = false;
+        std::string name, description;
+        bool in_etc = false;
     };
     std::map<std::string, Category> categories;
     std::vector<Found> items;
     std::vector<Limits> limits;
+    std::vector<UltimateText> texts;
 };
 
 Package read_package(const fs::path& root) {
@@ -178,9 +182,11 @@ Package read_package(const fs::path& root) {
         check_keys(object, {"schema_version", "id", "key", "order", "menu", "visible", "name", "description", "icon"});
         const uint32_t id = uint32_t(whole(object, "id", 0, kAny));
         if (object.contains("menu") && object["menu"] != "top_level" && object["menu"] != "etc") throw Error("category menu must be top_level or etc");
-        text_of(object, "name", "Name_US.txt", folder, true);
-        // shortcut: the game's menu has room for its own nine lists, so the items of an added one are in "Special Item". Needs more lists in the menu's memory.
-        if (!package.categories.emplace(text(object, "key"), Package::Category{id < kGameCategories ? id : kSpecial, whole(object, "order", kLeast, kMost, 0), yes(object, "visible", true)}).second) throw Error("its key is used twice");
+        const bool added = id >= kGameCategories, in_etc = object.contains("menu") && object["menu"] == "etc";
+        // The items of an added one share one of the game's lists, which the menu fills for the category that is chosen.
+        const uint32_t game = !added ? id : in_etc ? kAbilityDown : kSpecial;
+        Package::Category category{game, whole(object, "order", kLeast, kMost, 0), yes(object, "visible", true), added, text_of(object, "name", "Name_US.txt", folder, true), text_of(object, "description", "Description_US.txt", folder, false), in_etc};
+        if (!package.categories.emplace(text(object, "key"), std::move(category)).second) throw Error("its key is used twice");
     });
     each("Items", "item.json", [&](const json& object, const fs::path& folder) {
         check_keys(object, {"schema_version", "key", "id", "real_item_id", "retail_internal_index", "category", "order", "cost", "show_cost", "display_values", "visible", "acquired", "selectable", "activate_hidden", "name",
@@ -200,9 +206,10 @@ Package read_package(const fs::path& root) {
         if (category != package.categories.end()) item.category = category->second.game;
         else throw Error("references missing category " + found.category);
         found.category_order = category->second.order;
+        if (category->second.added) found.list = {found.category, category->second.name, category->second.description, category->second.in_etc};
         found.order = whole(object, "order", kLeast, kMost, 0);
         item.cost = int32_t(whole(object, "cost", kLeast, kMost));
-        yes(object, "show_cost", true);  // the game always shows it
+        item.show_cost = yes(object, "show_cost", item.cost != 0);
         item.acquired = yes(object, "acquired", true), item.selectable = yes(object, "selectable", true);
         found.conflicts = texts(object, "conflicts_with"), found.groups = texts(object, "exclusive_groups");
         item.name = text_of(object, "name", "Name_US.txt", folder, !item.of_game), item.description = text_of(object, "description", "Description_US.txt", folder, !item.of_game);
@@ -222,6 +229,15 @@ Package read_package(const fs::path& root) {
         if (object.contains("base_point_limit")) limits.points = uint32_t(whole(object, "base_point_limit", 0, kMost));
         package.limits.push_back(std::move(limits));
     });
+    std::error_code error;
+    for (const auto& entry : fs::directory_iterator(root / "RetailText", error)) {
+        if (!is_folder(entry.path()) || is_link(entry.path())) continue;
+        const std::string name = utf8(entry.path().filename());
+        uint32_t slot = UltimateItem::kGameItems;
+        const auto [end, wrong] = std::from_chars(name.data(), name.data() + name.size(), slot);
+        if (wrong != std::errc{} || end != name.data() + name.size() || slot >= UltimateItem::kGameItems) throw Error("RetailText/" + name + ": must be the number of an item from 0 to 377");
+        package.texts.push_back({slot, text_of(json::object(), "name", "Name_US.txt", entry.path(), false), text_of(json::object(), "description", "Description_US.txt", entry.path(), false)});
+    }
     return package;
 }
 
@@ -270,6 +286,7 @@ void give_slots(std::vector<Found>& items, const fs::path& file, std::vector<Dia
 UltimateItems find_ultimate_items(const fs::path& modloader, const fs::path& slots, std::vector<Diagnostic>& diagnostics) {
     std::vector<Found> found;
     std::vector<Limits> limits;
+    UltimateItems result;
     std::set<std::string> keys;
     std::set<uint32_t> of_game;
     for (const fs::path& root : folders_of(modloader, "UltimateCustomize")) {
@@ -283,6 +300,7 @@ UltimateItems find_ultimate_items(const fs::path& modloader, const fs::path& slo
             keys.merge(own), of_game.merge(own_of_game);
             found.insert(found.end(), std::make_move_iterator(package.items.begin()), std::make_move_iterator(package.items.end()));
             limits.insert(limits.end(), std::make_move_iterator(package.limits.begin()), std::make_move_iterator(package.limits.end()));
+            result.texts.insert(result.texts.end(), std::make_move_iterator(package.texts.begin()), std::make_move_iterator(package.texts.end()));
         } catch (const std::exception& e) {  // all or nothing, as in the original
             diagnostics.push_back({"items_ignored", root == modloader / "UltimateCustomize" ? "UltimateCustomize" : utf8(root.parent_path().filename()), e.what(), root});
         }
@@ -290,7 +308,6 @@ UltimateItems find_ultimate_items(const fs::path& modloader, const fs::path& slo
     std::ranges::stable_sort(found, {}, [](const Found& item) { return std::tuple(item.item.category, item.category_order, item.order, item.item.key); });
     if (!found.empty()) give_slots(found, slots, diagnostics);
 
-    UltimateItems result;
     const auto slot_of = [&](const std::string& key) -> std::optional<uint32_t> {
         const auto item = std::ranges::find(found, key, [](const Found& other) -> const std::string& { return other.item.key; });
         if (item != found.end()) return item->item.slot;
@@ -303,6 +320,11 @@ UltimateItems find_ultimate_items(const fs::path& modloader, const fs::path& slo
             if (const auto slot = slot_of(key)) item.item.conflicts.push_back(*slot);
         for (const Found& other : found)
             if (&other != &item && std::ranges::find_first_of(item.groups, other.groups) != item.groups.end()) item.item.conflicts.push_back(other.item.slot);
+        if (!item.list.key.empty()) {
+            const auto list = std::ranges::find(result.lists, item.list.key, &UltimateList::key);
+            item.item.list = uint32_t(list - result.lists.begin());
+            if (list == result.lists.end()) result.lists.push_back(item.list);
+        }
         result.items.push_back(item.item);
     }
     for (const Limits& limit : limits) {

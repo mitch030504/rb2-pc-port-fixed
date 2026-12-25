@@ -28,12 +28,13 @@ struct UltimateItem {
     uint32_t slot = 0;  // the game's row that it takes; its own one if it is a hidden item of the game
     std::string key, name, description;
     uint32_t category = 0;  // one of the game's nine
+    std::optional<uint32_t> list;  // of `UltimateItems::lists`, if a mod added its category
     int32_t cost = 0;
     std::array<int32_t, 4> scores{};  // melee, ki, defense, super
     std::array<uint32_t, 12> masks{};  // effects of the game
     std::vector<StatusEffect> effects;
     std::vector<uint32_t> conflicts;  // slots
-    bool acquired = true, selectable = true, of_game = false;
+    bool show_cost = true, acquired = true, selectable = true, of_game = false;
 };
 
 struct UltimateRules {  // for a character of the game
@@ -42,9 +43,21 @@ struct UltimateRules {  // for a character of the game
     std::vector<uint32_t> blocked;  // slots
 };
 
+struct UltimateList {  // a category that a mod added
+    std::string key, name, description;
+    bool in_etc = false;
+};
+
+struct UltimateText {  // other words for an item of the game; empty ones stay
+    uint32_t slot = 0;
+    std::string name, description;
+};
+
 struct UltimateItems {
+    std::vector<UltimateList> lists;  // in the order of the menu
     std::vector<UltimateItem> items;  // in the order of the menu
     std::vector<UltimateRules> rules;
+    std::vector<UltimateText> texts;
 };
 
 // `slots` is a file that remembers which item has which row, because the game saves the numbers of the rows.

@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <optional>
+#include <vector>
 
 #include <rex/kernel/heap.h>
 #include <rex/kernel/thread_state.h>
@@ -13,6 +15,7 @@
 namespace {
 
 using rb2::modloader::StatusEffect;
+using rb2::modloader::UltimateList;
 using rb2::modloader::UltimateItem;
 
 constexpr uint32_t kItems = UltimateItem::kGameItems, kRow = 0x54, kNone = 0xFFFFFFFF;
@@ -45,6 +48,8 @@ void FindResident(PPCContext& __restrict ctx, uint8_t* base) {
     fill_rows({base}, ctx.r3.u32);
 }
 
+void take_places(const Memory& memory, uint32_t order);
+
 // The menu's own tables, which it reads again each time it opens.
 void fill_menu(PPCContext& ctx, uint8_t* base) {
     constexpr uint32_t kCategories = 9, kLongestList = 50, kLongestName = 40, kLongestText = 200, kConflicts = 128;
@@ -62,6 +67,13 @@ void fill_menu(PPCContext& ctx, uint8_t* base) {
 
     constexpr uint32_t kName = text_size(kLongestName), kSize = kName + text_size(kLongestText);
     static const uint32_t room = items().empty() ? 0 : rex::kernel::ThreadState::Get()->GetAddressSpace()->SystemHeapAlloc(uint32_t(items().size()) * kSize, 16);
+    const auto& other = GetUltimateItems().texts;
+    static const uint32_t other_room = other.empty() ? 0 : rex::kernel::ThreadState::Get()->GetAddressSpace()->SystemHeapAlloc(uint32_t(other.size()) * kSize, 16);
+    for (size_t i = 0; other_room && texts % 16 == 0 && i < other.size(); ++i) {
+        const uint32_t row = rows + other[i].slot * kRow, at = other_room + uint32_t(i) * kSize;
+        if (!other[i].name.empty()) memory.set(row, own_text(base, texts, at, other[i].name, kLongestName));
+        if (!other[i].description.empty()) memory.set(row + 4, own_text(base, texts, at + kName, other[i].description, kLongestText));
+    }
     const uint32_t save = memory.get(memory.get(0x8264C2B8));
     for (size_t i = 0; i < items().size(); ++i) {
         const UltimateItem& item = items()[i];
@@ -99,11 +111,168 @@ void fill_menu(PPCContext& ctx, uint8_t* base) {
             memory.set(word, memory.get(word) & ~(1u << rules.character % 32));
         }
     }
+    take_places(memory, order);
+}
+
+// The categories of mods. In the menu they follow the game's six rows, or its four under "Etc.". The items of the one below the cursor take the place of
+// those of a list of the game, which that builds again then, so all that happens in a list is the game's own work.
+constexpr uint32_t kListSprites = 0x130, kHelp = 204, kView = 180, kItemView = 3, kLastItemView = 11, kRowsShown = 6;
+struct Page {  // one of the two menus of categories
+    uint32_t state, model, rows, stand_in, list;  // the row, and its list, that stand in for a category of a mod
+    std::vector<uint32_t> added{};  // of `UltimateItems::lists`
+    uint32_t first = 0, lit = 0;  // the row that is shown at the top, and the place of the one with the light
+    uint32_t count() const { return rows + uint32_t(added.size()); }
+};
+Page pages[] = {{8, 0xA210, 6, 4, 4}, {9, 0xA214, 4, 0, 5}};
+struct Places {  // of the items in the game's lists, as they are when the menu opens
+    uint32_t category, place;
+};
+std::array<Places, kItems> places;
+uint32_t names = 0;  // of the added categories, with their descriptions
+std::optional<uint32_t> in_list;  // the added category that the game's list has now
+constexpr uint32_t kLongestList = 40, kLongestHelp = 200, kListName = 2 * (kLongestList + 2), kListText = kListName + 2 * (kLongestHelp + 2);
+
+Page* page_of(uint32_t view) { return view == 1 || view == 2 ? &pages[view - 1] : nullptr; }
+uint32_t cursor_of(const Memory& memory, uint32_t menu, const Page& page) { return memory.get(memory.get(memory.get(menu + page.model) + 4) + 32) + 28; }
+
+Hook build_lists{0x82307638, nullptr};
+
+void take_places(const Memory& memory, uint32_t order) {
+    for (uint32_t i = 0; i < kItems; ++i) places[i] = {memory.get(order + i * 12 + 4), memory.get(order + i * 12 + 8)};
+    in_list.reset();
+    for (Page& page : pages) page.added.clear(), page.first = 0;
+    const auto& lists = GetUltimateItems().lists;
+    if (lists.empty()) return;
+    if (!names) names = rex::kernel::ThreadState::Get()->GetAddressSpace()->SystemHeapAlloc(uint32_t(lists.size()) * kListText, 16);
+    if (!names) return;
+    for (uint32_t i = 0; i < lists.size(); ++i) {
+        pages[lists[i].in_etc].added.push_back(i);
+        write_text(memory.base, names + i * kListText, lists[i].name, kLongestList), write_text(memory.base, names + i * kListText + kListName, lists[i].description, kLongestHelp);
+    }
+    in_list = uint32_t(lists.size());  // of none, so that the first look at the menu takes them out of the game's lists
+}
+
+void fill_list(const PPCContext& ctx, uint8_t* base, uint32_t menu, std::optional<uint32_t> list) {
+    if (list == in_list) return;
+    in_list = list;
+    const Memory memory{base};
+    const uint32_t order = memory.get(menu + 0xA578);
+    const uint32_t taken = list ? pages[GetUltimateItems().lists[*list].in_etc].list : kNone;
+    for (uint32_t i = 0; i < kItems; ++i) memory.set(order + i * 12 + 4, places[i].category == taken ? kNone : places[i].category), memory.set(order + i * 12 + 8, places[i].place);
+    uint32_t place = 0;
+    for (const UltimateItem& item : items())
+        if (item.list) memory.set(order + item.slot * 12 + 4, item.list == list && places[item.slot].category != kNone ? taken : kNone), memory.set(order + item.slot * 12 + 8, item.list == list ? place++ : 0);
+    call(build_lists, ctx, base, {menu});
+}
+
+// The input of the menus.
+void ChooseItems(PPCContext& __restrict ctx, uint8_t* base);
+Hook choose_items{0x823004F0, ChooseItems};  // (the owner of the menu)
+void ChooseItems(PPCContext& __restrict ctx, uint8_t* base) {
+    const Memory memory{base};
+    const uint32_t owner = ctx.r3.u32, state = memory.get(owner + 60), menu = memory.get(owner + 76);
+    const auto page = std::ranges::find(pages, state, &Page::state);
+    if (page == std::end(pages) || page->added.empty() || !menu) return choose_items.game(ctx, base);
+    const uint32_t cursor = cursor_of(memory, menu, *page), row = memory.get(cursor);
+    if (row < page->rows) return choose_items.game(ctx, base);
+    memory.set(cursor, page->stand_in);
+    choose_items.game(ctx, base);
+    const uint32_t now = memory.get(cursor), all = page->count();
+    if (now == page->stand_in) memory.set(cursor, row);
+    else memory.set(cursor, now == page->stand_in + 1 ? (row + 1) % all : row - 1);
+}
+
+// The light behind the chosen row. The game moves it with the input, where the cursor is not the place in the window yet.
+bool drawing = false;
+template <Hook* kHook>
+void LightRow(PPCContext& __restrict ctx, uint8_t* base) {  // (the menu)
+    const Page* const page = page_of(Memory{base}.get(ctx.r3.u32 + kView));
+    if (drawing || !page || page->added.empty()) kHook->game(ctx, base);
+}
+extern Hook light_on, light_off;
+Hook light_on{0x82309A40, LightRow<&light_on>}, light_off{0x82309B58, LightRow<&light_off>};
+
+// The menus as they are drawn: a window of six rows, and the game knows no others.
+void ShowMenu(PPCContext& __restrict ctx, uint8_t* base);
+Hook show_menu{0x82303A80, ShowMenu};  // (the menu)
+void ShowMenu(PPCContext& __restrict ctx, uint8_t* base) {
+    const Memory memory{base};
+    const uint32_t menu = ctx.r3.u32, view = memory.get(menu + kView);
+    if (GetUltimateItems().lists.empty()) return show_menu.game(ctx, base);
+    if (view < kItemView && !page_of(view)) fill_list(ctx, base, menu, std::nullopt);
+    Page* const page = page_of(view);
+    if (!page || page->added.empty()) return show_menu.game(ctx, base);
+
+    const uint32_t model = memory.get(memory.get(menu + page->model) + 4), last = page->count() - 1;
+    memory.set(model + 8, last), memory.set(model + 24, last + 1), memory.set(memory.get(model + 32) + 8, last);
+    const uint32_t cursor = cursor_of(memory, menu, *page), row = std::min(memory.get(cursor), last);
+    page->first = std::clamp(page->first, row < kRowsShown ? 0 : row - kRowsShown + 1, row);
+    fill_list(ctx, base, menu, row < page->rows ? std::nullopt : std::optional(page->added[row - page->rows]));
+    drawing = true;
+    const uint32_t shown = row - page->first;
+    if (memory.get(menu + 92) || memory.get(menu + 100)) page->lit = shown;  // it opens, and the game puts the light there
+    if (page->lit != shown) {
+        memory.set(cursor, page->lit), call(light_off, ctx, base, {menu});
+        memory.set(cursor, shown), call(light_on, ctx, base, {menu});
+        page->lit = shown;
+    }
+    memory.set(cursor, shown);
+    show_menu.game(ctx, base);
+    memory.set(cursor, row);
+    drawing = false;
+
+    constexpr uint32_t kGrey = 0xFF646464;
+    struct Row {
+        uint32_t text;
+        bool grey;
+    } rows[kRowsShown];
+    const auto sprite = [&](uint32_t i) { return memory.get(menu + kListSprites + i * 4); };
+    for (uint32_t i = 0; i < kRowsShown; ++i) rows[i] = {memory.get(sprite(i) + 0x54), memory.get(sprite(i) + 8) == kGrey};
+    for (uint32_t i = 0; i < kRowsShown && page->first + i <= last; ++i) {
+        const uint32_t at = page->first + i, to = sprite(i);
+        const bool own = at >= page->rows, grey = !own && rows[at].grey, chosen = at == row;
+        memory.set(to + 0x54, own ? names + page->added[at - page->rows] * kListText : rows[at].text), memory.set(to + 0x58, 0);
+        const uint32_t top = grey ? kGrey : chosen ? 0xFFEBEB64 : 0xFFF5F5F5, bottom = grey ? kGrey : chosen ? 0xFFE18732 : 0xFF828282;
+        memory.set(to + 8, top), memory.set(to + 12, top), memory.set(to + 16, bottom), memory.set(to + 20, bottom);
+        memory.set(to + 0x2C, chosen && !grey ? 0xFF501E00 : 0xFF000000);
+    }
+}
+
+// The words at the bottom: what a category or an item is, and what the item costs.
+void ShowHelp(PPCContext& __restrict ctx, uint8_t* base);
+Hook show_help{0x8230A1B0, ShowHelp};  // (the menu)
+void ShowHelp(PPCContext& __restrict ctx, uint8_t* base) {
+    const Memory memory{base};
+    const uint32_t menu = ctx.r3.u32, view = memory.get(menu + kView);
+    Page* const page = page_of(view);
+    if (page && !page->added.empty()) {
+        const uint32_t cursor = cursor_of(memory, menu, *page), shown = memory.get(cursor), row = page->first + shown;
+        memory.set(cursor, row < page->rows ? row : page->stand_in);
+        show_help.game(ctx, base);
+        memory.set(cursor, shown);
+        const uint32_t help = memory.get(menu + kHelp);
+        if (row < page->rows || memory.get(help + 116)) return;
+        const uint32_t words = names + page->added[row - page->rows] * kListText + kListName, sprite = memory.get(help + 88);
+        memory.set(help + 76, words), memory.set(help + 80, 0), memory.set(help + 84, 0), memory.set(sprite + 84, words), memory.set(sprite + 88, 0);
+        return;
+    }
+    show_help.game(ctx, base);
+    if (view && (view < kItemView || view > kLastItemView)) return;
+    constexpr uint32_t kLists = 0xA20C, kLongest = 50, kRowSize = 44, kSlot = 8;
+    const uint32_t model = memory.get(menu + kLists + view * 4), row = model ? memory.get(memory.get(memory.get(model + 4) + 32) + 28) : kNone;
+    uint32_t slot = kNone;
+    if (row < kLongest) slot = view ? memory.get(menu + 0x1FC + ((view - kItemView) * kLongest + row) * kRowSize + kSlot) : memory.get(menu + 0xA28C + row * 4);
+    const auto item = std::ranges::find(items(), slot, &UltimateItem::slot);
+    if (item == items().end() || item->show_cost) return;
+    for (const uint32_t part : {0x168u, 0x17Cu, 0x190u}) {  // the word, its sign and the number
+        const uint32_t sprite = memory.get(menu + part);
+        if (sprite) memory.set(sprite + 0x54, 0), memory.set(sprite + 0x58, 0), memory.set(sprite + 0x5C, 0);
+    }
 }
 
 template <Hook* kHook>
 void OpenMenu(PPCContext& __restrict ctx, uint8_t* base) {
-    if (!items().empty() || !GetUltimateItems().rules.empty()) fill_menu(ctx, base);
+    if (const auto& all = GetUltimateItems(); !all.items.empty() || !all.rules.empty() || !all.texts.empty()) fill_menu(ctx, base);
     kHook->game(ctx, base);
 }
 extern Hook open_items, open_list;
@@ -151,7 +320,7 @@ void ApplyEffects(PPCContext& __restrict ctx, uint8_t* base) {
     });
 }
 
-Hook* const all[] = {&find_resident, &open_items, &open_list, &cancel_effects, &apply_effects};
+Hook* const all[] = {&find_resident, &open_items, &open_list, &build_lists, &choose_items, &light_on, &light_off, &show_menu, &show_help, &cancel_effects, &apply_effects};
 
 }  // namespace
 

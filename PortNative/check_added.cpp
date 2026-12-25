@@ -117,8 +117,10 @@ int main(int argc, char** argv) try {
     find_ultimate_items(argv[1], std::filesystem::path(argv[1]) / "rows.txt", wrong_stages);
     std::vector<Diagnostic> again;
     const UltimateItems ultimate = find_ultimate_items(argv[1], std::filesystem::path(argv[1]) / "rows.txt", again);
+    for (const UltimateText& text : ultimate.texts) std::printf("item text %u \"%s\" \"%s\"\n", text.slot, text.name.c_str(), text.description.c_str());
+    for (const UltimateList& list : ultimate.lists) std::printf("item list %s \"%s\" \"%s\"%s\n", list.key.c_str(), list.name.c_str(), list.description.c_str(), list.in_etc ? " in Etc." : "");
     for (const UltimateItem& item : ultimate.items) {
-        std::printf("item %u %s \"%s\" in %u, cost %d, scores %d %d %d %d, mask %x, against", item.slot, item.key.c_str(), item.name.c_str(), item.category, item.cost, item.scores[0], item.scores[1], item.scores[2], item.scores[3], item.masks[0]);
+        std::printf("item %u %s \"%s\" in %u, cost %d%s, scores %d %d %d %d, mask %x, against", item.slot, item.key.c_str(), item.name.c_str(), item.category, item.cost, item.show_cost ? "" : " (hidden)", item.scores[0], item.scores[1], item.scores[2], item.scores[3], item.masks[0]);
         for (const uint32_t slot : item.conflicts) std::printf(" %u", slot);
         for (const StatusEffect& effect : item.effects) {
             std::printf("; %u.%u.%d", effect.operation, effect.group, effect.condition ? int(*effect.condition) : -1);
