@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <format>
 #include <map>
 #include <string>
 #include <vector>
@@ -29,13 +30,29 @@ const AddedForm* form_with(uint32_t number) {
     return added && number - kFirstNumber < added->forms().size() ? &added->forms()[number - kFirstNumber] : nullptr;
 }
 
+// "chara_chips_005" of "chara_chips_005.png", or empty.
+std::string name_of(uint8_t* base, uint32_t package, uint32_t number) {
+    const Memory memory{base};
+    if (number >= memory.get(package + 216)) return {};
+    const std::string name = reinterpret_cast<const char*>(base + memory.get(package + 204) + memory.get(memory.get(package + 208) + number * 32 + 8));
+    return name.substr(0, name.find('.'));
+}
+
+// A character of the game that a mod changes, if this is a picture of it.
+const AddedForm* edited_with(uint8_t* base, uint32_t package, uint32_t number, bool chart) {
+    const auto* const added = GetAddedCharacters();
+    if (added)
+        for (const AddedForm& form : added->edited())
+            if (form.id == number && (chart || name_of(base, package, number).ends_with(std::format("_{:03}", number)))) return &form;
+    return nullptr;
+}
+
 // The mod's picture in the place of the game's with this number, or 0. It has the game's name with the number of the mod: chara_team_chips_304. Only those
 // in the tournament's chart have a name that the first mods gave them, and are the usual small ones if there are none.
 uint32_t own_picture(uint8_t* base, const AddedForm& form, uint32_t package, uint32_t number, uint32_t game, bool chart) {
     static std::map<std::pair<const AddedForm*, std::string>, uint32_t> known;
     const Memory memory{base};
-    std::string name = chart ? "tenkaichi_chara_chips_" : reinterpret_cast<const char*>(base + memory.get(package + 204) + memory.get(memory.get(package + 208) + number * 32 + 8));
-    name.resize(std::min(name.find('.'), name.size()));
+    std::string name = chart ? "tenkaichi_chara_chips_" : name_of(base, package, number);
     name.resize(name.find_last_not_of("0123456789") + 1);
     const auto [place, is_new] = known.try_emplace({&form, name}, 0);
     if (!is_new) return place->second;
@@ -64,6 +81,7 @@ void GetPicture(PPCContext& __restrict ctx, uint8_t* base) {
     const AddedForm* form = nullptr;
     if (auto* const list = chart ? &chart_heads : ranking.empty() ? nullptr : &ranking) form = list->front(), list->erase(list->begin());
     else form = form_with(ctx.r4.u32);
+    if (!form) form = edited_with(base, ctx.r3.u32, ctx.r4.u32, chart);
     if (!form) return get_picture.game(ctx, base);
     ctx.r3.u64 = SmallPicture(ctx, base, ctx.r3.u32, *form, chart);
 }
