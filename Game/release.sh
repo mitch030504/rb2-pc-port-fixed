@@ -16,6 +16,7 @@ for system in linux windows; do
         rid=win-x64; llvm=$llvm_windows; sdk=sdk/win-amd64; cp out-windows/rb2.exe out-windows/*.dll "$folder/"; rm -f "$folder/rb2_game.dll"
     fi
     for project in Launcher ModManager; do dotnet publish ../$project -c Release -r $rid --self-contained -p:DebugType=none -v quiet -nologo -clp:ErrorsOnly -o "$folder"; done
+    [ $system = windows ] || "$folder/Raging Blast 2 Launcher" --self-test
     find "$folder" -name "*.pdb" -delete
     ./pack.sh $system "$llvm" "$folder"
     cp ../README.md ../recomplauncher.json "$folder/"

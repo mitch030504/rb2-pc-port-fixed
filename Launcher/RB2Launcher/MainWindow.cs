@@ -184,7 +184,7 @@ public sealed class MainWindow : Window
 
 	private Grid extrasBody = new Grid();
 
-	private ScrollViewer extrasPage = new ScrollViewer { MaxHeight = 400, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
+	private ScrollViewer extrasPage = new ScrollViewer { MaxHeight = 370, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
 
 	private readonly List<Control[]> extrasRows = new List<Control[]>();
 
