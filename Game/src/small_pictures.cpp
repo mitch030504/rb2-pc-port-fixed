@@ -81,8 +81,8 @@ const std::map<std::string, std::filesystem::path>& loose_pictures() {
 // shortcut: these textures stay in memory; if somebody replaces hundreds of large ones, free those of closed screens.
 uint32_t loose_picture(uint8_t* base, uint32_t package, uint32_t number, uint32_t kind, uint32_t game) {
     const auto& files = loose_pictures();
-    if (files.empty() || !game) return game;
     const Memory memory{base};
+    if (files.empty() || !game || !memory.get(game + 52)) return game;  // or the texture has no picture (yet)
     uint32_t at = number;
     for (uint32_t i = 0, kinds = kind ? memory.get(package + 148) : 0; i < kinds; ++i) {  // the parts of a package are sorted by kind
         const uint32_t row = memory.get(package + 152) + i * 12;
@@ -105,6 +105,7 @@ uint32_t loose_picture(uint8_t* base, uint32_t package, uint32_t number, uint32_
 // The mod's picture in the place of the game's with this number, or 0. It has the game's name with the number of the mod: chara_team_chips_304. Only those
 // in the tournament's chart have a name that the first mods gave them, and are the usual small ones if there are none.
 uint32_t own_picture(uint8_t* base, const AddedForm& form, uint32_t package, uint32_t number, uint32_t game, bool chart) {
+    if (!Memory{base}.get(game + 52)) return 0;  // the texture has no picture (yet)
     static std::map<std::pair<const AddedForm*, std::string>, uint32_t> known;
     std::string name = chart ? "tenkaichi_chara_chips_" : name_of(base, package, number);
     name.resize(name.find_last_not_of("0123456789") + 1);
