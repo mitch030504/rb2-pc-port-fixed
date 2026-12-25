@@ -19,7 +19,6 @@ Not recovered as source:
   independent rewrite with the same behaviour. `native-map/DumpC.java` regenerates Ghidra's pseudo-C of the original.
 - Most of the port's C++ in `Raging Blast 2.exe` (all but `PortNative/`): optimized, no PDB. `native-map/port_functions.tsv`
   lists the functions that reference a first-party string. It is a lower bound.
-- The key of protected `.rb2mod` files: `PortNative/mod_file.cpp` reads it from the player's copy of the original program.
 - The recompiled retail game in the same exe: left out on purpose. It is the game, not the mod.
 
 ## Linux
@@ -69,7 +68,7 @@ Parts of the exe rewritten as standalone C++20. `Game/` uses them; each also has
 
 | Files | Does | Compared with the original exe |
 |---|---|---|
-| `zip`, `rb2mod_install` | Unpacks `.rb2mod` files and settles conflicts | 218 cases: log, output and unpacked files. Known differences: 2 protected files; on Linux also 3 about Windows file names |
+| `zip`, `rb2mod_install` | Unpacks `.rb2mod` files and settles conflicts | 218 cases: log, output and unpacked files. Known differences: 3 on Linux, about Windows file names |
 | `character_config`, `mod_manifest` | Read `character.json` (schema 1 to 4) and the older `mod.toml` | 36,000 good and broken files: accepted, or the same error text. The values they read are not compared |
 | `character_folders` | Goes through all mod folders: names, IDs, duplicates, settings | 60 random `Modloader` folders, packed mods included: the same 12,060 log lines in the same order, for these five rows together |
 | `character_sources` | Where each part of a character comes from: `rb2:` and `local:` references, for the character and its forms | as above |

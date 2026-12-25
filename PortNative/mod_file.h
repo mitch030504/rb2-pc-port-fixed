@@ -1,6 +1,5 @@
 // Reads the files of mods, also protected ones. A protected .rb2mod ("RB2MSEAL") is encrypted with AES-128 in counter mode, and what the
 // game unpacks from it stays encrypted on the disk ("RB2MENC"), as in the original port. It is only opened in memory, to be played.
-// The key is not part of this source: it is taken from the player's own copy of the original port.
 #pragma once
 #include <array>
 #include <cstdint>
@@ -9,8 +8,6 @@
 #include <sstream>
 
 namespace rb2::modloader {
-
-constexpr const char* kOriginalProgram = "Raging Blast 2.exe";  // in the Modloader folder
 
 // The keystream of a file: AES-128 over the file's own eight bytes and the number of the block.
 class Cipher {
@@ -26,14 +23,13 @@ private:
 };
 
 bool is_protected(const std::filesystem::path& rb2mod);
-bool find_key(const std::filesystem::path& modloader);  // once, before the first protected file is read
-bool has_key();
+bool any_protected();  // whether is_protected has found one
 
 class ModFile {
 public:
     ModFile() = default;
     explicit ModFile(const std::filesystem::path& path);
-    explicit operator bool() const { return open_; }  // false if it is damaged or there is no key, too
+    explicit operator bool() const { return open_; }  // false if it is damaged, too
     bool encrypted() const { return encrypted_; }
     uint64_t size() const { return size_; }
     bool read(void* out, size_t count, uint64_t at);  // everything or false

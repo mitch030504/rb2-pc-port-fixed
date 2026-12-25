@@ -184,7 +184,7 @@ fs::path write_tables(const mods::Bytes& original, const fs::path& cache, const 
     const mods::Bytes bytes = mods::pack(file);
     fs::create_directories(cache);
     const fs::path path = cache / name;
-    mods::ModFileWriter out(path, mods::has_key(), bytes.size());  // encrypted if there may be something of a protected mod in it
+    mods::ModFileWriter out(path, mods::any_protected(), bytes.size());  // encrypted if there may be something of a protected mod in it
     if (!out.write(bytes.data(), bytes.size()) || !out.close()) throw std::runtime_error("cannot write " + mods::utf8(path));
     return path;
 }

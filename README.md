@@ -79,7 +79,7 @@ For Windows, the other parts and the tests, see [docs/SOURCE.md](docs/SOURCE.md)
 
 ## Mods
 
-Install `.rb2mod` files with the mod manager, or put them in `Modloader/Mods` yourself. Protected ones, which their author locked, also need the program of the original port, any version: copy its `Raging Blast 2.exe` into `Modloader`. It is not started, only the key is read from it. What the game unpacks stays locked.
+Install `.rb2mod` files with the mod manager, or put them in `Modloader/Mods` yourself. Protected ones, which their author locked, work too, and what the game unpacks from them stays locked.
 
 Any other mod goes in a folder of its own in `Modloader/Characters`, next to the game program. The log in `logs` says what was used.
 

@@ -9,9 +9,8 @@ import hashlib, json, os, pathlib, re, shutil, subprocess, sys, tempfile, time, 
 import cases
 warnings.filterwarnings("ignore", message="Duplicate name")
 RESULTS = pathlib.Path(__file__).with_name("original_results.json")
-# Expected differences: protected files need the key, which is not here, and Linux has no device names and tells x.txt from X.txt.
-KNOWN = {"sealed", "sealedshort"}
-KNOWN_LINUX = KNOWN | {"name29", "name32", "twicecase"}
+# Expected differences: Linux has no device names and tells x.txt from X.txt.
+KNOWN_LINUX = {"name29", "name32", "twicecase"}
 
 def text(path):
     return path.read_bytes().decode("utf-8", "backslashreplace").replace("\r\n", "\n") if path.exists() else ""
@@ -58,7 +57,7 @@ elif len(sys.argv) == 3 and sys.argv[1] == "--record":
     RESULTS.write_text(json.dumps(found, ensure_ascii=False, indent=0))
 elif len(sys.argv) == 2 and not sys.argv[1].startswith("-"):
     wanted, wrong = json.loads(RESULTS.read_text()), []
-    known = KNOWN if sys.argv[1].endswith(".exe") else KNOWN_LINUX
+    known = set() if sys.argv[1].endswith(".exe") else KNOWN_LINUX
     with tempfile.TemporaryDirectory() as temp:
         for case in cases.cases:
             root = pathlib.Path(temp) / case

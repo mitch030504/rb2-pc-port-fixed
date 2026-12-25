@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <bit>
 #include <cstring>
-#include <optional>
 #include <random>
 #include <string_view>
 #include <vector>
@@ -12,7 +11,8 @@ namespace rb2::modloader {
 namespace {
 
 constexpr std::string_view kProtected("RB2MSEAL\1", 9), kUnpacked("RB2MENC\1", 8);
-std::optional<Cipher::Key> key;
+constexpr Cipher::Key kKey{0xce, 0x9a, 0x53, 0x0a, 0x1a, 0xa7, 0x4a, 0xc5, 0x66, 0x40, 0xd9, 0xc3, 0xd3, 0xff, 0xf6, 0xfa};  // as in the original port
+bool protected_seen = false;
 
 struct Tables {
     std::array<uint8_t, 256> box{};
@@ -89,20 +89,12 @@ void Cipher::apply(uint8_t* data, size_t count, uint64_t at) const {
 
 bool is_protected(const std::filesystem::path& rb2mod) {
     char start[8] = {};
-    return std::ifstream(rb2mod, std::ios::binary).read(start, 8) && kProtected.starts_with(std::string_view(start, 8));
+    const bool is = std::ifstream(rb2mod, std::ios::binary).read(start, 8) && kProtected.starts_with(std::string_view(start, 8));
+    protected_seen |= is;
+    return is;
 }
 
-bool find_key(const std::filesystem::path& modloader) {
-    if (key) return true;
-    std::ifstream stream(modloader / kOriginalProgram, std::ios::binary);
-    const std::string program{std::istreambuf_iterator<char>(stream), {}};
-    // The two marks and the key are beside each other in the original's constants, in 1.0.0 as in 1.0.17.
-    const size_t at = program.find(std::string(kUnpacked) + std::string(kProtected.substr(0, 8)));
-    if (at == program.npos || program.size() - at < 32) return false;
-    std::memcpy(key.emplace().data(), program.data() + at + 16, 16);
-    return true;
-}
-bool has_key() { return key.has_value(); }
+bool any_protected() { return protected_seen; }
 
 ModFile::ModFile(const std::filesystem::path& path) : stream_(path, std::ios::binary) {
     std::error_code error;
@@ -130,8 +122,8 @@ ModFile::ModFile(const std::filesystem::path& path) : stream_(path, std::ios::bi
     }
     std::array<uint8_t, 8> nonce;
     uint8_t size[8];
-    if (!get(at, nonce.data(), 8) || !get(at + 8, size, 8) || little(size, 8) > whole - at - 16 || !key) return;
-    start_ = at + 16, size_ = little(size, 8), cipher_ = Cipher(*key, nonce), open_ = true;
+    if (!get(at, nonce.data(), 8) || !get(at + 8, size, 8) || little(size, 8) > whole - at - 16) return;
+    start_ = at + 16, size_ = little(size, 8), cipher_ = Cipher(kKey, nonce), open_ = true;
 }
 
 bool ModFile::read(void* out, size_t count, uint64_t at) {
@@ -156,11 +148,7 @@ ModFileWriter::ModFileWriter(const std::filesystem::path& path, bool encrypted, 
     std::array<uint8_t, 8> nonce;
     std::random_device random;
     for (uint8_t& byte : nonce) byte = uint8_t(random());
-    if (!key) {
-        stream_.setstate(std::ios::failbit);
-        return;
-    }
-    cipher_ = Cipher(*key, nonce);
+    cipher_ = Cipher(kKey, nonce);
     stream_ << kUnpacked;
     stream_.write(reinterpret_cast<const char*>(nonce.data()), 8);
     for (int i = 0; i < 8; ++i) stream_.put(char(size >> 8 * i));

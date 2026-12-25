@@ -128,8 +128,7 @@ struct Unpacked {
 Unpacked unpack(const fs::path& mod, const fs::path& target, const std::string& marker, Log& log) {
     const std::string name = utf8(target.filename());
     if (is_protected(mod) && !ModFile(mod))
-        throw Error(has_key() ? "this protected .rb2mod could not be opened (damaged file)"
-                              : std::string("protected .rb2mod files need \"") + kOriginalProgram + "\" of the original port in the Modloader folder");
+        throw Error("this protected .rb2mod could not be opened (damaged file)");
     zip::Archive archive(mod);
     const zip::Entry* manifest = archive.find(kManifest);
     if (!manifest) throw Error("rb2mod.json is missing (not a .rb2mod)");
@@ -296,8 +295,7 @@ InstallCounts install_rb2mods(const fs::path& modloader) {
             continue;
         }
         const fs::path target = cache / name;
-        const bool readable = !is_protected(mod) || find_key(modloader);
-        if (readable && !is_link(target) && has_marker(target, *marker)) {
+        if (!is_link(target) && has_marker(target, *marker)) {
             counts.reused++;
             in_use.insert(lower(name));
             log.write("rb2mod_ready", name, file + ": unpacked copy is up to date");
