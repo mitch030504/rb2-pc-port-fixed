@@ -105,8 +105,9 @@ For Windows use `x86_64-w64-mingw32-g++ -static`. `scan_mods GAME_FOLDER` is use
 are fine and what is wrong with the others. Like the game, it puts converted PS3 files in `Modloader/Cache`.
 
 For mods made from PS3 files, the game's own rules apply here too: `mod.toml` should say `platform = "ps3"`, because movesets and attacks
-of the PS3 game carry no mark that shows where they are from. PS3 attacks also need the Xbox 360 version's attacks, unpacked in
-`content/characters/blasts`: the attack's program is taken from there, only its effects come from the PS3 file.
+of the PS3 game carry no mark that shows where they are from. Only the effects of a PS3 attack come
+from its file, its program is that of the Xbox 360 version. The game takes it from the disc; `scan_mods` looks for the unpacked files in
+`content/characters/blasts`, as the original does, and refuses such a mod without them.
 
 The test compares messages only. Which base game character a part falls back to is taken from the exe's code and not checked.
 Files of the Xbox 360 version are judged by name and markers only, as the original does at this point; their content is not checked.

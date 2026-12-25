@@ -22,7 +22,7 @@ On Windows you need Microsoft's [Visual C++ runtime](https://aka.ms/vs/17/releas
 | Part | State |
 |---|---|
 | Game (`Game`) | Runs natively on Linux and Windows: videos, menus, saves, sound, and Galaxy Mode with whole fights, results and unlocks. Other modes were not played yet |
-| Mods that replace game files | Work: Xbox 360 files (`.zpak` or `.pak`) and character models from the PS3 game, which are converted by themselves |
+| Mods that replace game files | Work: Xbox 360 files (`.zpak` or `.pak`) and characters, movesets, attacks and stages from the PS3 game, which are converted by themselves |
 | Mods that add characters | Work in 1P battles. On the select screen LB and RB turn to the pages with added characters. They are also among the forms of the character that the mod is based on. |
 | Mods that change a character of the game | Work: files, parameters (`.bin` or `.json`), attacks on the buttons, Power Battle costs and transformations. Forms that such a mod adds are chosen like added characters |
 | Small files of a mod | Pictures for the menus and the health bar, names of attacks, sounds and lines, cancels and more: see [Files a mod can have](docs/MODS.md) |
@@ -49,7 +49,7 @@ The Windows version was tried in GE-Proton only, not on Windows itself.
 - The game, launcher and mod manager are native Linux programs and use Wayland directly, or X11 where there is no Wayland. The launcher's menus work with a controller.
 - The game reads your disc image directly. Nothing is unpacked, which saves about 5.5 GB.
 - It works with the first release of the disc. The original port needs Rev 1.
-- Four attacks of the PS3 game that the original refuses are converted. Such converted attacks do not reach the game yet.
+- Four attacks of the PS3 game that the original refuses are converted.
 - Mods cannot point to files outside their own folder.
 - `scan_mods GAME_FOLDER` says which mods are fine and what is wrong with the others.
 

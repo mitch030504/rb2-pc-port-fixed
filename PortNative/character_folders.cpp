@@ -72,7 +72,7 @@ class Scanner {
 public:
     ModFolders result;
 
-    explicit Scanner(const fs::path& modloader) : modloader_(modloader), cache_(modloader / "Cache") {}
+    Scanner(const fs::path& modloader, const DiscFile& disc) : modloader_(modloader), cache_(modloader / "Cache"), disc_(disc) {}
 
     void folder(const fs::path& path, const fs::path& root) {
         const std::string name = utf8(path.filename());
@@ -156,6 +156,7 @@ public:
 
 private:
     fs::path modloader_, cache_;
+    const DiscFile& disc_;
     std::set<std::string> ids_;
 
     void report(const char* status, const std::string& mod, const std::string& message, const fs::path& path) { result.diagnostics.push_back({status, mod, message, path}); }
@@ -291,7 +292,7 @@ private:
                 const fs::path* files[] = {&operation, &ioram, &pixels};
                 if (std::ranges::none_of(files, [&](const fs::path* file) { return is_ps3(mod, inspect_container(*file)); })) return;
                 const fs::path cache = cache_ / "PS3BattleEffects" / (form_folder(mod, form) + "-blast-" + std::to_string(attack));
-                if (convert_ps3_attack(operation, ioram, pixels, modloader_.parent_path() / "content" / "characters" / "blasts", cache))
+                if (convert_ps3_attack(operation, ioram, pixels, modloader_.parent_path() / "content" / "characters" / "blasts", disc_, cache))
                     report("native_ps3_blast_triplet", mod.manifest.id, "converted PS3 skill operation and SPR/VRAM to the Xbox runtime layout", operation);
                 else report("native_xbox_blast_in_ps3_mod", mod.manifest.id, "Xbox-authored skill in a PS3 mod: used as it is (no texture conversion)", operation);
             },
@@ -332,7 +333,7 @@ private:
 
 }  // namespace
 
-ModFolders scan_mod_folders(const fs::path& modloader) {
+ModFolders scan_mod_folders(const fs::path& modloader, const DiscFile& disc) {
     std::vector<fs::path> folders;
     const fs::path characters = modloader / "Characters";
     std::error_code error;
@@ -340,7 +341,7 @@ ModFolders scan_mod_folders(const fs::path& modloader) {
         if (is_folder(it->path())) folders.push_back(it->path());
     std::ranges::sort(folders, {}, [](const fs::path& folder) { return lower(utf8(folder.filename())); });
 
-    Scanner scanner(modloader);
+    Scanner scanner(modloader, disc);
     for (const fs::path& folder : folders) scanner.folder(folder, characters);
     for (const Package& package : find_packages(modloader))
         if (package.replaced_by.empty()) scanner.folder(package.folder, package.folder.parent_path());

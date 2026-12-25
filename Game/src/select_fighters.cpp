@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <numbers>
 #include <optional>
 #include <string_view>
 
@@ -345,9 +346,9 @@ void DrawScreen(PPCContext& __restrict ctx, uint8_t* base) {
     constexpr float kDistance = 4.6f, kApart = .42f, kGlide = .12f, kBothFit = 900;  // so wide on the screen from that distance
     if (!tallest) tallest = height, now = room;
     tallest += (height - tallest) * kGlide, now.middle += (room.middle - now.middle) * kGlide, now.width += (room.width - now.width) * kGlide;
-    const float scale = tallest / kUsual, distance = kDistance * scale * std::max(1.f, kBothFit / now.width), pixel = 2 * distance * std::tan(View::kOpening / 2 * float(M_PI) / 180) / 1280;
+    const float scale = tallest / kUsual, distance = kDistance * scale * std::max(1.f, kBothFit / now.width), pixel = 2 * distance * std::tan(View::kOpening / 2 * float(std::numbers::pi) / 180) / 1280;
     const Spot& spot = kSpots[size_t(GetSelectView().stage)];
-    const float turn = spot.turn * float(M_PI) / 180;
+    const float turn = spot.turn * float(std::numbers::pi) / 180;
     const Vec back{std::sin(turn), 0, std::cos(turn)}, left{back.z, 0, -back.x};
     const Vec eye = spot.place + back * distance + left * ((now.middle - 640) * pixel) + Vec{0, .66f * tallest, 0};
     const View view{own, base, camera, eye, eye - back};

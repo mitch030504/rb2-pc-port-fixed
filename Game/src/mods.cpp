@@ -164,6 +164,19 @@ void collect_files() {
     files.erase(std::ranges::unique(files).begin(), files.end());
 }
 
+// Files of one of the game's archives by their name in its list.
+mods::DiscFile disc_file(const fs::path& game, const char* archive, std::string_view names) {
+    return [=](const std::string& name) {
+        size_t at = 0;
+        for (uint32_t number = 0; at < names.size(); ++number) {
+            const size_t end = std::min(names.find('\n', at), names.size());
+            if (names.substr(at, end - at) == name) return mods::read_archived_file(locate(game, archive), number);
+            at = end + 1;
+        }
+        throw std::runtime_error("the game has no " + name);
+    };
+}
+
 // Writes the game's tables with the added characters in them, and gives the file.
 fs::path write_tables(const mods::Bytes& original, const fs::path& cache, const char* name, void (mods::AddedCharacters::*extend)(mods::PackedFile&)) {
     mods::PackedFile file = mods::read_packed_data(original);
@@ -222,7 +235,7 @@ std::shared_ptr<IFileSystemProvider> FindMods(const fs::path& game, const fs::pa
     added.modloader = modloader;
     if (const auto packed = mods::install_rb2mods(modloader); packed.mods)
         REXLOG_INFO("mods: {} .rb2mod files, {} refused (see Modloader/Cache/Logs/rb2mod.log)", packed.mods, packed.rejected);
-    added.folders = mods::scan_mod_folders(modloader);
+    added.folders = mods::scan_mod_folders(modloader, disc_file(game, "st_pack_battle_character_pt_x360.afs", {characters, sizeof characters}));
     std::vector<mods::Diagnostic> stage_diagnostics;
     added.model_files = mods::find_model_files(modloader, stage_diagnostics);
     mods::use_other_models(added.model_files, added.folders, {characters, sizeof characters}, [&](uint32_t number) { return mods::read_archived_file(locate(game, "st_pack_battle_character_pt_x360.afs"), number); },
@@ -264,10 +277,7 @@ std::shared_ptr<IFileSystemProvider> FindMods(const fs::path& game, const fs::pa
         by_number.clear();
     }
     if (added.characters && added.characters->forms().empty() && added.characters->edited().empty()) added.characters.reset();
-    added.stages = mods::find_stages(modloader, stage_diagnostics, [&](const std::string& name) {
-        const std::string_view names(maps, sizeof maps);
-        return mods::read_archived_file(locate(game, "st_pack_battle_map_pt_x360.afs"), uint32_t(std::ranges::count(names.substr(0, names.find(name + '\n')), '\n')));
-    });
+    added.stages = mods::find_stages(modloader, stage_diagnostics, disc_file(game, "st_pack_battle_map_pt_x360.afs", {maps, sizeof maps}));
     added.songs = mods::find_songs(modloader, stage_diagnostics);
     added.props = mods::find_props(modloader, stage_diagnostics);
     added.auras = mods::find_auras(modloader, stage_diagnostics);

@@ -2,6 +2,7 @@
 #pragma once
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -33,5 +34,8 @@ PackedFile read_nested_file(const Bytes& data);  // for one inside another: thes
 
 // Not compressed; the game reads that too.
 Bytes pack(const PackedFile& packed);
+
+// Gives a file of one of the game's own archives by its name, such as "map_03_i.zpak", or throws std::runtime_error.
+using DiscFile = std::function<Bytes(const std::string& name)>;
 
 }  // namespace rb2::modloader

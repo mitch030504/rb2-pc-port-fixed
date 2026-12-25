@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "packed_file.h"
 #include "character_archives.h"
 #include "character_config.h"
 #include "character_sources.h"
@@ -40,6 +41,7 @@ struct ModFolders {
     std::vector<Diagnostic> diagnostics;  // in the order of modloader.log
 };
 
-ModFolders scan_mod_folders(const std::filesystem::path& modloader);
+// `disc` gives files of the game's archive of characters; attacks from the PS3 game need it.
+ModFolders scan_mod_folders(const std::filesystem::path& modloader, const DiscFile& disc = {});
 
 }  // namespace rb2::modloader

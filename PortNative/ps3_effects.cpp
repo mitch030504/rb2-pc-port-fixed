@@ -89,20 +89,22 @@ bool has_program(const Part& operation, std::string_view ending) try {
     return false;
 }
 
-void take_program_from_base_game(Part& operation, const fs::path& retail) {
-    if (!is_folder(retail)) fail("PS3 skill operation requires the extracted Xbox retail blast catalog");
+void take_program_from_base_game(Part& operation, const fs::path& retail, const DiscFile& disc) {
     const std::string ending = lower(without_ending(operation.name, 4)) + ".zpak";  // the extracted files have a number in front
     fs::path found;
-    std::error_code error;
-    for (fs::directory_iterator it(retail, error), end; !error && it != end; it.increment(error)) {
-        const std::string name = lower(utf8(it->path().filename()));
-        if (name.ends_with(ending) && is_file(it->path()) && (found.empty() || name < lower(utf8(found.filename())))) found = it->path();
+    if (!disc) {
+        if (!is_folder(retail)) fail("PS3 skill operation requires the extracted Xbox retail blast catalog");
+        std::error_code error;
+        for (fs::directory_iterator it(retail, error), end; !error && it != end; it.increment(error)) {
+            const std::string name = lower(utf8(it->path().filename()));
+            if (name.ends_with(ending) && is_file(it->path()) && (found.empty() || name < lower(utf8(found.filename())))) found = it->path();
+        }
+        if (error) fail("could not scan the Xbox retail blast catalog");
+        if (found.empty()) fail("no Xbox retail counterpart exists for PS3 operation " + operation.name);
     }
-    if (error) fail("could not scan the Xbox retail blast catalog");
-    if (found.empty()) fail("no Xbox retail counterpart exists for PS3 operation " + operation.name);
     PackedFile packed;
     try {
-        packed = read_packed_file(found);
+        packed = disc ? read_packed_data(disc(ending)) : read_packed_file(found);
     } catch (const std::runtime_error& problem) {
         fail(std::string("Xbox retail skill operation is invalid: ") + problem.what());
     }
@@ -148,13 +150,13 @@ bool convert_ps3_moveset(fs::path& operation, fs::path& pixels, const fs::path& 
     return true;
 }
 
-bool convert_ps3_attack(fs::path& operation, fs::path& ioram, fs::path& pixels, const fs::path& retail, const fs::path& cache) {
+bool convert_ps3_attack(fs::path& operation, fs::path& ioram, fs::path& pixels, const fs::path& retail, const DiscFile& disc, const fs::path& cache) {
     PackedFile packed_operation = read_packed_file(operation), packed_ioram = read_packed_file(ioram), packed_pixels = read_packed_file(pixels);
     Part* program = find(packed_operation, "operate_blast_chara_", ".pak");
     const bool for_ps3 = program && has_program(*program, "_ps3.pak");
     if (program && !for_ps3 && has_program(*program, "_360.pak")) return false;
     if (!program) fail("PS3 blast package is missing its operation payload");
-    if (for_ps3) take_program_from_base_game(*program, retail);
+    if (for_ps3) take_program_from_base_game(*program, retail, disc);
 
     Part* effect_part = find(packed_operation, "effect_blast_chara_", "_m.pak");
     Part* ioram_part = find(packed_ioram, "", "_i.pak");
