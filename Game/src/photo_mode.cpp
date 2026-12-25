@@ -59,10 +59,10 @@ Vec direction(float yaw, float pitch) { return {std::sin(yaw) * std::cos(pitch),
 float turned(float angle) { return std::remainder(angle, 2 * kPi); }
 
 // What a fighter's model keeps about its face: eyes and mouth have 9 numbers each (now, wanted, seconds to change, ..., 1 = begins), the rest say which pictures are used.
-constexpr uint32_t kEyesAt = 732, kMouthAt = 768, kPupilsAt = 1196, kSpeaksAt = 1188;
+constexpr uint32_t kEyesAt = 732, kMouthAt = 768, kSpeaksAt = 1188, kEyePictures = 1084;
 constexpr auto kFaceWords = [] {
     // Not what eyes and mouth are now: the game changes them only when they are to be something else.
-    std::array<uint32_t, 25> at{448, 452, 456, 1172, 1180, kSpeaksAt, kPupilsAt, 1200, 1204};
+    std::array<uint32_t, 25> at{448, 452, 456, 1172, 1180, kSpeaksAt, 1196, 1200, 1204};
     for (uint32_t i = 0; i < 8; ++i) at[9 + i] = kEyesAt + 4 + i * 4, at[17 + i] = kMouthAt + 4 + i * 4;
     return at;
 }();
@@ -130,6 +130,17 @@ public:
         set_depth(memory);
         show_faces(ctx, memory);
         if (!hide_menu_) show();
+    }
+
+    // After the game has worked out a model's face. The eyes' textures have a picture for each kind of pupils: how many at 48, which one at 72.
+    void set_pupils(const Memory& memory, uint32_t at) const {
+        if (!active_) return;
+        for (uint32_t side = 0; side < 2; ++side)
+            if (const int pupils = faces_[side].chosen[3]; pupils >= 0 && model(memory, side) == at)
+                for (uint32_t i = 0, count = memory.get(at + kEyePictures); i < count; ++i) {
+                    const uint32_t eye = memory.get(at + kEyePictures + 4 + i * 4);
+                    memory.set(eye + 72, std::min(uint32_t(pupils), std::max(memory.get(eye + 48), 1u) - 1));
+                }
     }
 
     void write(const Memory& memory) const {
@@ -212,7 +223,7 @@ private:
         Face& face = faces_[side];
         const uint32_t at = model(memory, side);
         if (!at) return;
-        const auto [expression, eyes, mouth, pupils] = face.chosen;
+        const auto [expression, eyes, mouth, pupils] = face.chosen;  // the pupils: set_pupils
         if (!face.changed)
             for (size_t i = 0; i < kFaceWords.size(); ++i) face.before[i] = memory.get(at + kFaceWords[i]);
         face.changed = true, settle_ = 20;
@@ -227,7 +238,6 @@ private:
             if (which >= 0) memory.set(at + where + 4, uint32_t(which)), memory.set(at + where + 8, 0), memory.set(at + where + 28, 1);
         };
         part(kEyesAt, eyes), part(kMouthAt, mouth);
-        if (pupils >= 0) memory.set(at + kPupilsAt, uint32_t(pupils));
     }
 
     // The fight stands still, so a new face needs its models to be worked out again.
@@ -418,6 +428,15 @@ void LastPart(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook part_1{0x823A6E80, Part<&part_1>}, part_2{0x823A6F28, Part<&part_2>}, part_3{0x823A6F70, LastPart}, part_5{0x823A7000, Part<&part_5>};
 
+// Moves a model's face: (model)
+extern Hook move_face;
+void MoveFace(PPCContext& __restrict ctx, uint8_t* base) {
+    const uint32_t at = ctx.r3.u32;
+    move_face.game(ctx, base);
+    photo.set_pupils(Memory{base}, at);
+}
+Hook move_face{0x8212A668, MoveFace};
+
 extern Hook battle_camera;
 void BattleCamera(PPCContext& __restrict ctx, uint8_t* base) {
     if (photo.active() || SpaceCamera(Memory{base})) return;
@@ -471,7 +490,7 @@ void DrawPictures(PPCContext& __restrict ctx, uint8_t* base) {
 extern Hook draw_pictures, draw_more_pictures;
 Hook draw_pictures{0x823B7DB0, DrawPictures<&draw_pictures>}, draw_more_pictures{0x823B8128, DrawPictures<&draw_more_pictures>};
 
-Hook* const all[] = {&frame_start, &part_1, &part_2, &part_3, &part_5, &battle_camera, &draw_hud, &set_material, &draw_pictures, &draw_more_pictures, &set_expression, &move_models, &dress_models};
+Hook* const all[] = {&frame_start, &part_1, &part_2, &part_3, &part_5, &battle_camera, &draw_hud, &set_material, &draw_pictures, &draw_more_pictures, &set_expression, &move_models, &dress_models, &move_face};
 
 }  // namespace
 
