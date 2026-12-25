@@ -159,6 +159,7 @@ AddedCharacters::AddedCharacters(const CharacterRegistry& registry) {
     }
     for (const auto* list : {&edited_, &forms_})
         for (const AddedForm& form : *list) read_attack_names(form), read_extras(form), read_pictures(form);
+    read_names();
     rows_.resize(forms_.size()), last_used_.resize(forms_.size());
     number_again();
 }
@@ -284,9 +285,36 @@ std::vector<fs::path> AddedCharacters::folders_of(const AddedForm& added) const 
     return folders;
 }
 
+// The numbers that a form's pictures and names can have: its own, and the "presentation_id" of character.json.
+static std::vector<uint32_t> numbers_of(const AddedForm& added) {
+    std::vector<uint32_t> numbers{added.form->number};
+    if (const Form* const config = config_of(added); config && config->presentation_id) numbers.push_back(*config->presentation_id);
+    return numbers;
+}
+
 fs::path AddedCharacters::picture_file(const AddedForm& added, const std::string& name) const {
-    for (const fs::path& folder : folders_of(added))
-        if (fs::path file = find_picture(folder / "CharacterSelect", name + three_digits(added.form->number), added.form->mod->folder); !file.empty()) return file;
+    const fs::path& root = added.form->mod->folder;
+    const std::vector<uint32_t> numbers = numbers_of(added);
+    // The files' names are those of the game's pictures; "__tx2d_5" behind one is its number in the game's file, for names that are there several times.
+    const auto find = [](const std::map<std::string, fs::path>& pictures, const std::string& wanted) {
+        auto at = pictures.find(wanted);
+        if (at == pictures.end()) at = pictures.lower_bound(wanted + "__tx2d_");
+        return at != pictures.end() && (at->first == wanted || at->first.starts_with(wanted + "__tx2d_")) ? at->second : fs::path();
+    };
+    const PartSource* const own = part_of(added, &PartSources::character_select);
+    const auto alone = own && own->local ? pictures_in(*own->local, root) : std::map<std::string, fs::path>{};
+    for (const uint32_t number : numbers)
+        if (fs::path file = find(alone, name + three_digits(number)); !file.empty()) return file;
+    // In the folder of "character_select": "local:..." the pictures can also have any other number, such as that of the game's character.
+    for (const auto& [file, path] : alone) {
+        const std::string plain = file.substr(0, file.find("__tx2d_"));
+        if (plain.size() == name.size() + 3 && plain.starts_with(name) && plain.find_first_not_of("0123456789", name.size()) == std::string::npos) return path;
+    }
+    for (const fs::path& folder : folders_of(added)) {
+        const auto pictures = pictures_in(folder / "CharacterSelect", root);
+        for (const uint32_t number : numbers)
+            if (fs::path file = find(pictures, name + three_digits(number)); !file.empty()) return file;
+    }
     return {};
 }
 
@@ -408,6 +436,73 @@ void AddedCharacters::read_extras(const AddedForm& added) {
     if (any) extras_.push_back(std::move(extras));
 }
 
+// A line of text from a mod's file; empty if there is none or it is not usable.
+std::string AddedCharacters::read_text(const fs::path& file, const AcceptedMod& mod) {
+    if (!is_own_file(file, mod.folder)) return {};
+    std::istringstream stream = open_mod_file(file);
+    std::string text(256, 0);
+    text.resize(size_t(stream.read(text.data(), std::streamsize(text.size())).gcount()));
+    if (text.starts_with("\xEF\xBB\xBF")) text.erase(0, 3);
+    text = text.substr(0, text.find_first_of(std::string_view("\r\n\0", 3)));
+    if (!text.empty() && is_utf8(text)) return text;
+    if (std::ranges::find(diagnostics_, file, &Diagnostic::path) == diagnostics_.end()) diagnostics_.push_back({"name_ignored", mod.manifest.id, "it must be a line of UTF-8 text", file});
+    return {};
+}
+
+// CharacterSelect/Names/CharacterName_<number>_US.txt or FormName_<number>_US.txt
+std::string AddedCharacters::own_name(const AddedForm& added, const char* kind, std::span<const uint32_t> numbers) {
+    std::vector<fs::path> folders;
+    if (const PartSource* own = part_of(added, &PartSources::character_select); own && own->local) folders.push_back(*own->local);
+    for (const fs::path& folder : folders_of(added)) folders.push_back(folder / "CharacterSelect");
+    for (const uint32_t number : numbers)
+        for (const fs::path& folder : folders)
+            if (std::string text = read_text(folder / "Names" / (kind + three_digits(number) + "_US.txt"), *added.form->mod); !text.empty()) return text;
+    return {};
+}
+
+void AddedCharacters::read_names() {
+    for (AddedForm& form : forms_) {
+        if (std::string own = own_name(form, "CharacterName_", {{form.form->character}}); !own.empty()) form.name = std::move(own);
+        if (std::string own = own_name(form, "FormName_", numbers_of(form)); !own.empty()) form.form_name = std::move(own);
+    }
+    for (const AddedForm& form : edited_) {
+        const AcceptedMod& mod = *form.form->mod;
+        std::string name = own_name(form, "CharacterName_", {{form.form->character}}), form_name = own_name(form, "FormName_", numbers_of(form));
+        if (name.empty()) name = mod.config ? mod.config->name : mod.manifest.character.name;
+        if (const Form* const config = config_of(form); config && form_name.empty() && form.id != form.form->character) form_name = config->name;
+        if (!name.empty()) new_names_.push_back({form.id, false, std::move(name)});
+        if (!form_name.empty()) new_names_.push_back({form.id, true, std::move(form_name)});
+    }
+}
+
+void AddedCharacters::extend_names(PackedFile& file) {
+    Bytes& data = part_named(file, "K_CharacterName_").data;
+    PackedFile texts = read_nested_file(data);
+    if (texts.parts.size() != kGameNames) throw std::runtime_error("the game's file has another number of names");
+    for (const NewName& own : new_names_) {
+        Bytes text(kNameSize);
+        put_name(text, 0, own.name, text.size());
+        texts.parts.push_back({{}, "CharacterName_" + std::to_string(texts.parts.size()), std::move(text)});
+    }
+    data = pack(texts);
+}
+
+// A row has the numbers of the name at 4 and of the form's name at 8, the number of forms at 12 and from 16 on their characters. All forms have the name of the first one.
+void AddedCharacters::extend_character_list(PackedFile& file) {
+    constexpr size_t kRow = 80, kForms = 16;
+    Bytes& rows = part_named(file, "cs_main.dat", kBaseCharacters * kRow).data;
+    for (const bool alone : {false, true})
+        for (size_t i = 0; i < new_names_.size(); ++i) {
+            const NewName& own = new_names_[i];
+            const size_t row = own.character * kRow;
+            const uint32_t text = uint32_t(kGameNames + i);
+            if (own.of_form || alone) write_u32(rows, row + (own.of_form ? 8 : 4), text);
+            else if (read_u32(rows, row + 16) == own.character)
+                for (size_t form = 0; form < std::min<size_t>(read_u32(rows, row + 12), kForms); ++form)
+                    if (const uint32_t other = read_u32(rows, row + 16 + form * 4); other < kBaseCharacters) write_u32(rows, other * kRow + 4, text);
+        }
+}
+
 // CharacterSelect/SuperAttacks/Skill_<number>_US.txt. The number is that of the attack, or 100 times the character's number more.
 void AddedCharacters::read_attack_names(const AddedForm& added) {
     const AcceptedMod& mod = *added.form->mod;
@@ -421,20 +516,10 @@ void AddedCharacters::read_attack_names(const AddedForm& added) {
             const std::string file = lower(utf8(entry.path().filename()));
             unsigned number = 0;
             int end = 0;
-            if (std::sscanf(file.c_str(), "skill_%5u_us.txt%n", &number, &end) != 1 || size_t(end) != file.size() || !is_own_file(entry.path(), mod.folder)) continue;
+            if (std::sscanf(file.c_str(), "skill_%5u_us.txt%n", &number, &end) != 1 || size_t(end) != file.size()) continue;
             const bool whole = number >= 100;
             if (whole && number / 100 != added.form->number) continue;
-            std::istringstream stream = open_mod_file(entry.path());
-            std::string text(256, 0);
-            text.resize(size_t(stream.read(text.data(), std::streamsize(text.size())).gcount()));
-            if (text.starts_with("\xEF\xBB\xBF")) text.erase(0, 3);
-            text = text.substr(0, text.find_first_of(std::string_view("\r\n\0", 3)));
-            if (text.empty() || !is_utf8(text)) {
-                if (std::ranges::find(diagnostics_, entry.path(), &Diagnostic::path) == diagnostics_.end())
-                    diagnostics_.push_back({"attack_name_ignored", mod.manifest.id, "it must be a line of UTF-8 text", entry.path()});
-                continue;
-            }
-            found[whole][number % 100] = text;
+            if (std::string text = read_text(entry.path(), mod); !text.empty()) found[whole][number % 100] = std::move(text);
         }
         for (auto* const list : {&found[1], &found[0]}) names.merge(*list);
     }

@@ -105,6 +105,10 @@ public:
     // The texts of the fight screen in one language: the mods' names of attacks go behind the game's.
     void extend_attack_names(PackedFile& file);
     const std::vector<AttackName>& attack_names() const { return attack_names_; }
+    // Characters of the base game that a mod gives another name: a language's texts get the new ones behind the game's, and the list of characters their numbers.
+    void extend_names(PackedFile& file);
+    void extend_character_list(PackedFile& file);
+    bool renames() const { return !new_names_.empty(); }
     // The number of the text with the mod's name for an attack, or 0.
     uint32_t attack_name(uint32_t id, uint32_t attack) const;
 
@@ -128,7 +132,7 @@ public:
     // such as "Goku_0_502_US.adx": mods use those names. Empty if the mod has none.
     std::filesystem::path find_voice(const std::string& path, const std::string& name) const;
 
-    static constexpr uint32_t kGameAttackNames = 353, kGameCancelRows = 15;
+    static constexpr uint32_t kGameNames = 137, kGameAttackNames = 353, kGameCancelRows = 15;
     static constexpr uint32_t kFirst = 101, kLast = 127, kSeats = kLast + 1 - kFirst;  // the game keeps characters in signed bytes
     static constexpr size_t kNameSize = 64;  // the names are behind the last row of the menus' first table: for each number two, in UTF-16
     static constexpr size_t kNamesAt = (kLast + 1) * 56;
@@ -164,6 +168,15 @@ private:
     uint8_t number_in_game(uint32_t in_mod) const;
     std::string costume_text(uint32_t id, uint32_t costume, std::map<uint32_t, std::string> Form::*texts) const;
     void read_attack_names(const AddedForm& form);
+    void read_names();
+    std::string read_text(const std::filesystem::path& file, const AcceptedMod& mod);
+    std::string own_name(const AddedForm& form, const char* kind, std::span<const uint32_t> numbers);
+    struct NewName {
+        uint32_t character;
+        bool of_form;
+        std::string name;
+    };
+    std::vector<NewName> new_names_;
     Bytes transformer_row(const AddedForm& form) const;
     void write_transformers(uint8_t* table) const;
 };

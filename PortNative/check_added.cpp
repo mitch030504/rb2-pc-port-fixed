@@ -89,6 +89,21 @@ int main(int argc, char** argv) try {
                 if (const uint32_t word = read_u32(menu, form.id * 56 + i * 4); word != form.donor * 0x01010101) std::printf(" %zu=%u", i, word);
             std::printf("\n");
         }
+    // The names of the base game's characters, which their list has by number: 5 and 6 are forms of one character, 9 is the second form of another.
+    PackedFile called{1, 16, {}};
+    for (int i = 0; i < 137; ++i) called.parts.push_back({{}, "CharacterName", {0xFF, 0xFE, 'x', 0, 0, 0}});
+    PackedFile language{1, 2048, {{{}, "K_CharacterName_US.pak", pack(called)}}}, main{1, 2048, {{{}, "cs_main.dat", Bytes(100 * 80)}}};
+    for (const auto& [character, first] : {std::pair{5, 5}, {6, 5}, {8, 8}, {9, 8}})
+        for (const auto& [at, value] : {std::pair{12, 2}, {16, first}, {20, first + 1}}) main.parts[0].data[size_t(character * 80 + at + 3)] = uint8_t(value);
+    added.extend_names(language), added.extend_character_list(main);
+    const auto all_names = read_nested_file(language.parts.at(0).data).parts;
+    for (size_t row = 0; row < 100; ++row)
+        for (const size_t at : {4, 8})
+            if (const uint32_t number = read_u32(main.parts[0].data, row * 80 + at)) {
+                std::printf("name %zu+%zu = %u ", row, at, number);
+                for (size_t i = 2; all_names.at(number).data.at(i); i += 2) std::printf("%c", all_names[number].data[i]);
+                std::printf("\n");
+            }
     // The texts of the attacks: 353 of the game and the mods' behind them.
     PackedFile texts{1, 16, {}};
     for (int i = 0; i < 353; ++i) texts.parts.push_back({{}, "Skill", {0xFF, 0xFE, 'x', 0, 0, 0}});

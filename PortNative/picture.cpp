@@ -40,6 +40,17 @@ const stbi_uc* bytes(const std::string& file) { return reinterpret_cast<const st
 
 bool is_picture(const std::filesystem::path& path) { return std::ranges::find(kEndings, lower(utf8(path.extension()))) != kEndings.end(); }
 
+std::map<std::string, std::filesystem::path> pictures_in(const std::filesystem::path& folder, const std::filesystem::path& root) {
+    std::map<std::string, std::filesystem::path> found;
+    std::error_code error;
+    for (std::filesystem::recursive_directory_iterator at(folder, error), end; !error && at != end; at.increment(error)) {
+        if (!is_picture(at->path()) || !is_own_file(at->path(), root)) continue;
+        const auto [place, is_new] = found.try_emplace(lower(utf8(at->path().stem())), at->path());
+        if (!is_new) place->second = std::min(place->second, at->path());  // the same one on every computer
+    }
+    return found;
+}
+
 std::filesystem::path find_picture(const std::filesystem::path& folder, std::string_view name, const std::filesystem::path& root) {
     for (const char* const ending : kEndings)
         if (const auto file = folder / from_utf8(std::string(name) + ending); is_own_file(file, root)) return file;

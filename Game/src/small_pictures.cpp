@@ -5,6 +5,7 @@
 #include <cmath>
 #include <format>
 #include <map>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -20,7 +21,7 @@
 namespace {
 
 using rb2::modloader::AddedForm;
-constexpr uint32_t kFirstNumber = 0x1000, kSelection = 0x8264C39C;
+constexpr uint32_t kFirstNumber = 0x1000, kSelection = 0x8264C39C, kTexture = 0x54583244;  // TX2D
 
 // Whose pictures the game asks for now, one after the other; null for its own characters.
 std::vector<const AddedForm*> chart_heads, ranking;
@@ -47,11 +48,64 @@ const AddedForm* edited_with(uint8_t* base, uint32_t package, uint32_t number, b
     return nullptr;
 }
 
+// A texture with this picture, of the size of the game's one, or 0.
+uint32_t texture_of(uint8_t* base, const std::filesystem::path& file, uint32_t game, bool round) {
+    try {
+        const Memory memory{base};
+        const uint32_t size = memory.get(game + 52) + 16, width = memory.get16(size), height = memory.get16(size + 2);
+        auto pixels = rb2::modloader::read_picture(file, width, height);
+        if (round)
+            for (uint32_t i = 0; i < width * height; ++i)
+                if (std::hypot((i % width + 0.5) / width - 0.5, (i / width + 0.5) / height - 0.5) > 0.42) pixels[i * 4] = 0;
+        const Texture texture = new_texture(base, width, height, false);
+        if (texture.at) std::ranges::copy(pixels, base + texture.pixels);
+        return texture.at;
+    } catch (const std::exception& problem) {
+        REXLOG_WARN("{}: {}", rb2::modloader::utf8(file), problem.what());
+        return 0;
+    }
+}
+
+// Modloader/CharacterSelect/<name of the game's texture>.png or .jpg, in any folder there. "<name>__tx2d_2" is only for number 2 of its package.
+const std::map<std::string, std::filesystem::path>& loose_pictures() {
+    static const auto all = [] {
+        const std::filesystem::path folder = GetModloader() / "CharacterSelect";
+        auto found = rb2::modloader::pictures_in(folder, folder);
+        if (!found.empty()) REXLOG_INFO("mods: {} pictures for the menus in Modloader/CharacterSelect", found.size());
+        return found;
+    }();
+    return all;
+}
+
+// The picture from there in the place of this one of the game, or the game's.
+// shortcut: these textures stay in memory; if somebody replaces hundreds of large ones, free those of closed screens.
+uint32_t loose_picture(uint8_t* base, uint32_t package, uint32_t number, uint32_t kind, uint32_t game) {
+    const auto& files = loose_pictures();
+    if (files.empty() || !game) return game;
+    const Memory memory{base};
+    uint32_t at = number;
+    for (uint32_t i = 0, kinds = kind ? memory.get(package + 148) : 0; i < kinds; ++i) {  // the parts of a package are sorted by kind
+        const uint32_t row = memory.get(package + 152) + i * 12;
+        if (memory.get(row) == kind) break;
+        at += memory.get(row + 8);
+    }
+    if (at >= memory.get(package + 216) || memory.get(memory.get(package + 208) + at * 32) != kTexture) return game;
+    const std::string name = rb2::modloader::lower(name_of(base, package, at));
+    auto file = files.find(std::format("{}__tx2d_{}", name, number));
+    if (file == files.end()) file = files.find(name);
+    if (file == files.end()) return game;
+    static std::mutex mutex;
+    static std::map<std::pair<std::filesystem::path, uint32_t>, uint32_t> known;  // by file and size
+    const std::lock_guard lock(mutex);
+    const auto [place, is_new] = known.try_emplace({file->second, memory.get(memory.get(game + 52) + 16)}, 0);
+    if (is_new) place->second = texture_of(base, file->second, game, false);
+    return place->second ? place->second : game;
+}
+
 // The mod's picture in the place of the game's with this number, or 0. It has the game's name with the number of the mod: chara_team_chips_304. Only those
 // in the tournament's chart have a name that the first mods gave them, and are the usual small ones if there are none.
 uint32_t own_picture(uint8_t* base, const AddedForm& form, uint32_t package, uint32_t number, uint32_t game, bool chart) {
     static std::map<std::pair<const AddedForm*, std::string>, uint32_t> known;
-    const Memory memory{base};
     std::string name = chart ? "tenkaichi_chara_chips_" : name_of(base, package, number);
     name.resize(name.find_last_not_of("0123456789") + 1);
     const auto [place, is_new] = known.try_emplace({&form, name}, 0);
@@ -59,18 +113,7 @@ uint32_t own_picture(uint8_t* base, const AddedForm& form, uint32_t package, uin
     auto file = GetAddedCharacters()->picture_file(form, name);
     const bool square = file.empty() && chart;
     if (square) file = GetAddedCharacters()->picture_file(form, "chara_chips_");
-    if (file.empty()) return 0;
-    try {
-        const uint32_t size = memory.get(game + 52) + 16, width = memory.get16(size), height = memory.get16(size + 2);
-        auto pixels = rb2::modloader::read_picture(file, width, height);
-        if (square)  // the frame there is round
-            for (uint32_t i = 0; i < width * height; ++i)
-                if (std::hypot((i % width + 0.5) / width - 0.5, (i / width + 0.5) / height - 0.5) > 0.42) pixels[i * 4] = 0;
-        const Texture texture = new_texture(base, width, height, false);
-        if (texture.at) std::ranges::copy(pixels, base + texture.pixels), place->second = texture.at;
-    } catch (const std::exception& problem) {
-        REXLOG_WARN("{}: {}", rb2::modloader::utf8(file), problem.what());
-    }
+    if (!file.empty()) place->second = texture_of(base, file, game, square);  // the frame there is round
     return place->second;
 }
 
@@ -82,7 +125,12 @@ void GetPicture(PPCContext& __restrict ctx, uint8_t* base) {
     if (auto* const list = chart ? &chart_heads : ranking.empty() ? nullptr : &ranking) form = list->front(), list->erase(list->begin());
     else form = form_with(ctx.r4.u32);
     if (!form) form = edited_with(base, ctx.r3.u32, ctx.r4.u32, chart);
-    if (!form) return get_picture.game(ctx, base);
+    if (!form) {
+        const uint32_t package = ctx.r3.u32, number = ctx.r4.u32, kind = ctx.r5.u32;
+        get_picture.game(ctx, base);
+        ctx.r3.u64 = loose_picture(base, package, number, kind, ctx.r3.u32);
+        return;
+    }
     ctx.r3.u64 = SmallPicture(ctx, base, ctx.r3.u32, *form, chart);
 }
 Hook get_picture{0x823BED78, GetPicture};
@@ -158,8 +206,8 @@ Hook* const all[] = {&get_picture, &tournament_card, &chart_head, &ranking_one, 
 uint32_t PictureNumber(const AddedForm& form) { return kFirstNumber + uint32_t(&form - GetAddedCharacters()->forms().data()); }
 
 uint32_t SmallPicture(PPCContext& ctx, uint8_t* base, uint32_t package, const AddedForm& form, bool chart) {
-    const uint32_t game = call(get_picture, ctx, base, {package, form.icon, 0x54583244}), own = game ? own_picture(base, form, package, form.icon, game, chart) : 0;  // TX2D
-    return own ? own : game;
+    const uint32_t game = call(get_picture, ctx, base, {package, form.icon, kTexture}), own = game ? own_picture(base, form, package, form.icon, game, chart) : 0;
+    return own ? own : loose_picture(base, package, form.icon, kTexture, game);
 }
 
 std::span<Hook* const> SmallPictureHooks() { return all; }

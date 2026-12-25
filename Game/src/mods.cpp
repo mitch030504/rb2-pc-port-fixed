@@ -286,12 +286,14 @@ std::shared_ptr<IFileSystemProvider> FindMods(const fs::path& game, const fs::pa
         constexpr uint32_t kMenuFile = 22, kFightFile = 53;
         const std::string boot_file = "st_pack_boot_pt_x360.afs", others_file = "st_pack_battle_others_pt_x360.afs";
         const fs::path cache = modloader / "Cache" / "AddedCharacters";
-        // A file of the fight screen, from a mod if one replaces it.
-        const auto fight_file = [&](const std::string& name, uint32_t number) {
+        // A file of an archive, from a mod if one replaces it.
+        const auto file_of = [&](const std::string& archive, const std::string& name, uint32_t number) {
             for (const char* end : {".pak", ".zpak"})
                 if (const auto mod = found.replacements.find(name + end); mod != found.replacements.end()) return read_file(mod->second.path);
-            return mods::read_archived_file(locate(game, others_file), number);
+            return mods::read_archived_file(locate(game, archive), number);
         };
+        const auto fight_file = [&](const std::string& name, uint32_t number) { return file_of(others_file, name, number); };
+        const auto number_of = [](std::string_view names, const std::string& name) { return uint32_t(std::ranges::count(names.substr(0, names.find(name + ".zpak")), '\n')); };
         by_number["boot"][kMenuFile] = write_tables(mods::read_archived_file(locate(game, boot_file), kMenuFile), cache, "menu.pak", &mods::AddedCharacters::extend_menu_file);
         by_number["battle_others"][kFightFile] = write_tables(fight_file("operate_resident_param", kFightFile), cache, "fight.pak", &mods::AddedCharacters::extend_fight_file);
         if (added.characters->forms().size() > mods::AddedCharacters::kSeats) {
@@ -303,10 +305,20 @@ std::shared_ptr<IFileSystemProvider> FindMods(const fs::path& game, const fs::pa
         if (!added.characters->attack_names().empty())
             for (const std::string language : {"DE", "FR", "IT", "JP", "SP", "US"}) {
                 const std::string name = "battle_screen_main_" + language + "_m";
-                const std::string_view names(others, sizeof others);
-                const uint32_t number = uint32_t(std::ranges::count(names.substr(0, names.find(name + ".zpak")), '\n'));
+                const uint32_t number = number_of({others, sizeof others}, name);
                 by_number["battle_others"][number] = write_tables(fight_file(name, number), cache, ("names_" + language + ".pak").c_str(), &mods::AddedCharacters::extend_attack_names);
             }
+        if (added.characters->renames()) try {
+            const auto change = [&](const std::string& archive, std::string_view names, const std::string& name, void (mods::AddedCharacters::*extend)(mods::PackedFile&)) {
+                const uint32_t number = number_of(names, name);
+                by_number[archive][number] = write_tables(file_of("st_pack_" + archive + "_pt_x360.afs", name, number), cache, (name + ".pak").c_str(), extend);
+            };
+            // The progress archive has these names too, but the game does not use them. The list comes last: with numbers of texts that are not there the game crashes.
+            for (const std::string language : {"DE", "FR", "IT", "JP", "SP", "US"}) change("boot", {boot, sizeof boot}, "db_font_" + language + "_PS3_s", &mods::AddedCharacters::extend_names);
+            change("progress", {progress, sizeof progress}, "cs_main", &mods::AddedCharacters::extend_character_list);
+        } catch (const std::exception& error) {
+            REXLOG_WARN("mods: the game's characters keep their names: {}", error.what());
+        }
         added.characters->convert_pictures(cache);
         collect_files();
         for (const auto& d : added.characters->diagnostics()) REXLOG_INFO("mods: {} {}: {}", d.status, d.mod, d.message);

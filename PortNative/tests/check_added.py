@@ -4,7 +4,7 @@ import base64, json, pathlib, re, shutil, struct, subprocess, sys, tempfile, zli
 
 MOD = {"schema_version": 4, "id": 304, "name": "Mixed Fighter", "extends": "rb2:characters/007", "forms": [
     {"id": 304, "name": "Base", "model": "rb2:characters/012", "audio": {"voice": "local:voice", "voice_layout": "rb2:voices/012"}}, {"id": 306, "name": "Second Form", "model": "rb2:characters/005", "attacks": "rb2:attacks/012"}]}
-MOD["forms"][1].update(select_tab="RB1", costume_shaders={"1": "rb2", "2": "rb1_sz"})
+MOD["forms"][1].update(ui={"character_select": "local:pics"}, presentation_id=77, select_tab="RB1", costume_shaders={"1": "rb2", "2": "rb1_sz"})
 MOD["forms"][0]["transformer"] = {"branches": [{"destination_id": 306, "ki_cost": 30, "animation": 0, "state": 0, "start_voice": False, "arrival_face": False}],
     "fusion": {"trigger_partner_id": 306, "visual_partner_id": 306, "branches": [{"destination_id": 17, "ki_cost": 0, "animation": 0}]}}
 MOD["forms"][0].update(power_battle={"default": 17}, selection_rules={"category_mask": 5}, presets=[{"name": "P", "items": [3, *[None] * 8, 377], "skills": [2, 6, 3, 7, 9]}] * 4)
@@ -40,9 +40,16 @@ with tempfile.TemporaryDirectory() as temp:
     # for one form, for all forms, one that the form's own replaces, another character's, broken text, nothing
     for name, text in (("30402", b"\xef\xbb\xbfHi \xc3\xa9\r\nmore"), ("0003", b"All"), ("0002", b"no"), ("30502", b"no"), ("0004", b"\xff\xfe"), ("0005", b"")):
         (texts / f"Skill_{name}_US.txt").write_bytes(text)
+    # Names that win over those in character.json, for a form that is added and for one of the game's.
+    for name, text in (("Characters/304_mixed_0/Forms/306_second/CharacterSelect/Names/FormName_077_US.txt", "Third Form"), ("Characters/005_changed_0/CharacterSelect/Names/FormName_005_US.txt", "New")):
+        pathlib.Path(temp, name).parent.mkdir(parents=True)
+        pathlib.Path(temp, name).write_text(text)
+    # A form's own folder of pictures: any number, in any folder there.
+    (folder / "pics/deep").mkdir(parents=True)
+    (folder / "pics/deep/chara_up_chips_r_012__tx2d_4.png").write_bytes(b"\x89PNG")
     # Files for one form, and for all of them where the form has none. The second form's cancels are too short.
     form = folder / "Forms/306_second"
-    form.mkdir(parents=True)
+    form.mkdir(parents=True, exist_ok=True)
     (folder / "sounds.json").write_text(json.dumps({"transformation_sound": 4, "clips": {"12": 40}, "interactions": {"intro": [[1, 20, 2], [306, 21], [555, 1]], "victory": [[310, 30]]}}))
     (form / "sounds.json").write_text(json.dumps({"transformation_sounds": [-1, 11]}))
     (folder / "transformation.json").write_text('{"whole_loop": true}')
@@ -60,13 +67,12 @@ with tempfile.TemporaryDirectory() as temp:
         (folder / name).parent.mkdir(parents=True, exist_ok=True)
         (folder / name).write_bytes(data if isinstance(data, bytes) else json.dumps(data).encode())
     # Pictures, stored in tiles of 32 x 32, so the 65th pixel is still at the left: red over half clear blue, 2 x 2. One of the form, one for the game's name of the picture, one that is broken.
-    (form / "CharacterSelect").mkdir()
     (form / "CharacterSelect/versus_chara_306.png").write_bytes(png(2, 2, [bytes([255, 0, 0, 255] * 2), bytes([0, 0, 255, 128] * 2)]))
     (folder / "CharacterSelect/sc_chara_304.png").write_bytes(png(2, 2, [bytes([1, 77, 2, 77, 3, 77, 255, 77, 9, 0, 9, 0, 9, 0, 255, 0])] * 2, 16))
     (folder / "CharacterSelect/chara_up_chips_l_304.png").write_bytes(b"\x89PNG")
     (form / "CharacterSelect/sc_chara_306.jpg").write_bytes(base64.b64decode("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//wAALCAAIAAgBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAABP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AY//Z"))  # 8 x 8, all of one grey
     other = pathlib.Path(temp, "Characters/005_changed_0")
-    other.mkdir()
+    other.mkdir(exist_ok=True)
     (other / "character.json").write_text(json.dumps(EDIT))
     (other / "mod.toml").write_text(TOML.format(id=5))
     bare = pathlib.Path(temp, "Characters/009_bare_0")
@@ -156,7 +162,7 @@ with tempfile.TemporaryDirectory() as temp:
     done.stdout = re.sub(r"(_30[46]_)\d+(_v\.pak)", r"\1#\2", done.stdout)  # from where the picture is
 assert done.returncode == 0, done.stdout
 lines = done.stdout.splitlines()
-ignored = [line for line in lines if line.startswith("attack_name_ignored")]
+ignored = [line for line in lines if line.startswith("name_ignored")]
 assert len(ignored) == 2, done.stdout
 lines = [line for line in lines if line not in ignored]
 props = [line for line in lines if line.startswith("prop")]
@@ -203,7 +209,7 @@ assert stages == [f"stage Night Plains like 3, picture map_000.png, {len(small)}
                   "stage_ignored Too Large: it is too large: the game has room for 56 MB of files larger than its own, and this has 65 MB"], stages
 lines = [line for line in lines if line not in stages]
 pictures = [line for line in lines if line.startswith("picture")]
-assert pictures == ["picture 101 chara_up_chips_l_304.png", "picture 101 sc_chara_304.png 65536 bytes: ff010203 ff010203 ff090909", "picture 102 versus_chara_306.png 262144 bytes: ffff0000 ffff0000 800000ff", "picture 102 sc_chara_306.jpg 65536 bytes: ff949494 ff949494 ff949494"], pictures
+assert pictures == ["picture 101 chara_up_chips_l_304.png", "picture 101 sc_chara_304.png 65536 bytes: ff010203 ff010203 ff090909", "picture 102 chara_up_chips_r_012__tx2d_4.png", "picture 102 versus_chara_306.png 262144 bytes: ffff0000 ffff0000 800000ff", "picture 102 sc_chara_306.jpg 65536 bytes: ff949494 ff949494 ff949494"], pictures
 lines = [line for line in lines if line not in pictures]
 extras = [line for line in lines if " extras: " in line or line.startswith("form_file_ignored")]
 assert extras == ["form_file_ignored cancel must have 32 numbers",
@@ -211,7 +217,7 @@ assert extras == ["form_file_ignored cancel must have 32 numbers",
                   + ", preset 2 items 8 2000000" * 4 + ", rules 5, loop 1, cancels 15 of 16: 258 7",
                   "102 extras: sounds -1 11, loop 1, cancels 0"], extras
 lines = [line for line in lines if line not in extras]
-assert lines[:3] == ["101 from 7: Mixed Fighter/Base", "102 from 7: Mixed Fighter/Second Form RB1 shaders", "103 from 5: Changed/New Form"], lines[:3]
+assert lines[:3] == ["101 from 7: Mixed Fighter/Base", "102 from 7: Mixed Fighter/Third Form RB1 shaders", "103 from 5: Changed/New Form"], lines[:3]
 # Parameters: bytes that a mod changes in rows of the base game, then the start of the added rows.
 assert lines[3:5] == ["5: 0=1 1=2 2=3 3=4 4=63 5=192 6=0 7=0 140=9 146=1 147=2", "9: 147=77"], lines[3:5]
 assert lines[5:8] == ["7 " * 19] * 2 + ["5 " * 19], lines[5:8]
@@ -223,6 +229,9 @@ assert lines[11] == "101 0 100 101 100 100 100 0 0 0 0 0 0 0 0 7 8 8 8 67 100 17
 assert lines[13:18].count("parameters_ignored the bytes do not fit") == 1, lines[13:18]
 # The menus' words: the five attacks behind the aura, and the cost in Power Battle. The first form has a loadout.json, but its own set wins.
 assert lines[18:23] == ["5: 10=4", "9:", f"101: 0={0x03030303} 1=2 2=6 3=3 4=7 5=9 " + " ".join(f"{i}={0x03030303}" for i in range(6, 10)) + " 10=17 " + " ".join(f"{i}={0x03030303}" for i in range(11, 14)), "102:" + "".join(f" {i}={0x0C0C0C0C}" for i in range(1, 6)), "103:"], lines[18:23]
+# The base game's names: the texts behind its 137. All forms of a character get it, a form that is not the first one only for itself.
+names = [line for line in lines if line.startswith("name ")]
+assert names == ["name 5+4 = 137 Changed", "name 5+8 = 138 New", "name 6+4 = 137 Changed", "name 9+4 = 139 c"], names
 # The names of attacks: UTF-16 behind the game's 353.
 names = [line for line in lines if " = text " in line]
 assert names == ["101 attack 2 = text 353: feff 48 69 20 e9", "101 attack 3 = text 354: feff 41 6c 6c", "102 attack 2 = text 355: feff 6e 6f", "102 attack 3 = text 356: feff 41 6c 6c"], names
