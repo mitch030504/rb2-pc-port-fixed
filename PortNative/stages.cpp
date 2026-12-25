@@ -11,6 +11,7 @@
 #include "mod_file.h"
 #include "packed_file.h"
 #include "paths.h"
+#include "picture.h"
 #include "stage_extras.h"
 
 namespace rb2::modloader {
@@ -51,7 +52,7 @@ Stage read_stage(const std::map<std::string, std::string>& row, const fs::path& 
     const fs::path folder = maps / from_utf8(directory);
     if (directory.empty() || !is_own_folder(folder, maps)) throw std::runtime_error("its folder is missing or not inside Maps");
     const std::string& slot = row.at("slot_id");
-    if (const fs::path picture = maps / "Thumbnails" / from_utf8("map_" + std::string(3 - std::min<size_t>(slot.size(), 3), '0') + slot + ".png"); is_own_file(picture, maps)) stage.picture = picture;
+    stage.picture = find_picture(maps / "Thumbnails", "map_" + std::string(3 - std::min<size_t>(slot.size(), 3), '0') + slot, maps);
     std::error_code failed;
     for (const auto& entry : fs::directory_iterator(folder, failed)) {
         const std::string file = lower(utf8(entry.path().filename())), stem = file.substr(0, file.rfind('.'));

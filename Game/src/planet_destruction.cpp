@@ -7,7 +7,7 @@
 #include <future>
 
 #include "../../PortNative/packed_file.h"
-#include "../../PortNative/png.h"
+#include "../../PortNative/picture.h"
 #include "../../PortNative/texture_package.h"
 #include "mods.h"
 #include "own_sound.h"
@@ -56,7 +56,7 @@ Pictures read_pictures() {
     }
     if (const auto& file = GetFeatures().space; !file.empty()) try {
         constexpr uint32_t kSide = 1024;
-        const mods::Bytes both = mods::read_png(file, 2 * kSide, 1536);
+        const mods::Bytes both = mods::read_picture(file, 2 * kSide, 1536);
         for (const int i : {kSky, kGlobe}) {
             pictures[i] = {kSide, kSide, mods::Bytes(kSide * kSide * 4)};
             for (uint32_t y = 0; y < kSide; ++y) std::copy_n(both.begin() + ptrdiff_t((y * 2 + (i == kGlobe)) * kSide * 4), kSide * 4, pictures[i].pixels.begin() + ptrdiff_t(y * kSide * 4));

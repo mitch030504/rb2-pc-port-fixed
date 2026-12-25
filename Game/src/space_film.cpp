@@ -100,7 +100,8 @@ struct Film {
     OwnEffect effects[2];  // one that explodes, a beam
     const mods::Features::Course* course = nullptr;
     SpaceShot shot{};
-    bool on = false, own_particles = false;  // the attack's own ones are seen
+    bool on = false, own_beam = false;  // the attack keeps its own effect
+    float particles = 0;                // how large the attack's own ones are; 0: not seen
     float yaw = 0, time = 0, size = 1;
     Vec anchor;
     std::optional<View> before;
@@ -119,8 +120,10 @@ struct Film {
     Vec direction() const { return normalized(turned(vec(course->path->direction(time)))); }
 } film;
 
-bool is_in(const std::vector<mods::Features::Attack>& list) {
-    return std::ranges::any_of(list, [](const auto& one) { return one.character == film.shot.character && one.attack == film.shot.attack; });
+// The value for the attack of the film, if the list has it.
+std::optional<float> value_in(const std::vector<mods::Features::Attack>& list) {
+    const auto own = std::ranges::find_if(list, [](const auto& one) { return one.character == film.shot.character && one.attack == film.shot.attack; });
+    return own == list.end() ? std::nullopt : std::optional(own->cut);
 }
 
 // Draws the stage: (stage, draw list). Now there is only black, far away: the game's effects are transparent where they are close to something solid.
@@ -148,9 +151,9 @@ void ParticleSize(PPCContext& __restrict ctx, uint8_t* base) {
     const Memory memory{base};
     const uint32_t particle = ctx.r3.u32;
     particle_size.game(ctx, base);
-    if (!film.on || !film.own_particles) return;
+    if (!film.on || !film.particles || film.effects[film.shot.beam].has(memory.get(particle + 4))) return;
     if (const uint32_t sprite = memory.get(particle + 0xBC))
-        for (const uint32_t at : {sprite + 0x280, sprite + 0x284}) set_float(memory, at, get_float(memory, at) * film.course->effect_size);
+        for (const uint32_t at : {sprite + 0x280, sprite + 0x284}) set_float(memory, at, get_float(memory, at) * film.particles);
 }
 Hook particle_size{0x823B2150, ParticleSize};
 
@@ -168,17 +171,18 @@ bool StartSpaceFilm(const PPCContext& ctx, uint8_t* base, const SpaceShot& shot)
     if (!course.path || !from || !to) return false;
     film.course = &course, film.shot = shot, film.time = 0, film.fight = battle(memory);
     film.size = course.scale > 0 ? course.scale : set.scale;
-    film.own_particles = is_in(set.own_beams);
+    film.own_beam = value_in(set.own_beams).has_value();
+    film.particles = value_in(set.effect_sizes).value_or(film.own_beam ? course.effect_size : 0);
     film.anchor = get_vec(memory, to + 0x30) + Vec{0, set.anchor_height, 0};
     // The beam of the path goes the way that the attack goes. One that explodes is seen from that side.
     const Vec way = get_vec(memory, to + 0x30) - get_vec(memory, from + 0x30);
     const Vec of_path = shot.beam ? vec(course.path->direction(0)) : vec(course.path->at(0).eye);
     film.yaw = std::atan2(way.x, way.z) - std::atan2(of_path.x, of_path.z);
-    if (!film.own_particles) {
+    if (!film.own_beam) {
         OwnEffect& effect = film.effects[shot.beam];
         effect.load(ctx, base, course.effect, set.effect_sprites, set.effect_pixels);
-        const auto own = std::ranges::find_if(set.effect_colours, [&](const auto& one) { return one.character == shot.character && one.attack == shot.attack; });
-        if (!effect.start(ctx, base, film.anchor, film.direction(), shot.beam ? film.size : film.size * set.blast_size * .075f, own != set.effect_colours.end() ? uint32_t(own->cut) : nearest_colour(shot.tint))) {
+        const auto colour = value_in(set.effect_colours);
+        if (!effect.start(ctx, base, film.anchor, film.direction(), shot.beam ? film.size : film.size * set.blast_size * .075f, colour ? uint32_t(*colour) : nearest_colour(shot.tint))) {
             static bool told = false;
             if (!std::exchange(told, true)) REXLOG_WARN("Planet Destruction: the effect of the mod does not start");
             return false;
@@ -191,7 +195,7 @@ bool StartSpaceFilm(const PPCContext& ctx, uint8_t* base, const SpaceShot& shot)
 void TickSpaceFilm(const Memory& memory, int time) {
     if (!film.on) return;
     film.time = float(time);
-    if (!film.own_particles) film.effects[film.shot.beam].turn(memory, film.direction());
+    if (!film.own_beam) film.effects[film.shot.beam].turn(memory, film.direction());
 }
 
 void EndSpaceFilm(const PPCContext& ctx, uint8_t* base) {
@@ -210,12 +214,12 @@ bool SpaceCamera(const Memory& memory) {
     const auto pose = film.pose(film.time);
     // The roll is the angle between the way up in the picture and the one in the world.
     const Vec side = normalized(cross(pose.forward, {0, 1, 0})), straight = cross(side, pose.forward);
-    WriteView(memory, {pose.eye, pose.eye + pose.forward * 100, std::atan2(dot(pose.up, side), dot(pose.up, straight)),
+    WriteView(memory, {pose.eye, pose.eye + pose.forward * 100, std::atan2(dot(pose.up, side), dot(pose.up, straight)) * GetFeatures().roll_sign,
                        std::clamp(2 * std::atan(std::tan(pose.angle / 2) / film.before->aspect) * 180 / kPi, 1.f, 150.f), film.before->aspect});
     return true;
 }
 
-bool SpaceHides(uint32_t record) { return film.on && !film.own_particles && !film.effects[film.shot.beam].has(record); }
+bool SpaceHides(uint32_t record) { return film.on && !film.particles && !film.effects[film.shot.beam].has(record); }
 
 void DrawSpace(PPCContext& ctx, uint8_t* base, uint32_t list) {
     if (!film.on) return;
@@ -246,7 +250,7 @@ void DrawSpace(PPCContext& ctx, uint8_t* base, uint32_t list) {
     const auto then = film.pose(course.reference_tick);
     const Vec side = normalized(cross(then.forward, then.up) * (dot(cross(camera.forward, up), right) < 0 ? -1.f : 1.f));
     constexpr float kDegree = kPi / 180;
-    const Vec beside = side * std::cos(course.planet_angle * kDegree) + then.up * std::sin(course.planet_angle * kDegree);
+    const Vec beside = side * set.right_sign * std::cos(course.planet_angle * kDegree) + then.up * std::sin(course.planet_angle * kDegree);
     Vec at = normalized(then.forward * std::cos(course.planet_offset * kDegree) + beside * std::sin(course.planet_offset * kDegree));
     float radius = std::tan(course.planet_radius * (film.shot.beam ? 12 : 20) * kDegree);
     if (!film.shot.beam) {  // here it is a ball beside the place that explodes

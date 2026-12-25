@@ -18,6 +18,7 @@
 
 #include "mod_file.h"
 #include "paths.h"
+#include "picture.h"
 
 namespace rb2::modloader {
 namespace {
@@ -281,12 +282,12 @@ void give_slots(std::vector<Found>& items, const fs::path& file, std::vector<Dia
     if (!out || error) diagnostics.push_back({"items_not_saved", "UltimateCustomize", "cannot write the list of rows", file});
 }
 
-// Presentation/Original/<part of the menu>/<name of the game's texture>.png
+// Presentation/Original/<part of the menu>/<name of the game's texture>.png or .jpg
 void find_pictures(const fs::path& root, std::map<std::string, fs::path>& pictures) {
     std::error_code error;
     for (const char* const part : {"custom_item_list_2", "custom_power_plate", "custom_skill_l"})
         for (const auto& entry : fs::directory_iterator(root / "Presentation" / "Original" / part, error))
-            if (lower(utf8(entry.path().extension())) == ".png" && is_own_file(entry.path(), root)) pictures.emplace(std::string(part) + "/" + lower(utf8(entry.path().stem())), entry.path());
+            if (is_picture(entry.path()) && is_own_file(entry.path(), root)) pictures.emplace(std::string(part) + "/" + lower(utf8(entry.path().stem())), entry.path());
 }
 
 }  // namespace

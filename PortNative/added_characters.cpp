@@ -12,7 +12,7 @@
 #include "asset_name.h"
 #include "mod_file.h"
 #include "paths.h"
-#include "png.h"
+#include "picture.h"
 #include "ps3_convert.h"
 #include "third_party/nlohmann/json.hpp"
 #include "zip.h"
@@ -284,7 +284,13 @@ std::vector<fs::path> AddedCharacters::folders_of(const AddedForm& added) const 
     return folders;
 }
 
-// CharacterSelect/<name of the game's picture>.png with the mod's number: "chara_up_chips_l_304.png".
+fs::path AddedCharacters::picture_file(const AddedForm& added, const std::string& name) const {
+    for (const fs::path& folder : folders_of(added))
+        if (fs::path file = find_picture(folder / "CharacterSelect", name + three_digits(added.form->number), added.form->mod->folder); !file.empty()) return file;
+    return {};
+}
+
+// CharacterSelect/<name of the game's picture>.png or .jpg with the mod's number: "chara_up_chips_l_304.png".
 void AddedCharacters::read_pictures(const AddedForm& added) {
     struct Kind {
         const char *file, *picture;  // what the names begin with, of the game's file and of the picture in it
@@ -292,15 +298,9 @@ void AddedCharacters::read_pictures(const AddedForm& added) {
     };
     constexpr Kind kinds[] = {{"chara_up_chips_l_", "chara_up_chips_l_", 1024, 1024}, {"chara_up_chips_r_", "chara_up_chips_r_", 1024, 1024},
                               {"versus_chara_", "versus_chara_", 128, 512}, {"character_face_", "character_face_", 128, 128}, {"character_face_", "sc_chara_", 128, 128}};
-    const fs::path& mod = added.form->mod->folder;
     for (const Kind& kind : kinds) {
         if (std::ranges::any_of(pictures_, [&](const OwnPicture& own) { return own.form == &added && own.prefix == kind.file; })) continue;
-        for (const fs::path& folder : folders_of(added)) {
-            const fs::path file = folder / "CharacterSelect" / (kind.picture + three_digits(added.form->number) + ".png");
-            if (!is_own_file(file, mod)) continue;
-            pictures_.push_back({&added, kind.file, kind.width, kind.height, file, {}});
-            break;
-        }
+        if (const fs::path file = picture_file(added, kind.picture); !file.empty()) pictures_.push_back({&added, kind.file, kind.width, kind.height, file, {}});
     }
 }
 
@@ -315,7 +315,7 @@ void AddedCharacters::convert_pictures(const fs::path& cache) {
                 own.pixels = path;
                 continue;
             }
-            const Bytes rows = read_png(own.picture, own.width, own.height);
+            const Bytes rows = read_picture(own.picture, own.width, own.height);
             Bytes tiled(rows.size());
             for (uint32_t y = 0; y < own.height; ++y)
                 for (uint32_t x = 0; x < own.width; ++x) std::copy_n(rows.begin() + (size_t(y) * own.width + x) * 4, 4, tiled.begin() + tiled_offset(x, y, own.width, 2));

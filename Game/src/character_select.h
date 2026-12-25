@@ -28,4 +28,9 @@ uint32_t OneForm(uint8_t* base, uint32_t character);
 void ShowCharacter(PPCContext& ctx, uint8_t* base, uint32_t menu, const rb2::modloader::AddedForm& form);
 // The added form that a row of choices stands for, or null.
 const rb2::modloader::AddedForm* GetAddedChoice(uint8_t* base, uint32_t row);
+// The same for the two sides of the next fight of a tournament, five each: (0..9). Its table knows only the character that a form starts from.
+uint32_t TournamentFighter(uint8_t* base, uint32_t member);  // where the table has the fighter, or 0 outside of a tournament
+const rb2::modloader::AddedForm* GetAddedFighter(uint8_t* base, uint32_t fighter);
+// The characters are chosen, so the pictures of characters that the game loads now are those for the versus screen.
+void SelectionDone();
 void SetAddedChoice(uint8_t* base, uint32_t row, const rb2::modloader::AddedForm& form);

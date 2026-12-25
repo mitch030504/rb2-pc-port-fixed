@@ -26,7 +26,7 @@ struct AddedForm {
     bool first_game = false;  // of Raging Blast 1, says the mod: its select tab is "RB1"
 };
 
-// A mod's own picture (.png) in the place of one that the game has for each character.
+// A mod's own picture (.png or .jpg) in the place of one that the game has for each character.
 struct OwnPicture {
     const AddedForm* form = nullptr;
     std::string prefix;  // of the game's file: "chara_up_chips_l_"
@@ -111,6 +111,8 @@ public:
     // Writes the mods' pictures into the folder in the game's format. What cannot be read is in diagnostics().
     void convert_pictures(const std::filesystem::path& cache);
     const std::vector<OwnPicture>& pictures() const { return pictures_; }
+    // The mod's picture for a form, "chara_chips_" and its number in the mod, or empty.
+    std::filesystem::path picture_file(const AddedForm& form, const std::string& name) const;
 
     // Null if there is nothing.
     const FormExtras* extras(uint32_t id) const;

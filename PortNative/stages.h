@@ -20,7 +20,7 @@ struct Stage {
     std::filesystem::path scene, indices, vertices;  // map_03.zpak, map_03_i.zpak, map_03_v.zpak
     bool large = false;                              // a file does not fit into the game's place for it
     std::optional<std::array<float, 3>> water;       // x, z and radius of the sea, from water_region.txt
-    std::filesystem::path picture;                   // Thumbnails/map_<slot_id, 3 digits>.png beside maps.tsv, or empty
+    std::filesystem::path picture;                   // Thumbnails/map_<slot_id, 3 digits>.png or .jpg beside maps.tsv, or empty
 };
 
 // Looks in Modloader/Maps and in the unpacked .rb2mod files. What cannot be used is in `diagnostics`. Stages from the PS3 game need `disc`; they are

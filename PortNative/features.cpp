@@ -13,7 +13,7 @@
 
 #include "mod_file.h"
 #include "paths.h"
-#include "png.h"
+#include "picture.h"
 
 namespace rb2::modloader {
 namespace {
@@ -133,6 +133,8 @@ void read_settings(const fs::path& path, Features& look, bool rain) {
                 if (key == "off_skills") look.without = read_attacks(value);
                 if (key == "own_beam") look.own_beams = read_attacks(value);
                 if (key == "ut_beam_colors") look.effect_colours = read_attacks(value, '=', 10);
+                if (key == "effect_sizes") look.effect_sizes = read_attacks(value, '=', 10);
+                for (const auto& [name, sign] : {std::pair{"roll_sign", &look.roll_sign}, std::pair{"right_sign", &look.right_sign}}) set(name, one(*sign), -100, 100), *sign = *sign < 0 ? -1.f : 1.f;
                 set("scale", one(look.scale), .01f, 10), set("anchor_height", one(look.anchor_height), -100, 100), set("sky_tiles", one(look.sky_tiles), 1, 32);
                 if (key == "rush") look.rush = value.find("beam") != value.npos ? Features::Rush::kBeam : value.find("explosion") != value.npos ? Features::Rush::kExplosion : Features::Rush::kOff;
                 if (key == "impact_tint") read_tints(value, look.tints);
@@ -204,7 +206,7 @@ Features find_features(const fs::path& modloader, std::vector<Diagnostic>& diagn
         load(folder / "planet_destruction" / "ut_effect.spr", [](const fs::path& file, Features& look) { look.effect_sprites = read_all(file); });
         load(folder / "planet_destruction" / "ut_effect.vram", [](const fs::path& file, Features& look) { look.effect_pixels = read_all(file); });
         load(folder / "planet_destruction" / "space_atlas.png", [](const fs::path& file, Features& look) {
-            if (png_size(file) != std::pair(2048u, 1536u)) throw std::runtime_error("must have 2048 x 1536 pixels");
+            if (picture_size(file) != std::pair(2048u, 1536u)) throw std::runtime_error("must have 2048 x 1536 pixels");
             look.space = file;
         });
     }

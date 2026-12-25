@@ -11,7 +11,7 @@
 
 #include "mod_file.h"
 #include "paths.h"
-#include "png.h"
+#include "picture.h"
 #include "ps3_convert.h"
 #include "ps3_files.h"
 
@@ -26,8 +26,8 @@ constexpr uint32_t kHasAlpha = 0x20;                           // in a texture's
 // The name without the ending of a picture, which both the game's names and those of the files may have.
 std::string stem_of(const std::string& name) {
     const std::string small = lower(name);
-    for (const char* end : {".png", ".dds", ".tga", ".bmp", ".jpg"})
-        if (small.ends_with(end)) return name.substr(0, name.size() - 4);
+    for (const char* end : {".png", ".dds", ".tga", ".bmp", ".jpg", ".jpeg"})
+        if (small.ends_with(end)) return name.substr(0, name.rfind('.'));
     return name;
 }
 
@@ -95,10 +95,10 @@ void put_values(Bytes& out, const Block& pixels, uint32_t channel) {
 
 // Fills in size and format of the texture; returns its pixels in all sizes, as add_texture takes them.
 Bytes compress(const fs::path& file, Texture& texture, uint32_t most) {
-    const auto [wide, high] = png_size(file);
+    const auto [wide, high] = picture_size(file);
     const auto side = [&](uint32_t size) { return std::clamp(std::bit_floor(size + size / 2), 16u, most); };
     uint32_t width = side(wide), height = side(high);
-    Bytes picture = read_png(file, width, height), out;
+    Bytes picture = read_picture(file, width, height), out;
     bool clear = false;
     for (size_t i = 0; i < picture.size(); i += 4) clear |= picture[i] < 255;
     if (texture.format != kNormalMap) texture.format = clear || (texture.format != kNoAlpha && texture.flags & kHasAlpha) ? kAlpha : kNoAlpha;
@@ -223,7 +223,7 @@ void apply_stage_extras(fs::path& scene, fs::path& indices, fs::path& vertices, 
     std::string version = "rb2-port-stage-extras-v1";
     const auto watch = [&](const fs::path& file) { version += "\n" + utf8(file.filename()) + " " + std::to_string(fs::file_size(file)) + " " + std::to_string(fs::last_write_time(file).time_since_epoch().count()); };
     for (const auto& entry : fs::directory_iterator(folder / "Textures", error))
-        if (lower(utf8(entry.path().extension())) == ".png" && is_own_file(entry.path(), folder)) pictures.emplace(stem_of(utf8(entry.path().filename())), entry.path());
+        if (is_picture(entry.path()) && is_own_file(entry.path(), folder)) pictures.emplace(stem_of(utf8(entry.path().filename())), entry.path());
     for (const auto& [name, file] : pictures) watch(file);
     const fs::path table = folder / "vertex_streams.tsv", bank = folder / "vertex_streams.bin";
     const bool has_streams = is_own_file(table, folder) && is_own_file(bank, folder);

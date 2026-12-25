@@ -11,7 +11,7 @@ that is not in the form folder is taken from the mod's folder, for all forms.
 |---|---|
 | `CharacterSelect/SuperAttacks/Skill_<n>_US.txt` | Name of an attack, one line of UTF-8. `n` is the number of the attack, or form × 100 + attack for one form only |
 | parameters as `.json` | In `character.json`: `"parameters": "local:params.json"`. `schema_version` 1, then `source_id` (the character it starts from), `fields` with names such as `health`, `patches` with `offset` and `bytes`, or all 148 `bytes`. A `.bin` with the 148 bytes works too. A `hit_box` of 2 or more makes a giant: blows land on its whole height, its own reach further, and the camera stands further back |
-| `CharacterSelect/<picture>_<id>.png` | Own pictures, for the form with the number `id`: `chara_up_chips_l_` and `chara_up_chips_r_` (large, left and right side, 1024 × 1024), `versus_chara_` (128 × 512), `sc_chara_` or `character_face_` (beside the health bar, 128 × 128). Other sizes are scaled. Not interlaced. In the form folder or the mod's folder. The game's pictures beside the health bar are round with clear corners; a square one shows its corners |
+| `CharacterSelect/<picture>_<id>.png` or `.jpg` | Own pictures, for the form with the number `id`: `chara_up_chips_l_` and `chara_up_chips_r_` (large, left and right side, 1024 × 1024), `versus_chara_` (128 × 512), `sc_chara_` or `character_face_` (beside the health bar, 128 × 128), and the small ones `chara_chips_` (character select and the results of a tournament), `chara_team_chips_` (teams), `sc_chara_s_` (the transformations in a fight) and `tenkaichi_chara_chips_` (the chart of a tournament; without it `chara_chips_`, cut round). Other sizes are scaled. What is missing is the picture of the character that the form looks like. In the form folder or the mod's folder. The game's pictures beside the health bar are round with clear corners; a square one shows its corners |
 | `sounds.json`, form folder | `"transformation_sound": n` uses the sounds of effect 0 to 10 when it transforms, 11 is silent. `"transformation_sounds": [...]` does that for each effect. `"interactions": {"intro": [[opponent, line, order]], "victory": [[opponent, line]]}` chooses the line said to this opponent; order 2 lets the opponent speak first. `"clips": {"<movement>": n}` plays sound `n` of the common bank when that movement begins |
 | `cancels.json`, form folder | `{"cancel": [32 numbers]}`: which action may break off which, as in the game's own table |
 | `transformation.json`, form folder | `{"whole_loop": true}`: the waiting part of a transformation plays its animation to the end |
@@ -162,7 +162,7 @@ slot_id	base_stage_id	directory	display_name	import_mode
 ```
 
 `directory` is a folder beside `maps.tsv` with `map_NN`, `map_NN_i` and `map_NN_v` (`.zpak` or `.pak`), where NN is `base_stage_id`, 00 to 13. The stage
-keeps the rules, sounds and effects of that stage of the game, and its menu picture unless there is `Maps/Thumbnails/map_<slot_id>.png` (three digits, as in `map_000.png`). It is shown as it is: 1024 × 512, with the slant and the transparent edge that the game's own pictures have. The parts inside must have its number, too (`map_03.spr`). Unpacked, the
+keeps the rules, sounds and effects of that stage of the game, and its menu picture unless there is `Maps/Thumbnails/map_<slot_id>.png` or `.jpg` (three digits, as in `map_000.png`). It is shown as it is: 1024 × 512, with the slant and the transparent edge that the game's own pictures have. The parts inside must have its number, too (`map_03.spr`). Unpacked, the
 three files have room for 6 MB, 10 MB (`_i`) and 40.6 MB (`_v`). X on Map Select opens the list.
 
 The files may be larger than the game's own. All files of a stage that are larger than what the game keeps for them (scene 5.6 MB, `_i` 9.6 MB, `_v`
@@ -176,7 +176,7 @@ Beside its three files the folder of a stage can have:
 
 | File | What it does |
 |---|---|
-| `Textures/<name>.png` | Replaces the stage's texture with this name (without its ending; capitals count). If several textures have the name, `<name>__tx2d_<number>.png` is for the one with that number in the file, from 0. Sides become powers of two, 2048 at most, and smaller if the stage's textures would need more than 48 MB. Only with `converted` |
+| `Textures/<name>.png` or `.jpg` | Replaces the stage's texture with this name (without its ending; capitals count). If several textures have the name, `<name>__tx2d_<number>.png` is for the one with that number in the file, from 0. Sides become powers of two, 2048 at most, and smaller if the stage's textures would need more than 48 MB. Only with `converted` |
 | `vertex_streams.bin`, `vertex_streams.tsv` | Vertices for a stage larger than the console allowed. The table starts with the line `vbuf_name`, `offset`, `size`, then has a line for each list of vertices. Only with `converted`; a list whose size is not that in the stage is left out |
 | `water_region.txt` | `center_x`, `center_z` and `radius`, each with a number behind it: the middle of the sea and how far it goes |
 
@@ -236,8 +236,9 @@ With these files of the original the scene is the original's: the camera flies i
 - `ut_impact_0_00.efdr` and `ut_impact_0_00_param.dat` (the beam), `ut_impact_1_00.efdr` and `ut_impact_1_00_param.dat` (the explosion), with their pictures in `ut_effect.spr` and `ut_effect.vram`: effects in the game's own form.
 - In the `.ini` they also read `scale`, `anchor_height`, `sky_tiles`, `own_beam` (`character:attack` of those that keep their own effect), `ut_beam_colors` (`character:attack=number`: 0 yellow, 1 red, 3 violet, 4 light blue, 5 pink, 6 cyan, 7 blue, 8 green, 9 orange-red, 10 orange; else the one nearest to `impact_tint`),
   and below `[beam]` or `[explosion]` `scale`, `reference_frame`, `planet_offset`, `planet_screen_angle`, `effect_size` (of an attack's own effect) and `ut_blast_size`.
+- `effect_sizes` (`character:attack=size`) shows an attack's own particles beside the effect in space, 0 to 10 times as large. `roll_sign` and `right_sign` (1 or -1) turn the camera and the planet's place around.
 
-Each line is `name = value`. Other names are left out without a message. So are the original's `ut_beam_….png`, which it only needs when the effect does not start.
+Each line is `name = value`. Other names are left out without a message. So are the original's `ut_beam_…` (settings and pictures), `ring_tint` and `cloud_tint`, which it only needs when the effect does not start, and `ut_sky_light`.
 
 ## Items for Ultimate Customize
 
@@ -255,7 +256,7 @@ What is different here:
 - "Item List" shows the items of an added category under "Special Item" or "Ability Down Item", always with their cost.
 - There is room for 24 added items at once. `Modloader/UltimateCustomize/rows.txt` remembers which item has which place, because the save file only has numbers. Keep it with your save.
 - The sets that you make for an added character are in `Modloader/UltimateCustomize/sets.txt`, not in the save file, which has room for the game's own characters only. LB and RB do not turn to another form there.
-- `Presentation/Original/<part>/<name of the game's texture>.png` is another picture for one part of the menu; other menus keep theirs. The parts are `custom_power_plate` and
+- `Presentation/Original/<part>/<name of the game's texture>.png` or `.jpg` is another picture for one part of the menu; other menus keep theirs. The parts are `custom_power_plate` and
   `custom_item_list_2` (both make the page Item List) and `custom_skill_l` (the character's name and the choice of the set). Names are for example `item_plate`, `rb2_window_small`,
   `limit_count_007` and `title_base`. The picture may have any size up to 2048 x 2048 and is shown as large as the game's.
 - `icon`, `layout` and `page_size` do nothing. The menu has no place for the picture of an item, and scrolls by itself.

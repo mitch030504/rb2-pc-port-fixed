@@ -97,7 +97,7 @@ The numbers are the line numbers in `Game/names`, counted from 0.
 - The original PC port, launcher and mod manager: [Castlesea](https://github.com/Castlesea/rb2-pc-port)
 - The recompiler and Xbox 360 runtime: [ReXGlue](https://github.com/rexglue/rexglue-sdk), based on [Xenia](https://xenia.jp)
 - The first open recompilation of this game: [WistfulHopes/RB2](https://github.com/WistfulHopes/RB2)
-- JSON for Modern C++ and toml++, included in `PortNative/third_party`
+- JSON for Modern C++, toml++ and stb_image, included in `PortNative/third_party`
 
 The C# of the launcher and mod manager was decompiled, so it is not the author's original text. `PortNative` and `RB2Effects` were rewritten.
 

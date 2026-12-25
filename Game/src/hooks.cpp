@@ -28,13 +28,14 @@
 #include "pc_menu.h"
 #include "photo_mode.h"
 #include "second_looks.h"
+#include "small_pictures.h"
 #include "space_film.h"
 #include "select_fighters.h"
 #include "tag_team_parts.h"
 #include "ultimate_items.h"
 #include "unlock.h"
 #include "../../PortNative/paths.h"
-#include "../../PortNative/png.h"
+#include "../../PortNative/picture.h"
 #include "auras.h"
 #include "world_draw.h"
 #include "world_effects.h"
@@ -365,7 +366,7 @@ void seat_teams(uint8_t* base) {
 }
 
 // The versus screen loads the same pictures as the select screen, but asks for the character that the added form is based on.
-bool after_map_select = false;
+bool selection_done = false;
 
 // Loads that picture: (loader, 0 for the left and 1 for the right side, or for teams 0..9 for the members, character...). From 100 up it would always be the left one, and
 // the game has such files itself: 100 + a character is for Power Battle. So the number goes in as a negative one, and FindFile gets
@@ -374,7 +375,17 @@ extern Hook load_picture;
 void LoadPicture(PPCContext& __restrict ctx, uint8_t* base) {
     const Memory memory{base};
     const bool teams = memory.get(ctx.r3.u32 + 44);
-    if (after_map_select && ctx.r4.u32 < (teams ? 10 : 2)) {
+    if (selection_done && TournamentFighter(base, 0) && ctx.r4.u32 < 2) {
+        std::vector<const rb2::modloader::AddedForm*> forms;
+        for (uint32_t member = 0; member < 10; ++member)
+            if (const auto* const form = GetAddedFighter(base, TournamentFighter(base, member))) forms.push_back(form);
+        if (!forms.empty()) SeatForFight(base, forms, {});
+        for (uint32_t member = ctx.r4.u32 * 5, end = member + 5; member < end; ++member)
+            if (const auto* const form = GetAddedFighter(base, TournamentFighter(base, member)); form && form->donor == ctx.r5.u32) {
+                ctx.r5.u64 = form->id;
+                break;
+            }
+    } else if (selection_done && ctx.r4.u32 < (teams ? 10 : 2)) {
         seat_teams(base);
         for (uint32_t row = selection_rows(memory) + 16 + ctx.r4.u32 * (teams ? 20 : 100), end = row + (teams ? 20 : 100); row < end; row += 20)
             if (const auto* form = GetAddedChoice(base, row); form && form->donor == ctx.r5.u32 && memory.get16(row + 4) == form->donor) {
@@ -424,7 +435,7 @@ extern Hook strip_update;
 void StripUpdate(PPCContext& __restrict ctx, uint8_t* base) {
     const Memory memory{base};
     const uint32_t strip = ctx.r3.u32, player = memory.get(strip + Strip::kPlayer);
-    after_map_select = false;
+    selection_done = false;
     const auto* added = GetAddedCharacters();
     if (added && player < chosen.size() && memory.get(strip + Strip::kState) == 1 && memory.get(strip + Strip::kOpen)) {
         const uint32_t input = memory.get(strip + Strip::kInput), buttons = memory.get(input + 16);
@@ -516,7 +527,7 @@ void FormMenuBuilt(PPCContext& __restrict ctx, uint8_t* base) {
         for (uint32_t slot = 0; slot < 4; ++slot) {  // the page of the team
             const auto* const added = added_form(memory.get(menu + FormMenu::kTeam + slot * 4));
             if (!added) continue;
-            memory.set(icons + 7456 + slot * 4, added->icon);
+            memory.set(icons + 7456 + slot * 4, PictureNumber(*added));
             memory.set(display + 184 + side * 48 + slot * 4, added->icon);
         }
     for (uint32_t slot = 0; slot < 4; ++slot) {
@@ -525,7 +536,7 @@ void FormMenuBuilt(PPCContext& __restrict ctx, uint8_t* base) {
         if (!added) continue;
         memory.set(menu + FormMenu::kForms + slot * 4, form);
         if (shown) {  // what 82209A00 does for the others
-            memory.set(icons + 7472 + slot * 4, added->icon);
+            memory.set(icons + 7472 + slot * 4, PictureNumber(*added));
             memory.set(icons + 7448, uint32_t(-1));
             memory.set(icons + 7596, 0);
             memory.set(display + 184 + side * 48 + 16 + slot * 4, added->icon);
@@ -548,7 +559,7 @@ void FormMenuBuilt(PPCContext& __restrict ctx, uint8_t* base) {
             memory.set(menu + FormMenu::kMateOf + slot * 4, place);
             memory.set(menu + FormMenu::kHasFusion, 1);
             if (shown) {
-                memory.set(icons + 7488 + slot * 4, added->icon);
+                memory.set(icons + 7488 + slot * 4, PictureNumber(*added));
                 memory.set(display + 184 + side * 48 + 32 + slot * 4, added->icon);
             }
             break;
@@ -1078,7 +1089,7 @@ void ShowCard(PPCContext& __restrict ctx, uint8_t* base) {
     const auto& file = GetStages()[size_t(number)].picture;
     if (is_new && !file.empty()) try {
             const uint32_t size = memory.get(picture + 52) + 16, width = memory.get16(size), height = memory.get16(size + 2);
-            const auto pixels = rb2::modloader::read_png(file, width, height);
+            const auto pixels = rb2::modloader::read_picture(file, width, height);
             const Texture texture = new_texture(base, width, height, false);
             if (texture.at) std::ranges::copy(pixels, base + texture.pixels), own->second = texture.at;
         } catch (const std::exception& problem) {
@@ -1126,7 +1137,7 @@ void MapSelect(PPCContext& __restrict ctx, uint8_t* base) {
     const Memory memory{base};
     const uint32_t menu = ctx.r3.u32, input = memory.get(menu + 88), mode = game_mode(memory);
     auto& list = song_list;
-    after_map_select = true;
+    selection_done = true;
     if (memory.get(menu + 84) != 3 || !input || mode == 5 || mode == 6) {  // not choosing yet, or online
         list = {}, stage_list = {};
         if (memory.get(menu + 84) < 3 || mode == 5 || mode == 6) own_stage.number = -1;
@@ -1230,9 +1241,11 @@ void GiveBack(const PPCContext& ctx, uint8_t* base, uint32_t object) {
     FreeMemory(own, base);
 }
 
+void SelectionDone() { selection_done = true; }
+
 bool InstallHooks(const GameCode& code) {
     std::vector<Hook*> hooks(std::begin(all), std::end(all));
-    for (const auto more : {WorldEffectHooks(), ClipCameraHooks(), PhotoModeHooks(), SpaceFilmHooks(), Fps120Hooks(), FormExtrasHooks(), ModelExtrasHooks(), EffectPackHooks(), MovesetEventHooks(), SecondLookHooks(), AuraHooks(), CharacterSelectHooks(), SelectFightersHooks(), CharacterListHooks(), UltimateItemHooks(), CustomSetHooks(), GiantHooks(), TagTeamHooks(), tag_team::FightHooks()}) hooks.insert(hooks.end(), more.begin(), more.end());
+    for (const auto more : {WorldEffectHooks(), ClipCameraHooks(), PhotoModeHooks(), SpaceFilmHooks(), Fps120Hooks(), FormExtrasHooks(), ModelExtrasHooks(), EffectPackHooks(), MovesetEventHooks(), SecondLookHooks(), AuraHooks(), CharacterSelectHooks(), SmallPictureHooks(), SelectFightersHooks(), CharacterListHooks(), UltimateItemHooks(), CustomSetHooks(), GiantHooks(), TagTeamHooks(), tag_team::FightHooks()}) hooks.insert(hooks.end(), more.begin(), more.end());
     for (Hook* hook : hooks) {
         const GameHook* place = code.hooks;
         while (place->address && place->address != hook->address) place++;

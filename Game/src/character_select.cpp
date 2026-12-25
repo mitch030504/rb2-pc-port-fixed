@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <array>
-#include <charconv>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -16,12 +15,12 @@
 #include <rex/kernel/thread_state.h>
 
 #include "../../PortNative/paths.h"
-#include "../../PortNative/png.h"
 #include "character_list.h"
 #include "hook.h"
 #include "mods.h"
 #include "pc_menu.h"
 #include "select_fighters.h"
+#include "small_pictures.h"
 #include "world_draw.h"
 
 namespace {
@@ -108,31 +107,6 @@ void for_page(uint32_t player, int page, Use&& use) {
 int cell_of(const Memory& memory, uint32_t grid) { return int(memory.get(grid + Grid::kRow) * Grid::kColumns + memory.get(grid + Grid::kColumn)); }
 void set_cell(const Memory& memory, uint32_t grid, int cell) { memory.set(grid + Grid::kColumn, uint32_t(cell % Grid::kColumns)), memory.set(grid + Grid::kRow, uint32_t(cell / Grid::kColumns)); }
 
-// The small picture that the mod has for a form, in its folder Forms/<number>_<name>/CharacterSelect. 0 without one.
-uint32_t own_picture(uint8_t* base, const rb2::modloader::AddedForm& form) {
-    static std::map<const rb2::modloader::AddedForm*, uint32_t> textures;
-    const auto [place, is_new] = textures.try_emplace(&form, 0);
-    if (!is_new) return place->second;
-    std::error_code error;
-    for (const auto& folder : std::filesystem::directory_iterator(form.form->mod->folder / "Forms", error)) {
-        const std::string name = rb2::modloader::utf8(folder.path().filename());
-        uint32_t number = 0;
-        if (std::from_chars(name.data(), name.data() + name.size(), number).ec != std::errc{} || number != form.form->number) continue;
-        const std::string digits = std::to_string(number);
-        const auto file = folder.path() / "CharacterSelect" / ("chara_chips_" + std::string(3 - std::min<size_t>(digits.size(), 3), '0') + digits + ".png");
-        if (!std::filesystem::is_regular_file(file, error)) continue;
-        try {
-            constexpr uint32_t kSize = 64;
-            const auto pixels = rb2::modloader::read_png(file, kSize, kSize);
-            const Texture texture = new_texture(base, kSize, kSize, false);
-            if (texture.at) std::ranges::copy(pixels, base + texture.pixels), place->second = texture.at;
-        } catch (const std::exception& problem) {
-            REXLOG_WARN("{}: {}", rb2::modloader::utf8(file), problem.what());
-        }
-    }
-    return place->second;
-}
-
 // Puts the pages into the game's table and pictures.
 void fill(PPCContext& ctx, uint8_t* base) {
     const Memory memory{base};
@@ -151,8 +125,7 @@ void fill(PPCContext& ctx, uint8_t* base) {
         const int item = pages.items[cell];
         const auto* const form = added_at(item);
         pages.shown[cell] = form ? uint8_t(form->donor) : item >= 0 ? pages.table[size_t(kPlace[size_t(item)])] : 0xFF;
-        const uint32_t own = form ? own_picture(base, *form) : 0;
-        memory.set(pictures - i * 4, own ? own : form ? by_number(form->icon) : item >= 0 ? pages.pictures[size_t(item)] : by_number(kQuestionMark));
+        memory.set(pictures - i * 4, form ? SmallPicture(ctx, base, pack, *form) : item >= 0 ? pages.pictures[size_t(item)] : by_number(kQuestionMark));
     }
     std::ranges::copy(pages.shown, base + table);
     pages.changed = pages.shown != pages.table;
@@ -413,14 +386,14 @@ void InTeam(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook in_team{0x822A60D0, InTeam};
 
-// The picture of a member of the team: (menu, member). There are only those of the game's characters.
+// The picture of a member of the team: (menu, member).
 extern Hook team_card;
 void TeamCard(PPCContext& __restrict ctx, uint8_t* base) {
     const Memory memory{base};
     const uint32_t row = member_row(memory, memory.get(ctx.r3.u32 + Grid::kPlayer), ctx.r4.u32);
     const auto* const added = GetAddedChoice(base, row);
     const uint16_t character = memory.get16(row + 4);
-    if (added) memory.set16(row + 4, uint16_t(added->icon));
+    if (added) memory.set16(row + 4, uint16_t(PictureNumber(*added)));
     team_card.game(ctx, base);
     memory.set16(row + 4, character);
 }
@@ -445,30 +418,42 @@ Hook tournament_choice{0x822B91B8, ShowMember<&tournament_choice, kTournamentSlo
 
 // Makes the fighters of a fight: (fight). Those of a tournament come from its own table, two sides of five, which knows only the
 // character that an added one starts from.
+struct Fighter {
+    static constexpr uint32_t kSize = 12, kCharacter = 1, kRow = 11;
+};
 extern Hook make_fighters;
 void MakeFighters(PPCContext& __restrict ctx, uint8_t* base) {
-    constexpr uint32_t kTournament = 0x8264C3B8, kFight = 384, kEntry = 12, kCharacter = 1, kRow = 11;
     const Memory memory{base};
     std::vector<uint32_t> changed, others;
     std::vector<const rb2::modloader::AddedForm*> forms;
-    if (const uint32_t table = memory.get(kTournament)) {
-        for (uint32_t entry = table + kFight; entry < table + kFight + 10 * kEntry; entry += kEntry) {
-            const uint32_t row = memory.get(kSelection) + 16 + base[entry + kRow] * 20;
-            const auto* const added = GetAddedChoice(base, row);
-            if (added && base[entry + kCharacter] == memory.get16(row + 4)) forms.push_back(added), changed.push_back(entry);
-            else others.push_back(base[entry + kCharacter]);
+    if (TournamentFighter(base, 0)) {
+        for (uint32_t member = 0; member < 10; ++member) {
+            const uint32_t fighter = TournamentFighter(base, member);
+            if (const auto* const added = GetAddedFighter(base, fighter)) forms.push_back(added), changed.push_back(fighter);
+            else others.push_back(base[fighter + Fighter::kCharacter]);
         }
         if (GetAddedCharacters()) SeatForFight(base, forms, others);
-        for (size_t i = 0; i < changed.size(); ++i) base[changed[i] + kCharacter] = uint8_t(forms[i]->id);
+        for (size_t i = 0; i < changed.size(); ++i) base[changed[i] + Fighter::kCharacter] = uint8_t(forms[i]->id);
     }
     make_fighters.game(ctx, base);
-    for (const uint32_t entry : changed) base[entry + kCharacter] = uint8_t(memory.get16(memory.get(kSelection) + 16 + base[entry + kRow] * 20 + 4));
+    for (const uint32_t fighter : changed) base[fighter + Fighter::kCharacter] = uint8_t(memory.get16(memory.get(kSelection) + 16 + base[fighter + Fighter::kRow] * 20 + 4));
 }
 Hook make_fighters{0x822BFC98, MakeFighters};
 
 Hook* const all[] = {&make_fighters, &team_size, &same_fighter, &in_team, &team_card, &team_choice, &team_chosen, &tournament_choice, &tournament_chosen, &play_animation, &get_picture, &back_sound, &show_cell, &grid_tick, &costume_back, &costume_lines, &next_costume, &open_costumes, &costumes_tick, &menu_texts};
 
 }  // namespace
+
+uint32_t TournamentFighter(uint8_t* base, uint32_t member) {
+    const uint32_t table = Memory{base}.get(0x8264C3B8);
+    return table ? table + 384 + member * Fighter::kSize : 0;
+}
+const rb2::modloader::AddedForm* GetAddedFighter(uint8_t* base, uint32_t fighter) {
+    if (base[fighter + Fighter::kRow] >= 16) return nullptr;
+    const uint32_t row = Memory{base}.get(kSelection) + 16 + base[fighter + Fighter::kRow] * 20;
+    const auto* const added = GetAddedChoice(base, row);
+    return added && base[fighter + Fighter::kCharacter] == Memory{base}.get16(row + 4) ? added : nullptr;
+}
 
 std::span<Hook* const> CharacterSelectHooks() { return all; }
 
@@ -488,10 +473,7 @@ const std::array<int, kGameItems>& GameItems(uint8_t* base) {
 
 uint32_t ItemPicture(PPCContext& ctx, uint8_t* base, int item) {
     const Memory memory{base};
-    if (const auto* const form = added_at(item)) {
-        const uint32_t own = own_picture(base, *form);
-        return own ? own : call(get_picture, ctx, base, {memory.get(memory.get(kChips) + kPack), form->icon, 0x54583244});
-    }
+    if (const auto* const form = added_at(item)) return SmallPicture(ctx, base, memory.get(memory.get(kChips) + kPack), *form);
     return pages.changed ? pages.pictures[size_t(item)] : memory.get(memory.get(memory.get(pages.shared + Grid::kPictures) + 8) + 0x130 - uint32_t(item) * 4);
 }
 

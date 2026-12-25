@@ -1,5 +1,5 @@
 // What a stage brings beside its three files:
-// - PNG pictures in the place of textures: Textures/<name>.png, or <name>__tx2d_<number>.png for one of several with the same name;
+// - pictures (.png, .jpg) in the place of textures: Textures/<name>.png, or <name>__tx2d_<number>.png for one of several with the same name;
 // - vertices beyond the console's room: vertex_streams.bin, and vertex_streams.tsv with the name, position and size of each list.
 #pragma once
 #include <filesystem>

@@ -102,8 +102,9 @@ Parts of the exe rewritten as standalone C++20. `Game/` uses them; each also has
 | `ultimate_items`, `../Game/src/ultimate_items` | Items for Ultimate Customize from mods. They take rows of the game's own tables that it does not use, so its menu, save file and fights know them. The original has its own editor for this | `check_added.py` for the reading; an item seen in the menu, chosen, saved, and its values read in a fight |
 | `../Game/src/custom_sets` | Own sets of attacks and items for added characters. The game's menu edits the character that the added one starts from, whose words are exchanged only while the menu runs | sets made in the menu, saved, and read in a fight; the other character's save record compared |
 | `../Game/src/character_select`, `character_list`, `select_fighters` | The select screen: pages with added characters, the list of the Sparking! ZERO look, and the fighters and the stage in 3D | seen in Single, Team, Power Battle, Training, Battle Zone, World Tournament and Ultimate Customize |
+| `../Game/src/small_pictures` | The small pictures of added characters, and their names in the results of a tournament | seen with made-up pictures: character select, teams, transformations, and tournaments of 4 and 16 up to the results |
 | `mod_file` | Reads every file of a mod, also from protected `.rb2mod` files, whose unpacked files stay encrypted | `check_protected.py INSTALLER`; the original program opens a file that was made the same way |
-| `stages`, `png` | Reads `maps.tsv` and the stages of mods; reads and scales the pictures of a mod | `check_added.py`; a fight on such a stage; the pictures on character select, the versus screen and in a fight |
+| `stages`, `picture` | Reads `maps.tsv` and the stages of mods; reads and scales the pictures of a mod | `check_added.py`; a fight on such a stage; the pictures on character select, the versus screen and in a fight |
 | `character_registry` | Which mod gets which character ID, form number and costume when several want the same one | as above, with the number of characters, transformations and costumes accepted |
 
     PortNative/tests/all.sh
@@ -133,7 +134,7 @@ than 16 × 16 scrambled. Here the colours and textures are as in the Xbox 360's 
 
 Stricter than the original: `local:C:/x` in `character.json` and paths like `/x` in `mod.toml` are refused, because on Windows
 they leave the mod's folder. On Linux, file names in a mod must match in upper and lower case.
-`third_party` holds the JSON and TOML libraries (MIT), versions close to those in the exe.
+`third_party` holds the JSON and TOML libraries (MIT) and stb_image (public domain), versions close to those in the exe.
 
 ## Native map
 

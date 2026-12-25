@@ -49,8 +49,8 @@ struct Features {
     enum class Rush { kOff, kBeam, kExplosion } rush = Rush::kOff;  // attacks with blows
     std::vector<Tint> tints;
     Bytes effect_sprites, effect_pixels;
-    std::vector<Attack> own_beams, effect_colours;  // attacks that keep their own effect; `cut` is the number of a colour
-    float scale = 1, anchor_height = 1, sky_tiles = 6, blast_size = 3;
+    std::vector<Attack> own_beams, effect_colours, effect_sizes;  // attacks that keep their own effect; `cut` is the number of a colour, or how large the attack's own particles are
+    float scale = 1, anchor_height = 1, sky_tiles = 6, blast_size = 3, roll_sign = 1, right_sign = 1;
     std::filesystem::path space;  // 2048 x 1536: the sky and the planet, each 1024 x 1024, and below them pictures that only the original uses
 };
 

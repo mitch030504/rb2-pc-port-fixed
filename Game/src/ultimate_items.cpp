@@ -14,7 +14,7 @@
 #include <rex/logging/log_category.h>
 
 #include "../../PortNative/paths.h"
-#include "../../PortNative/png.h"
+#include "../../PortNative/picture.h"
 #include "mods.h"
 #include "world_draw.h"
 
@@ -343,9 +343,9 @@ uint32_t own_picture(uint8_t* base, uint32_t package, uint32_t number) {
     const auto [texture, fresh] = known.emplace(file->first, 0);
     if (!fresh) return texture->second;
     try {
-        const auto [wide, high] = rb2::modloader::png_size(file->second);
+        const auto [wide, high] = rb2::modloader::picture_size(file->second);
         const uint32_t width = std::clamp((wide + 31) / 32 * 32, 32u, 2048u), height = std::clamp(high, 1u, 2048u);  // a row of pixels takes a multiple of 128 bytes
-        const auto picture = rb2::modloader::read_png(file->second, width, height);
+        const auto picture = rb2::modloader::read_picture(file->second, width, height);
         const Texture made = new_texture(base, width, height, false);
         if (!made.at) throw std::runtime_error("no memory");
         std::ranges::copy(picture, base + made.pixels);

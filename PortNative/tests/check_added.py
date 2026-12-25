@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """check_added.py CHECK_ADDED: the characters that mods add get numbers from 101, rows in the game's tables, and files."""
-import json, pathlib, re, shutil, struct, subprocess, sys, tempfile, zlib
+import base64, json, pathlib, re, shutil, struct, subprocess, sys, tempfile, zlib
 
 MOD = {"schema_version": 4, "id": 304, "name": "Mixed Fighter", "extends": "rb2:characters/007", "forms": [
     {"id": 304, "name": "Base", "model": "rb2:characters/012", "audio": {"voice": "local:voice", "voice_layout": "rb2:voices/012"}}, {"id": 306, "name": "Second Form", "model": "rb2:characters/005", "attacks": "rb2:attacks/012"}]}
@@ -64,6 +64,7 @@ with tempfile.TemporaryDirectory() as temp:
     (form / "CharacterSelect/versus_chara_306.png").write_bytes(png(2, 2, [bytes([255, 0, 0, 255] * 2), bytes([0, 0, 255, 128] * 2)]))
     (folder / "CharacterSelect/sc_chara_304.png").write_bytes(png(2, 2, [bytes([1, 77, 2, 77, 3, 77, 255, 77, 9, 0, 9, 0, 9, 0, 255, 0])] * 2, 16))
     (folder / "CharacterSelect/chara_up_chips_l_304.png").write_bytes(b"\x89PNG")
+    (form / "CharacterSelect/sc_chara_306.jpg").write_bytes(base64.b64decode("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//wAALCAAIAAgBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAABP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AY//Z"))  # 8 x 8, all of one grey
     other = pathlib.Path(temp, "Characters/005_changed_0")
     other.mkdir()
     (other / "character.json").write_text(json.dumps(EDIT))
@@ -105,7 +106,7 @@ with tempfile.TemporaryDirectory() as temp:
     # Looks of the rain and the planet: a file at half the rate of the game, and in a later mod one line that is wrong, so its whole file counts for nothing.
     wave = struct.pack("<4sI4s4sIHHIIHH4sI", b"RIFF", 0, b"WAVE", b"fmt ", 16, 1, 1, 24000, 48000, 2, 16, b"data", 8) + struct.pack("<4h", 0, 16384, 0, -16384)
     for name, data in {"Features/raging_rain/raging_rain.ini": b"\xef\xbb\xbfspeed = 30\r\nwind=-1, 2\r\nunknown = x\r\n", "Features/raging_rain/rain.wav": wave,
-                       "Features/planet_destruction/planet_destruction.ini": b"hp_percent = 30\nimpact_tint = 0:10=0.5,0.8,1.0 34:5=0,0,0\nfreeze_at = 50\nexplosion_skills = 0:10@47, 51:9\noff_skills =\nown_beam = 5:9\nut_beam_colors = 34:5=10, 0:3\nscale = 0.5\nrush = beam\n[beam]\nhp_percent = 1\nsounds = one.wav@30x0.5\nplanet_radius = 24\n[explosion]\nfreeze_at = 62\nimpact_color = 1,0.5,0.15\nut_blast_size = 2\nplanet_offset = 20\n",
+                       "Features/planet_destruction/planet_destruction.ini": b"hp_percent = 30\nimpact_tint = 0:10=0.5,0.8,1.0 34:5=0,0,0\nfreeze_at = 50\nexplosion_skills = 0:10@47, 51:9\noff_skills =\nown_beam = 5:9\nut_beam_colors = 34:5=10, 0:3\neffect_sizes = 19:6=0 0:10=1.5\nroll_sign = -3\nscale = 0.5\nrush = beam\n[beam]\nhp_percent = 1\nsounds = one.wav@30x0.5\nplanet_radius = 24\n[explosion]\nfreeze_at = 62\nimpact_color = 1,0.5,0.15\nut_blast_size = 2\nplanet_offset = 20\n",
                        "Features/planet_destruction/one.wav": wave, "Features/planet_destruction/impact_space_beam.spa": space_path(), "Cache/Rb2Mods/x/Features/planet_destruction/impact_space_beam.spa": space_path()[:-6],
                        "Cache/Rb2Mods/x/Features/planet_destruction/planet_destruction.ini": b"[beam]\nsounds = ../../../../../out.wav\n", "Cache/Rb2Mods/x/Features/planet_destruction/space_atlas.png": b"no picture",
                        "Cache/Rb2Mods/x/Features/raging_rain/raging_rain.ini": b"speed = 50\ncolor = 1, 2\n", "Cache/Rb2Mods/x/Features/raging_rain/rain.wav": b"RIFF"}.items():
@@ -184,7 +185,7 @@ lines = [line for line in lines if line not in rows]
 features = [line for line in lines if line.startswith("feature")]
 assert features == ["features: speed 30, wind -1 2, colour 0.75 0.82 0.92 0.35, sound 8: 0.25 0.5 0.25, health 30, tint 0:10 0.8",
                     "feature planet: cut 50, impact 55 180, size 1, planet 2, colour 0.55, sounds 1", "feature planet: cut 62, impact 20 180, size 1, planet 1, colour 0.5, sounds 0",
-                    "feature path: eye 2 0 10, forward 0.707 0.000 0.707, up 1.000, angle 0.75, from 1 2 3, other 0, scale 0.5, own 1, colour 5=10, blast 2, offset 11 20",
+                    "feature path: eye 2 0 10, forward 0.707 0.000 0.707, up 1.000, angle 0.75, from 1 2 3, other 0, scale 0.5, own 1, colour 5=10, blast 2, offset 11 20, particles 0 1.5, signs -1 1",
                     "feature explosion 0:10@47", "feature explosion 51:9@0", "feature sound at 30 x0.5, off 0, rush 1, sky 0",
                     "feature_ignored raging_rain.ini: color must be 4 number(s) from 0 to 1", "feature_ignored rain.wav: must be a wave file with 16 bits and one or two channels",
                     "feature_ignored planet_destruction.ini: sounds names a sound that is not in the folder", "feature_ignored impact_space_beam.spa: ends too early", features[-1]], features
@@ -202,7 +203,7 @@ assert stages == [f"stage Night Plains like 3, picture map_000.png, {len(small)}
                   "stage_ignored Too Large: it is too large: the game has room for 56 MB of files larger than its own, and this has 65 MB"], stages
 lines = [line for line in lines if line not in stages]
 pictures = [line for line in lines if line.startswith("picture")]
-assert pictures == ["picture 101 chara_up_chips_l_304.png", "picture 101 sc_chara_304.png 65536 bytes: ff010203 ff010203 ff090909", "picture 102 versus_chara_306.png 262144 bytes: ffff0000 ffff0000 800000ff"], pictures
+assert pictures == ["picture 101 chara_up_chips_l_304.png", "picture 101 sc_chara_304.png 65536 bytes: ff010203 ff010203 ff090909", "picture 102 versus_chara_306.png 262144 bytes: ffff0000 ffff0000 800000ff", "picture 102 sc_chara_306.jpg 65536 bytes: ff949494 ff949494 ff949494"], pictures
 lines = [line for line in lines if line not in pictures]
 extras = [line for line in lines if " extras: " in line or line.startswith("form_file_ignored")]
 assert extras == ["form_file_ignored cancel must have 32 numbers",
