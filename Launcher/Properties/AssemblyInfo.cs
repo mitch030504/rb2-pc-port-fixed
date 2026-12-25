@@ -7,8 +7,8 @@ using System.Security.Permissions;
 
 [assembly: AssemblyCompany("RB2 PC Project")]
 [assembly: AssemblyConfiguration("Release")]
-[assembly: AssemblyFileVersion("1.5.0.0")]
-[assembly: AssemblyInformationalVersion("1.5.0")]
+[assembly: AssemblyFileVersion("1.6.0.0")]
+[assembly: AssemblyInformationalVersion("1.6.0")]
 [assembly: AssemblyProduct("Dragon Ball: Raging Blast 2 PC Port")]
 [assembly: AssemblyTitle("Raging Blast 2 Launcher")]
-[assembly: AssemblyVersion("1.5.0.0")]
+[assembly: AssemblyVersion("1.6.0.0")]
