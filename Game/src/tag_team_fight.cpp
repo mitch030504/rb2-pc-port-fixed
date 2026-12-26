@@ -175,11 +175,12 @@ void Think(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook think{0x82258520, Think};
 
-// The player of a side goes to the next opponent with left or right of the D-pad, which the game then does not see.
+// The player of a side goes to the next opponent with left or right of the D-pad, which the game then does not see. In the menu of forms they turn its pages.
+bool in_menu[2] = {};
 void change_target(const Memory& memory, uint32_t side) {
     const uint32_t input = memory.get(fight_of(memory) + kInputs + side * 4), pressed = input + 0x20, picture = memory.get(kPicture);
     if (const auto it = kept.chosen[side].find(picture); replays(memory) && it != kept.chosen[side].end() && it->second < count()) wanted[side] = it->second;
-    if (memory.get(input + 0x2D4) != 1) return;
+    if (memory.get(input + 0x2D4) != 1 || in_menu[side]) return;
     const uint32_t held = memory.get(pressed) & (pad::kLeft | pad::kRight), fresh = held & ~std::exchange(arrows[side], held);
     memory.set(pressed, memory.get(pressed) & ~held);
     const int team = count() / 2;
@@ -195,6 +196,7 @@ void show_team(const Memory& memory) {
     std::vector<TeamMember> team;
     for (int id = 2; id < count(); ++id) {
         if (partners[size_t(id) - 2].crowd()) break;
+        if (!there(id)) continue;  // it fused
         const uint32_t side = uint32_t(id) & 1, member = memory.get(fighter_of(id) + 0x1C), record = member_record(memory, side, member);
         const auto name = called.find(memory.get(choice_of(memory, side, member) + 4));
         team.push_back({name == called.end() ? "Partner" : name->second, float(memory.get(record + 0x2C)) / float(std::max(memory.get(record + 0x28), 1u)), side == 1, target[side ^ 1] == id});
@@ -206,6 +208,18 @@ void show_team(const Memory& memory) {
             team.push_back({std::to_string(left) + " of " + std::to_string(count() / 2), float(left) / float(count() / 2), side == 1, false});
         }
     ShowTeam(std::move(team));
+}
+
+// A side's own fighter fuses: its mate is made anew for that, by the game. The one that fought beside it goes.
+void leave(const PPCContext& ctx, const Memory& memory, int id);
+void fuse(const PPCContext& ctx, const Memory& memory) {
+    constexpr uint32_t kMateOf = 156, kChoice = 172;
+    for (uint32_t side = 0; side < 2; ++side) {
+        if (!fuses(memory, int(side))) continue;
+        const uint32_t list = memory.get(fight_of(memory) + kDisplays + side * 4), mate = memory.get(list + kMateOf + memory.get(list + kChoice) % 4 * 4);
+        for (int id = int(side) + 2; id < count(); id += 2)
+            if (there(id) && partners[size_t(id) - 2].member == mate && !memory.get(fighter_of(id) + kChange)) leave(ctx, memory, id);
+    }
 }
 
 // What each side presses becomes commands: (fight). The first work of a frame.
@@ -232,6 +246,7 @@ void ReadInputs(PPCContext& __restrict ctx, uint8_t* base) {
                     if (names[side][0]) ShowNames(ctx, base, names[side][0], names[side][1]);
                     break;
                 }
+    ++ticks, fuse(ctx, memory);
     const uint32_t picture = memory.get(kPicture);
     const bool again = replays(memory);
     if (!picture && !again) kept = {.seed = memory.get(setup_of(memory) + kSeed), .mode = TagTeam()};
@@ -314,7 +329,7 @@ void OthersLeft(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook others_left{0x821DEA50, OthersLeft};
 
-// The menu of forms, and of members to change to: (display). The partners are no choice, so it always shows the forms.
+// The menu of forms and fusions, and of members to change to: (display).
 extern Hook find_display;
 Hook find_display{0x82193788, nullptr};
 extern Hook form_menu;
@@ -322,13 +337,15 @@ void FormMenu(PPCContext& __restrict ctx, uint8_t* base) {
     const Memory memory{base};
     const uint32_t side = memory.get(ctx.r3.u32);
     if (partners.empty() || side > 1) return form_menu.game(ctx, base);
-    const auto change = [&] {
-        for (uint32_t member = 0; member < members; ++member)
-            if (member != memory.get(own[side] + 0x1C)) base_byte(memory, member_record(memory, side, member) + 0x3D) ^= 1;
-    };
+    in_menu[side] = base_byte(memory, ctx.r3.u32 + 4) & 8;
     const PPCContext own_call = ctx;
-    if (const uint32_t display = call(find_display, own_call, base, {})) memory.set(memory.get(display + 0x44 + side * 4) + 0x1D18, 1);
-    change(), form_menu.game(ctx, base), change();
+    if (const uint32_t display = call(find_display, own_call, base, {})) {
+        // Its pages: who else could come in, forms, fusions. It never turns to an empty one, and all are in already.
+        const uint32_t menu = memory.get(display + 0x44 + side * 4), page = menu + 0x1D18, others = menu + 0x1D20;
+        for (uint32_t i = 0; i < 4; ++i) memory.set(others + i * 4, ~0u);
+        if (!memory.get(page)) memory.set(page, 1);
+    }
+    form_menu.game(ctx, base);
 }
 Hook form_menu{0x821AEC70, FormMenu};
 
@@ -398,8 +415,8 @@ void EachEffect(PPCContext& __restrict ctx, uint8_t* base) {
     const Memory memory{base};
     const uint32_t number = partners.empty() ? ~0u : effect_number(memory, ctx.r3.u32);
     if (number >= made_by.size()) return hook->game(ctx, base);
-    const int one = id_of(made_by[number][0]), other = id_of(made_by[number][1]);
-    if (!there(one) || !there(other)) return hook->game(ctx, base);
+    const auto maker = [&](int side) { const int id = id_of(made_by[number][size_t(side)]); return there(id) ? id : side; };
+    const int one = maker(0), other = maker(1);
     // One that is not to be seen needs nobody in place: the game looks at that first.
     const uint32_t state = memory.get(ctx.r3.u32 + 708);
     if (hook == &draw_effect && ((state & 0x804) || !(state & 0x400) || !(memory.get(ctx.r3.u32 + 820) & 4))) return hook->game(ctx, base);
@@ -442,6 +459,29 @@ void EndEffects(PPCContext& __restrict ctx, uint8_t* base) {
         if (memory.get(effect + kEffectSide) == hidden) memory.set(effect + kEffectSide, side);
 }
 Hook end_effects{0x82246AE8, EndEffects};
+
+// A partner leaves the fight. Its model is put aside as one before a change of form is, for the picture before this one may still be drawn: room() lets it go.
+// Without a model it is as before the fight, so a fight again brings it back.
+Hook empty_effects{0x82244AB8, nullptr}, take_model{0x82196948, nullptr}, release_character{0x8226CF30, nullptr}, unlink{0x82173ED8, nullptr};
+void leave(const PPCContext& ctx, const Memory& memory, int id) {
+    uint8_t* const base = memory.base;
+    Partner& partner = partners[size_t(id) - 2];
+    const uint32_t side = partner.side, fight = fight_of(memory), models = memory.get(memory.get(kBattle) + 0x34);
+    {
+        const Pair pair(memory, id, -1);
+        PPCContext own_ctx = ctx;
+        own_ctx.r3.u64 = memory.get(kEffectList), own_ctx.r4.u64 = side;
+        EndEffects(own_ctx, base);
+        const uint32_t now = side_setup(memory, side) + 0xE18, last = now + 4;
+        if (int(memory.get(last)) >= 0) call(release_character, ctx, base, {models, memory.get(last)});
+        call(unlink, ctx, base, {models + 12, memory.get(models + 0x3C + memory.get(now) * 4) + 4});
+        call(empty_effects, ctx, base, {side}), call(take_model, ctx, base, {fight, side});
+        for (const uint32_t at : {now, now + 8}) memory.set(at + 4, memory.get(at)), memory.set(at, ~0u);
+        memory.set(places(memory, side)[kModelPlace].at, 0);
+    }
+    for (const uint32_t list : {kActors, kActorsToo}) memory.set(fight + list + partner.slot * 4, partner.helper);
+    partner.state = Partner::kNone, partner.left = ticks;
+}
 
 // Draws one model: (its body, which picture). What is to be drawn is noted in a place of 3 MB, and the game does not look whether it is full. The effects and
 // displays come later and need up to 1 MB.
@@ -499,7 +539,8 @@ Hook draw_models{0x8226C208, DrawModels};
 Hook* const all[] = {&new_particle, &signal_effect, &count_helpers, &end_attack, &play_attack, &reset_computer, &update_camera, &follow_camera, &finish_camera, &update_record,
     &reset_values, &check_values, &end_values, &fighter_speed, &fighter_voice, &update_sound, &update_voice, &finish_sound, &find_display,
     &reset_actor, &to_start, &models_to_start, &values_to_start, &move, &find_hits, &find_clash, &others_left, &form_menu, &think, &read_inputs,
-    &act, &move_cameras, &draw_body, &draw_models, &new_effect, &new_effect_too, &move_effect, &draw_effect, &end_effects, &link, &begin};
+    &act, &move_cameras, &draw_body, &draw_models, &new_effect, &new_effect_too, &move_effect, &draw_effect, &end_effects, &link, &begin,
+    &empty_effects, &take_model, &release_character, &unlink};
 
 }  // namespace
 

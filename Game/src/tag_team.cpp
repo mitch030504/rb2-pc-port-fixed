@@ -114,7 +114,7 @@ Hook take_memory{0x823B8908, TakeForCrowd};
 
 Hook new_fighter{0x821B37D0, nullptr}, new_part_1{0x821B15F8, nullptr}, new_part_2{0x821B14C8, nullptr}, new_part_3{0x821B0EE0, nullptr}, new_part_4{0x821B0DB0, nullptr},
     new_input{0x821AB5C0, nullptr}, new_camera{0x8219D9F0, nullptr}, new_display{0x821AEA18, nullptr}, new_sound{0x822063B0, nullptr}, new_computer{0x822581D0, nullptr}, load_character{0x82176D40, nullptr},
-    use_character{0x8226CC68, nullptr}, change_character{0x8226CCD8, nullptr}, use_files{0x8226BB60, nullptr}, link{0x82131200, nullptr}, unlink{0x82173ED8, nullptr}, release_character{0x8226CF30, nullptr};
+    use_character{0x8226CC68, nullptr}, change_character{0x8226CCD8, nullptr}, use_files{0x8226BB60, nullptr}, link{0x82131200, nullptr}, unlink{0x82173ED8, nullptr}, release_character{0x8226CF30, nullptr}, clear_aside{0x8226CB00, nullptr};
 
 void set_up(const PPCContext& ctx, uint8_t* base, Partner& partner) {
     const Memory memory{base};
@@ -436,7 +436,8 @@ bool load(const PPCContext& ctx, uint8_t* base) {
         auto& partner = partners[i];
         if (partner.state == Partner::kLive) continue;
         if (partner.state == Partner::kNone) {
-            if (!room(ctx, base)) return false;
+            // A fight again: the game put the last models of the sides' own fighters aside, and only clears them away in a fight.
+            if (!room(ctx, base)) return call(clear_aside, ctx, base, {memory.get(memory.get(kBattle) + 0x34)}), false;
             partner.key = ask_for(ctx, base, partner.side, partner.member);
             if (partner.key != ~0u) partner.state = Partner::kLoading;
             return false;
@@ -514,16 +515,24 @@ void Begin(PPCContext& __restrict ctx, uint8_t* base) {
 extern Hook begin, begin_now;
 Hook begin{0x821B0790, Begin<&begin>}, begin_now{0x821B0780, Begin<&begin_now>};
 
-// What a fighter can turn into: (the list to fill). The players and the computer choose from it. Partners never fuse: both of them are there already, and
-// with 3 a side the files of the new one find no room, which the game waits for without end.
+// What a fighter can turn into: (the list to fill). The players and the computer choose from it. Only the sides' own fighters fuse, while their mate is free.
 extern Hook list_forms;
 void ListForms(PPCContext& __restrict ctx, uint8_t* base) {
-    const Memory memory{base};
-    const uint32_t list = ctx.r3.u32;
-    list_forms.game(ctx, base);
-    if (!team_battle(memory) || (team_size(memory) < 2 && mode(memory) < 4)) return;
     constexpr uint32_t kFusions = 124, kMateOf = 156;
-    for (uint32_t i = 0; i < 4; ++i) memory.set(list + kFusions + i * 4, ~0u), memory.set(list + kMateOf + i * 4, ~0u);
+    const Memory memory{base};
+    const uint32_t list = ctx.r3.u32, side = memory.get(list);
+    list_forms.game(ctx, base);
+    if (partners.empty() || side > 1 || (in_place[side] < 0 && fuses(memory, int(side)))) return;
+    for (uint32_t i = 0; i < 4; ++i) {
+        const uint32_t mate = memory.get(list + kMateOf + i * 4);
+        bool free = false;
+        for (int id = int(side) + 2; id < count() && in_place[side] < 0 && held.empty(); id += 2) {
+            if (partners[size_t(id) - 2].member != mate || !stands(memory, id)) continue;
+            free = !in_scene(memory, id) && !memory.get(fighter_of(id) + kChange);
+            for (int other = int(side) ^ 1; other < count(); other += 2) free = free && !(target[other] == id && there(other) && in_scene(memory, other));
+        }
+        if (!free) memory.set(list + kFusions + i * 4, ~0u), memory.set(list + kMateOf + i * 4, ~0u);
+    }
 }
 Hook list_forms{0x821AF5F0, ListForms};
 
@@ -640,7 +649,7 @@ void SaveReplay(PPCContext& __restrict ctx, uint8_t* base) {
 Hook save_replay{0x8211B6D8, SaveReplay};
 
 Hook* const all[] = {&save_replay, &draw_item, &move_skeletons, &move_bodies, &use_effects, &use_files, &take_memory, &new_fighter, &new_part_1, &new_part_2, &new_part_3, &new_part_4, &new_input,
-    &new_camera, &new_display, &new_sound, &new_computer, &load_character, &use_character, &change_character, &link, &unlink, &release_character,
+    &new_camera, &new_display, &new_sound, &new_computer, &load_character, &use_character, &change_character, &link, &unlink, &release_character, &clear_aside,
     &new_pool, &fight_again, &change_form, &change_form_too, &loading, &names_loading, &end_battle, &stop_sounds, &empty_effects, &end_input,
     &end_fighter, &end_sound, &end_computer, &free_memory, &method_821B5D88, &method_821B08F0, &method_821B5E98, &method_821B5ED0, &method_821B0928,
     &method_821B6000, &method_821B6038, &method_821B0640, &method_821B3F50, &method_821B4800, &method_821B6080, &method_821B6210, &method_821B63A0,
@@ -667,12 +676,14 @@ bool tag_team::knows_replay(const Memory& memory) {
     return kept.seed == seed;
 }
 
-// True when there is room for another character. The game also keeps the last form of each fighter: those go first.
+// True when there is room for another character. The game also keeps the last form of each fighter: those go first. Who left has only such a one.
 bool tag_team::room(const PPCContext& ctx, uint8_t* base) {
     const Memory memory{base};
+    constexpr uint32_t kDrawn = 10;  // ticks after which a model is in no picture any more
     const uint32_t free = loader_of(memory) + kFree, needed = kPlaces + 1 - rows(memory);
     for (int id = 0; id < count() && memory.get(free) < needed; ++id) {
-        if (!there(id) || (memory.get(fighter_of(id) + kChange) & ~kAsks)) continue;
+        if (memory.get(fighter_of(id) + kChange) & ~kAsks) continue;
+        if (!there(id) && ticks - partners[size_t(id) - 2].left < kDrawn) continue;
         const Pair pair(memory, id, -1);
         const uint32_t last = side_setup(memory, uint32_t(id) & 1) + 0xE1C;
         if (int(memory.get(last)) < 0) continue;

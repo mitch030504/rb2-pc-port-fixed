@@ -33,6 +33,7 @@ struct Partner {
     uint32_t side, member, slot;  // slot: its place among the game's eight actors
     uint32_t helper = 0;          // who has that place without Tag Team
     enum { kNone, kLoading, kLive } state = kNone;
+    uint32_t left = 0;            // when it left the fight to fuse, in ticks
     uint32_t fighter = 0, input = 0, camera = 0, display = 0, sound = 0, computer = 0, key = 0;
     std::array<uint32_t, 5> tables{};  // its own places for the effects of its character
     std::vector<uint8_t> kept;         // what is not in place now: the partner's, or the side's own while the partner is in place
@@ -68,7 +69,7 @@ inline bool falls[2] = {};                       // the side's own fighter lies 
 struct Place {
     uint32_t at, size;
 };
-constexpr size_t kInputPlace = 3, kCameraPlace = 4, kDisplayPlace = 5, kSetupPlace = 8, kComputerPlace = 9;
+constexpr size_t kInputPlace = 3, kCameraPlace = 4, kDisplayPlace = 5, kSetupPlace = 8, kComputerPlace = 9, kModelPlace = 10;
 inline std::vector<Place> places(const Memory& memory, uint32_t side, const Partner* crowd = nullptr) {
     const uint32_t battle = memory.get(kBattle), fight = fight_of(memory), effects = memory.get(kEffects), four = side * 4, count = memory.get(effects + 8);
     std::vector<Place> all{{0x826497E0 + side * 12, 12}, {fight + kActors + four, 4}, {fight + kActorsToo + four, 4}, {fight + kInputs + four, 4}, {fight + kCameras + four, 4}, {fight + kDisplays + four, 4},
@@ -110,6 +111,7 @@ inline const uint8_t* record_of(const Memory& memory, int id) {
 inline int health_of(const Memory& memory, int id) { return int(__builtin_bswap32(*reinterpret_cast<const uint32_t*>(record_of(memory, id) + 0x2C))); }
 inline bool stands(const Memory& memory, int id) { return there(id) && health_of(memory, id) > 0 && !(record_of(memory, id)[0x3D] & 2); }
 inline uint32_t action_of(const Memory& memory, int id) { return memory.get(fighter_of(id) + 0xB90); }
+inline bool fuses(const Memory& memory, int id) { return action_of(memory, id) - 0x9E < 7; }
 inline bool in_scene(const Memory& memory, int id) { return action_of(memory, id) - 0xA9 < 2; }  // an attack with its own cameras, or the one it hits
 
 // Puts two fighters into the places of their sides, for the game to see one against one. The next two can follow without a way back in between.
@@ -156,6 +158,7 @@ inline void for_partners(const Memory& memory, Work work, bool only_acting = fal
     });
 }
 
+inline uint32_t ticks = 0;    // of all fights
 inline bool rounds = false;  // the game lets all eight actors do one thing after the other
 bool room(const PPCContext& ctx, uint8_t* base);          // for the files of another character
 void change_places(const Memory& memory, int id);         // a partner takes the place of its side's own fighter for good
