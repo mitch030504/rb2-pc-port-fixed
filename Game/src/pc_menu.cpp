@@ -29,6 +29,7 @@ public:
     REX_SETTING(std::string, button_icons, "xbox", "Pictures of controller buttons, from the next start", rex::Allowed("xbox", "playstation"));
     REX_SETTING(i32, frame_rate, 60, "Pictures a second in fights and menus. 120 needs a strong graphics card", rex::Range{60, 120});
     REX_SETTING(bool, frame_skip, true, "Leaves out pictures when the graphics card is too slow, so that the game keeps its speed");
+    REX_SETTING(bool, fsr, true, "Enlarges the picture to the window with AMD FSR 1, which keeps edges sharp");
     REX_SETTING(bool, sharper_image, false, "Without the slight blur of the picture and the outline around fighters");
     REX_SETTING(bool, soft_bloom, false, "Bright light glows less");
     REX_SETTING(bool, rising_rocks, false, "Stones and dust rise round a fighter who charges ki");
@@ -56,13 +57,14 @@ uint32_t held_by_all() {
     return held;
 }
 
-// What VSync and the frame rate mean for the SDK. The game waits for one refresh before each picture, so for two pictures a tick there have to be
+// What VSync, the frame rate and FSR mean for the SDK. The game waits for one refresh before each picture, so for two pictures a tick there have to be
 // twice as many. Without VSync the SDK does not let it wait: fps120.cpp does.
 void set_timing() {
     auto& picture = program->GetGraphics().GetSettings();
     // With VSync the SDK would rather tear than wait when the driver has no mailbox mode.
     (void)REX_SETTINGS().SetText(rex::SettingLayer::kTitle, "gpu.vulkan.allow_present_mode_immediate", picture.vsync.Get() ? "false" : "true");
     (void)picture.vblank_rate.Set(rex::SettingLayer::kTitle, pc.frame_rate.Get() == 120 ? 120. : 0.);
+    (void)REX_SETTINGS().SetText(rex::SettingLayer::kTitle, "gpu.xenos.present_fsr", pc.fsr.Get() ? "true" : "false");  // see graphics/fsr
 }
 
 void save() {
@@ -97,7 +99,7 @@ public:
             {ImGuiCol_Separator, IM_COL32(190, 90, 50, 255)}, {ImGuiCol_Button, IM_COL32(80, 22, 14, 255)}, {ImGuiCol_ButtonHovered, IM_COL32(120, 38, 20, 255)}, {ImGuiCol_ButtonActive, IM_COL32(170, 60, 25, 255)}};
         for (const auto& [part, color] : colors) ImGui::PushStyleColor(part, color);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {24 * unit, 18 * unit});
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {8 * unit, 8 * unit});
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {8 * unit, 5 * unit});
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {8 * unit, 5 * unit});
         ImGui::PushFont(nullptr, 17 * unit / ImGui::GetStyle().FontScaleMain / ImGui::GetStyle().FontScaleDpi);
         ImGui::SetNextWindowPos({io.DisplaySize.x / 2, io.DisplaySize.y / 2}, ImGuiCond_Always, {.5f, .5f});
@@ -148,7 +150,7 @@ private:
         drawing_ = 0;
         auto& picture = program->GetGraphics().GetSettings();
         if (pressed(pad::kY)) {
-            for (rex::SettingBase* setting : std::initializer_list<rex::SettingBase*>{&picture.anisotropic_override, &picture.resolution_scale_x, &picture.resolution_scale_y, &picture.vsync, &pc.frame_rate, &pc.sharper_image, &pc.soft_bloom, &pc.rising_rocks, &pc.raging_rain, &pc.planet_destruction, &pc.tag_team,
+            for (rex::SettingBase* setting : std::initializer_list<rex::SettingBase*>{&picture.anisotropic_override, &picture.resolution_scale_x, &picture.resolution_scale_y, &picture.vsync, &pc.frame_rate, &pc.fsr, &pc.sharper_image, &pc.soft_bloom, &pc.rising_rocks, &pc.raging_rain, &pc.planet_destruction, &pc.tag_team,
                                                                                      &pc.control_style, &pc.instant_triggers, &pc.super_rise_assist, &pc.button_icons}) (void)setting->Reset();
             set_timing();
             save();
@@ -162,6 +164,8 @@ private:
         apply(picture.resolution_scale_y, scale);
         const int rate = choice("Frame rate", "120 needs a 120 Hz screen and a strong graphics card. If it is too slow, it falls back to 60.", std::array{"60", "120"}, pc.frame_rate.Get() == 120) ? 120 : 60;
         if (rate != pc.frame_rate.Get()) apply(pc.frame_rate, rate), set_timing();
+        const bool fsr = on_off("Sharp enlarging (FSR)", "When the window is larger than the picture the game draws: keeps edges sharp instead of blurring them.", pc.fsr.Get());
+        if (fsr != pc.fsr.Get()) apply(pc.fsr, fsr), set_timing();
         apply(pc.sharper_image, on_off("Sharper image", "Removes the slight blur of the whole picture, and the outline around fighters while effects are drawn.", pc.sharper_image.Get()));
         apply(pc.soft_bloom, choice("Bloom", "How strongly very bright things glow.", std::array{"Original", "Soft"}, pc.soft_bloom.Get()) == 1);
         const bool sync = on_off("VSync", "On: no torn pictures. Off: the shortest delay.", picture.vsync.Get());

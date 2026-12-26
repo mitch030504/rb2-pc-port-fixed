@@ -21,7 +21,7 @@ for system in linux windows; do
     find "$folder" -name "*.pdb" -delete
     ./pack.sh $system "$llvm" "$folder"
     cp ../README.md ../recomplauncher.json "$folder/"
-    cp -r $sdk/licenses/. "$folder/licenses/"
+    cp -r $sdk/licenses/. "$folder/licenses/"; cp graphics/fsr/LICENSE.txt "$folder/licenses/FSR.txt"
     curl -fsSLo "$folder/licenses/LLVM.txt" https://raw.githubusercontent.com/llvm/llvm-project/llvmorg-20.1.8/llvm/LICENSE.TXT
     curl -fsSLo "$folder/licenses/dotnet.txt" https://raw.githubusercontent.com/dotnet/runtime/v9.0.0/THIRD-PARTY-NOTICES.TXT
     curl -fsSLo "$folder/licenses/Avalonia.txt" https://raw.githubusercontent.com/AvaloniaUI/Avalonia/master/licence.md

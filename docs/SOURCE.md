@@ -54,7 +54,7 @@ the same as `build.sh`, with the compiler in the folder `compiler`. From the com
 
 ## The graphics library
 
-`Game/graphics/build.sh`, which `Game/build.sh` runs, builds one library of ReXGlue from its source with `Game/graphics/clears.patch`. The game clears
+`Game/graphics/build.sh`, which `Game/build.sh` runs, builds one library of ReXGlue from its source with `Game/graphics/clears.patch` and `Game/graphics/fsr/fsr.patch`. The second one enlarges the finished picture to the window with AMD's FSR 1 (EASU only, MIT licence). It holds the shader already compiled; the sources beside it need `ffx_a.h` and `ffx_fsr1.h` from [AMD's repository](https://github.com/GPUOpen-Effects/FidelityFX-FSR), `glslc -O` for Vulkan and `D3DCompile` with `ps_5_1` for Direct3D. The game clears
 its pictures by drawing over them with 4x anti-aliasing. ReXGlue copied the whole picture to another format for that, and back, four times a frame.
 With the patch it clears the picture where it is. At 3x resolution on an Intel Iris Xe that gave 42 instead of 31 pictures a second on Linux, and 27
 instead of 22 with the Windows version in Proton. On Windows the patch also makes Intel chips use the same way of drawing as others: it is the faster one now.
