@@ -22,7 +22,7 @@ On Windows you need Microsoft's [Visual C++ runtime](https://aka.ms/vs/17/releas
 | Part | State |
 |---|---|
 | Game (`Game`) | Runs natively on Linux and Windows: videos, menus, saves, sound, and all modes for one player: Galaxy Mode, Battle Zone, Tutorial, Training, the Battle modes, World Tournament with its prizes, and the Museum with replays. Two players on one screen was only tried with a simulated second controller |
-| Online play | The game's own online modes between two PCs, without Xbox LIVE: see [Playing online](#playing-online). New, and so far only tried with two copies of the game on one PC |
+| Online play | The game's own online modes between two PCs, without Xbox LIVE: see [Playing online](#playing-online). New, and so far only tried with two and three copies of the game on one PC |
 | Mods that replace game files | Work: Xbox 360 files (`.zpak` or `.pak`) and characters, movesets, attacks and stages from the PS3 game, which are converted by themselves |
 | Mods that add characters | Work in fights against the computer. On the select screen LB and RB turn to the pages with added characters. They are also among the forms of the character that the mod is based on. |
 | Mods that change a character of the game | Work: files, parameters (`.bin` or `.json`), attacks on the buttons, Power Battle costs and transformations. Forms that such a mod adds are chosen like added characters |
