@@ -48,6 +48,9 @@ struct Move {
 };
 std::unordered_map<uint32_t, Move> moves;  // by the data of the draw
 const Move* move = nullptr;
+std::vector<Loose> loose, loose_before;
+constexpr size_t kMostLoose = 256;  // shortcut: the rest moves 60 times a second, raise it if a fight ever has more
+bool first_pass = false, in_model = false;
 
 // The game bends the fighters itself and leaves the corners in memory: 32 or 48 bytes each, a place and one or two directions of 4 numbers. Half way between the last tick and this one
 // they go into memory of our own, which the graphics unit reads up to two ticks later.
@@ -183,7 +186,7 @@ void find_moves(const Memory& memory, uint32_t list, std::map<Model, Matrix>& no
 // The draw thread plays all lists: (renderer, copy of its lists).
 extern Hook play_lists;
 void PlayLists(PPCContext& __restrict ctx, uint8_t* base) {
-    if (!Fps120() || !pace.on()) return placed.clear(), cameras.clear(), ++room.tick, play_lists.game(ctx, base);
+    if (!Fps120() || !pace.on()) return placed.clear(), loose.clear(), cameras.clear(), ++room.tick, play_lists.game(ctx, base);
     const Memory memory{base};
     const uint32_t thread = ctx.r4.u32 - 96, graphics = memory.get(kGraphics), device = memory.get(kDrawDevice), pool = graphics + kPool, half = memory.get(pool + kHalf);
     PPCContext again = ctx;
@@ -203,7 +206,11 @@ void PlayLists(PPCContext& __restrict ctx, uint8_t* base) {
     placed.swap(now);
     std::erase_if(skins, [](const auto& skin) { return skin.second.tick != room.tick; });
     prepare_changes();
+    loose_before.swap(loose), loose.clear();
+    first_pass = true;
     play_lists.game(ctx, base);
+    first_pass = false;
+    pair_up(loose, loose_before);
     auto& extra = extras[half];
     if (!extra.buffer) {
         PPCContext own = ctx;
@@ -231,7 +238,8 @@ Hook play_lists{0x823DF9E8, PlayLists};
 
 extern Hook draw_model;
 void DrawModel(PPCContext& __restrict ctx, uint8_t* base) {
-    if (!halfway_picture) return draw_model.game(ctx, base);
+    in_model = true;
+    if (!halfway_picture) return draw_model.game(ctx, base), void(in_model = false);
     const Memory memory{base};
     const uint32_t mesh = memory.get(ctx.r5.u32 + 76);
     const auto skin = skins.find(memory.get(ctx.r5.u32 + 68));
@@ -248,7 +256,7 @@ void DrawModel(PPCContext& __restrict ctx, uint8_t* base) {
     if (bent) use(corners.at, skin->second.half);
     draw_model.game(ctx, base);
     if (bent) use(skin->second.half, corners.at);
-    move = nullptr;
+    move = nullptr, in_model = false;
 }
 Hook draw_model{kDrawModel, DrawModel};
 
@@ -260,7 +268,7 @@ bool alike(const Matrix& a, const Matrix& b) {
 }
 
 // Four constants of a vertex shader (at), which may be a matrix from an object to the screen.
-bool change_matrix(const Memory& memory, uint32_t at) {
+bool change_matrix(const Memory& memory, uint32_t at, const std::array<uint32_t, 3>& like) {
     const Matrix now = load(memory, at);
     const auto store = [&](const Matrix& to, int columns) {
         for (int i = 0; i < 4; ++i)
@@ -273,6 +281,9 @@ bool change_matrix(const Memory& memory, uint32_t at) {
         if (!world) continue;
         const bool moved = move && alike(*world, move->now);
         if (change.light && !moved) continue;
+        if (!in_model)
+            for (const Loose& one : loose)
+                if (one.moved && one.like == like && one.at == *world) return store(one.half * change.half, 4);
         return store((moved ? move->half : *world) * change.half, 4);
     }
     if (!move) return false;
@@ -283,22 +294,44 @@ bool change_matrix(const Memory& memory, uint32_t at) {
     return store(move->half, 3);
 }
 
+// What draws now: its shaders and its picture.
+std::array<uint32_t, 3> what_draws(const Memory& memory) {
+    const uint32_t state = memory.get(kLastState), what = state ? memory.get(state + 8) : 0;
+    return what ? std::array{memory.get(what), memory.get(what + 4), memory.get(what + 16)} : std::array<uint32_t, 3>{};
+}
+
+void remember_loose(const Memory& memory, uint32_t at, const std::array<uint32_t, 3>& like) {
+    const Matrix now = load(memory, at);
+    for (const auto& change : changes) {
+        if (!change.on || change.light) continue;
+        const auto world = object_to_world(now, change.back);
+        if (!world) continue;
+        if (!alike(*world, {{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}}}) && loose.size() < kMostLoose) loose.push_back({like, *world});
+        return;
+    }
+}
+
 // Direct3D writes changed constants into the command buffer: (device, a bit for every four, first register, copy of all).
 extern Hook write_constants;
 void WriteConstants(PPCContext& __restrict ctx, uint8_t* base) {
     constexpr uint32_t kVertexShader = 0x4000;
     const Memory memory{base};
-    if (!halfway_picture || ctx.r5.u32 != kVertexShader || ctx.r3.u32 != memory.get(kDrawDevice)) return write_constants.game(ctx, base);
+    if (!(halfway_picture || (first_pass && !in_model)) || ctx.r5.u32 != kVertexShader || ctx.r3.u32 != memory.get(kDrawDevice)) return write_constants.game(ctx, base);
     const uint32_t constants = ctx.r6.u32;
+    const auto like = what_draws(memory);
     static std::vector<std::pair<uint32_t, std::array<uint8_t, 64>>> changed;
     changed.clear();
     for (uint64_t left = ctx.r4.u64; left;) {
         const int block = std::countl_zero(left);
         left &= ~(1ull << (63 - block));
         const uint32_t at = constants + uint32_t(block) * 64;
+        if (first_pass) {
+            remember_loose(memory, at, like);
+            continue;
+        }
         std::array<uint8_t, 64> old;
         std::memcpy(old.data(), base + at, 64);
-        if (change_matrix(memory, at)) changed.emplace_back(at, old);
+        if (change_matrix(memory, at, like)) changed.emplace_back(at, old);
     }
     write_constants.game(ctx, base);
     for (const auto& [at, old] : changed) std::memcpy(base + at, old.data(), 64);

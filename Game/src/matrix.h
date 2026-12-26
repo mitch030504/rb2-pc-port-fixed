@@ -3,7 +3,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <optional>
+#include <span>
 #include <utility>
 
 using Matrix = std::array<std::array<double, 4>, 4>;
@@ -39,6 +41,30 @@ inline std::optional<Matrix> inverse(Matrix a) {
                 for (int j = 0; j < 4; ++j) a[r][j] -= f * a[c][j], out[r][j] -= f * out[c][j];
     }
     return out;
+}
+
+// Something that is drawn with a place of its own but is not one of the game's models, such as an energy ball. `like`: how it is drawn.
+struct Loose {
+    std::array<uint32_t, 3> like{};
+    Matrix at{};
+    bool taken = false, moved = false;
+    Matrix half{};
+};
+// Nothing says which of the last tick is which of this one, so the nearest of the same kind is it. Too far is another one: that stays where it is.
+inline void pair_up(std::span<Loose> now, std::span<Loose> last) {
+    for (Loose& one : now) {
+        Loose* best = nullptr;
+        double nearest = 36;  // 6 m, as for models
+        for (Loose& other : last) {
+            if (other.taken || other.like != one.like) continue;
+            double turned = 0, way = 0;
+            for (int i = 0; i < 4; ++i)
+                for (int j = 0; j < 3; ++j) (i < 3 ? turned : way) += (one.at[i][j] - other.at[i][j]) * (one.at[i][j] - other.at[i][j]);
+            if (turned <= 1 && way + turned < nearest) nearest = way + turned, best = &other;
+        }
+        if (!best) continue;
+        best->taken = true, one.moved = nearest > 0, one.half = halfway(one.at, best->at);
+    }
 }
 
 // World to screen half way between two ticks, or nothing when the view is cut to another camera.

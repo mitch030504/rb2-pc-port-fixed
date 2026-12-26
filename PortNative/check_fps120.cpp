@@ -39,6 +39,13 @@ int main() {
     const Matrix seen = *inverse(*half);
     assert(std::abs(seen[2][0] / seen[2][3] - 2) < 1e-3 && std::abs(seen[2][1] / seen[2][3] - 2) < 1e-3);  // the eye is in the middle
     assert(!halfway_camera(now, camera(3, 1.2)) && !halfway_camera(now, camera(14, .5)));                  // cuts
+    // Two energy balls of a kind fly on, one of another kind starts, one is far from all.
+    const auto ball = [](uint32_t kind, double x) { return Loose{{kind}, {{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {x, 0, 0, 1}}}}; };
+    std::array balls{ball(1, 12), ball(1, 2), ball(2, 2), ball(1, 90)};
+    std::array before{ball(1, 0), ball(1, 10)};
+    pair_up(balls, before);
+    assert(balls[0].moved && balls[0].half[3][0] == 11 && balls[1].moved && balls[1].half[3][0] == 1 && !balls[2].moved && !balls[3].moved);
+
     // Ten seconds of the game on graphics cards that need so many ms for a picture. Everything else takes 5 ms.
     const auto play = [](int64_t picture, bool on) {
         using namespace std::chrono;
