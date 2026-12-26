@@ -450,6 +450,20 @@ void NewParticle(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook new_particle{0x823AA320, NewParticle};
 
+// A fighter lets go of the ball it charges: (what it charges, ...). The game does not look whether the ball is still in its list. With a full store of effects it
+// may be gone, and then there is none: the game has a way for that.
+extern Hook release_ball;
+void ReleaseBall(PPCContext& __restrict ctx, uint8_t* base) {
+    constexpr uint32_t kNext = 4, kNumber = 12, kGone = 28, kBalls = 32, kBall = 68;
+    const Memory memory{base};
+    const uint32_t charged = ctx.r3.u32, number = memory.get(charged + kBall);
+    uint32_t ball = int(number) < 0 ? 0 : memory.get(charged + kBalls);
+    while (ball && ((base_byte(memory, ball + kGone) & 1) || memory.get(ball + kNumber) != number)) ball = memory.get(ball + kNext);
+    if (!ball) memory.set(charged + kBall, ~0u);
+    release_ball.game(ctx, base);
+}
+Hook release_ball{0x821A91B0, ReleaseBall};
+
 // All effects of a side go, as its fighter changes its form: (list, side). Those of the others on that side stay.
 extern Hook end_effects;
 void EndEffects(PPCContext& __restrict ctx, uint8_t* base) {
@@ -541,7 +555,7 @@ void DrawModels(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook draw_models{0x8226C208, DrawModels};
 
-Hook* const all[] = {&new_particle, &signal_effect, &count_helpers, &end_attack, &play_attack, &reset_computer, &update_camera, &follow_camera, &finish_camera, &update_record,
+Hook* const all[] = {&new_particle, &release_ball, &signal_effect, &count_helpers, &end_attack, &play_attack, &reset_computer, &update_camera, &follow_camera, &finish_camera, &update_record,
     &reset_values, &check_values, &end_values, &fighter_speed, &fighter_voice, &update_sound, &update_voice, &finish_sound, &find_display,
     &reset_actor, &to_start, &models_to_start, &values_to_start, &move, &find_hits, &find_clash, &others_left, &form_menu, &think, &read_inputs,
     &act, &move_cameras, &draw_body, &draw_models, &new_effect, &new_effect_too, &move_effect, &draw_effect, &end_effects, &link, &begin,
