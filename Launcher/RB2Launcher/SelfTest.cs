@@ -62,6 +62,13 @@ public static class SelfTest
 			LauncherSettings fromGame = new LauncherSettings();
 			NativeSettings.Load(text, fromGame, new InputSettings(text));
 			Check(fromGame.InternalWidth == 3840 && fromGame.InternalHeight == 2160 && fromGame.VSync, "the new program's settings: changes from its own menu are kept");
+			foreach (uint height in new uint[] { 540, 720, 1080, 1440, 2160, 2880 })
+			{
+				NativeSettings.Save(text, new LauncherSettings { InternalWidth = height / 9 * 16, InternalHeight = height }, new InputSettings(text));
+				LauncherSettings again = new LauncherSettings();
+				NativeSettings.Load(text, again, new InputSettings(text));
+				Check(again.InternalHeight == height && again.InternalWidth == height / 9 * 16, "the new program's settings: picture size");
+			}
 			Check(NativeSettings.Extras.Select(extra => NativeSettings.Chosen(text, extra)).SequenceEqual([0, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0]) && RB2ModCore.NativeGame.Load(text, "rb2.online_name") == "Ann \"A\"", "the new program's settings: extras");
 			string save = Path.Combine(text, "user", "1", "2", "DB_SAVE");
 			Directory.CreateDirectory(Path.GetDirectoryName(save)!);

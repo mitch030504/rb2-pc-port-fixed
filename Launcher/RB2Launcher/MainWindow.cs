@@ -309,7 +309,7 @@ public sealed class MainWindow : Window
 		internalResolutions = list;
 		if (LauncherEnvironment.IsNative)
 		{
-			list.RemoveAt(1);  // whole steps of 720p only
+			list.Insert(0, new ResolutionOption(960u, 540u, "540p, for weak graphics cards  ·  0.75×  ·  960 × 540"));
 			list.Add(new ResolutionOption(5120u, 2880u, "5K  ·  4×  ·  5120 × 2880"));
 		}
 		num = 4;
@@ -1592,7 +1592,7 @@ public sealed class MainWindow : Window
 		}
 		displayCombo.SelectedIndex = Math.Clamp(settings.DisplayIndex, 0, displays.Count - 1);
 		modeCombo.SelectedItem = settings.DisplayMode;
-		internalResolutionCombo.SelectedItem = internalResolutions.FirstOrDefault((ResolutionOption option) => option.Width == settings.InternalWidth && option.Height == settings.InternalHeight) ?? internalResolutions[0];
+		internalResolutionCombo.SelectedItem = internalResolutions.FirstOrDefault((ResolutionOption option) => option.Width == settings.InternalWidth && option.Height == settings.InternalHeight) ?? internalResolutions.First((ResolutionOption option) => option.Height == 720u);
 		msaaCombo.SelectedItem = msaaOptions.FirstOrDefault((MsaaOption option) => option.Samples == settings.Msaa) ?? msaaOptions[0];
 		vsyncToggle.IsChecked = settings.VSync;
 		logToggle.IsChecked = settings.DiagnosticLog;
@@ -1673,7 +1673,7 @@ public sealed class MainWindow : Window
 	private LauncherSettings PullSettings()
 	{
 		ResolutionOption resolutionOption = (windowResolutionCombo.SelectedItem as ResolutionOption) ?? windowResolutions[0];
-		ResolutionOption resolutionOption2 = (internalResolutionCombo.SelectedItem as ResolutionOption) ?? internalResolutions[0];
+		ResolutionOption resolutionOption2 = (internalResolutionCombo.SelectedItem as ResolutionOption) ?? internalResolutions.First((ResolutionOption option) => option.Height == 720u);
 		return new LauncherSettings
 		{
 			DisplayIndex = Math.Max(0, displayCombo.SelectedIndex),

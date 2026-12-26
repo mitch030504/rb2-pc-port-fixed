@@ -30,6 +30,7 @@ public:
     REX_SETTING(i32, frame_rate, 60, "Pictures a second in fights and menus. 120 needs a strong graphics card", rex::Range{60, 120});
     REX_SETTING(bool, frame_skip, true, "Leaves out pictures when the graphics card is too slow, so that the game keeps its speed");
     REX_SETTING(bool, fsr, true, "Enlarges the picture to the window with AMD FSR 1, which keeps edges sharp");
+    REX_SETTING(bool, three_quarters, false, "Draws three quarters of the size: 540p, or 1080p with a resolution scale of 2. From the next start");
     REX_SETTING(bool, sharper_image, false, "Without the slight blur of the picture and the outline around fighters");
     REX_SETTING(bool, soft_bloom, false, "Bright light glows less");
     REX_SETTING(bool, rising_rocks, false, "Stones and dust rise round a fighter who charges ki");
@@ -154,7 +155,7 @@ private:
         drawing_ = 0;
         auto& picture = program->GetGraphics().GetSettings();
         if (pressed(pad::kY)) {
-            for (rex::SettingBase* setting : std::initializer_list<rex::SettingBase*>{&picture.anisotropic_override, &picture.resolution_scale_x, &picture.resolution_scale_y, &picture.vsync, &pc.frame_rate, &pc.fsr, &pc.sharper_image, &pc.soft_bloom, &pc.rising_rocks, &pc.raging_rain, &pc.planet_destruction, &pc.tag_team, &pc.online,
+            for (rex::SettingBase* setting : std::initializer_list<rex::SettingBase*>{&picture.anisotropic_override, &picture.resolution_scale_x, &picture.resolution_scale_y, &picture.vsync, &pc.three_quarters, &pc.frame_rate, &pc.fsr, &pc.sharper_image, &pc.soft_bloom, &pc.rising_rocks, &pc.raging_rain, &pc.planet_destruction, &pc.tag_team, &pc.online,
                                                                                      &pc.control_style, &pc.instant_triggers, &pc.super_rise_assist, &pc.button_icons}) (void)setting->Reset();
             set_timing();
             save();
@@ -162,10 +163,13 @@ private:
         ImGui::SeparatorText("PC Settings: display");
         const int filter = picture.anisotropic_override.Get();  // -1 the game's own, 1 to 5 for 1x to 16x
         apply(picture.anisotropic_override, std::array{-1, 2, 3, 4, 5}[size_t(choice("Texture filtering", "Keeps floors and walls sharp when seen at an angle. Costs little on any graphics card.", std::array{"Game default", "2x", "4x", "8x", "16x"}, filter < 2 ? 0 : filter - 1))]);
-        // Of the 1280 x 720 the game draws, in both directions. The launcher has it too.
-        const int scale = choice("Resolution (restart)", "The size of the picture the game draws. The largest ones need a strong graphics card. Counts from the next start.", std::array{"720p", "1440p", "2160p", "2880p"}, std::clamp(picture.resolution_scale_x.GetPending(), 1, 4) - 1) + 1;
+        // Times the 1280 x 720 the game draws, or three quarters of that. The launcher has it too.
+        constexpr std::array<std::pair<int, bool>, 6> kSizes{{{1, true}, {1, false}, {2, true}, {2, false}, {3, false}, {4, false}}};
+        const auto size = std::ranges::find(kSizes, std::pair{int(picture.resolution_scale_x.GetPending()), pc.three_quarters.Get()});
+        const auto [scale, less] = kSizes[size_t(choice("Resolution (restart)", "The size of the picture the game draws. 540p helps weak graphics cards, the largest ones need a strong one. Counts from the next start.", std::array{"540p", "720p", "1080p", "1440p", "2160p", "2880p"}, size == kSizes.end() ? 1 : int(size - kSizes.begin())))];
         apply(picture.resolution_scale_x, scale);
         apply(picture.resolution_scale_y, scale);
+        apply(pc.three_quarters, less);
         const int rate = choice("Frame rate", "120 needs a 120 Hz screen and a strong graphics card. If it is too slow, it falls back to 60.", std::array{"60", "120"}, pc.frame_rate.Get() == 120) ? 120 : 60;
         if (rate != pc.frame_rate.Get()) apply(pc.frame_rate, rate), set_timing();
         const bool fsr = on_off("Sharp enlarging (FSR)", "When the window is larger than the picture the game draws: keeps edges sharp instead of blurring them.", pc.fsr.Get());
@@ -377,6 +381,7 @@ void ShowTeam(std::vector<TeamMember> members) {
 bool PlayStationIcons() { return pc.button_icons.Get() == "playstation"; }
 bool SuperRiseAssist() { return pc.super_rise_assist.Get(); }
 bool SoftBloom() { return pc.soft_bloom.Get(); }
+bool ThreeQuarters() { return pc.three_quarters.Get(); }
 bool SharperImage() { return pc.sharper_image.Get(); }
 bool Online() { return pc.online.Get(); }
 std::string OnlineAddress() { return pc.online_address.Get(); }

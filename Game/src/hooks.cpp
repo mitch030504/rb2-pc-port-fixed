@@ -2,6 +2,7 @@
 
 #include "online.h"
 
+#include <cmath>
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -977,6 +978,29 @@ void NextBlock(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook next_block{0x823BB668, NextBlock};
 
+// The game draws 1280 x 720. Three quarters of it is less work for a weak graphics card, and 1080p when everything is drawn twice as large.
+// Steps of 16 keep the picture whole in the console's own graphics memory.
+bool draws_less() {
+    static const bool less = ThreeQuarters();  // the whole run: the pictures are made at the start
+    return less;
+}
+uint32_t picture_width() { return draws_less() ? 960 : 1280; }
+uint32_t picture_height() { return draws_less() ? 544 : 720; }
+void make_smaller(PPCRegister& width, PPCRegister& height) {
+    if (width.u32 == 1280 && height.u32 == 720) width.u64 = picture_width(), height.u64 = picture_height();
+}
+// Starts Direct3D: (.., .., .., .., what the picture is like, where the device goes). The size is in the renderer (+24, +28) too, 108 before that.
+extern Hook start_direct3d, new_target, new_picture;
+void StartDirect3D(PPCContext& __restrict ctx, uint8_t* base) {
+    const Memory memory{base};
+    if (const uint32_t like = ctx.r7.u32; like && draws_less() && memory.get(like) == 1280)
+        for (const uint32_t at : {like, like - 84}) memory.set(at, picture_width()), memory.set(at + 4, picture_height());
+    start_direct3d.game(ctx, base);
+}
+void NewTarget(PPCContext& __restrict ctx, uint8_t* base) { make_smaller(ctx.r4, ctx.r5), new_target.game(ctx, base); }
+void NewPicture(PPCContext& __restrict ctx, uint8_t* base) { make_smaller(ctx.r5, ctx.r6), new_picture.game(ctx, base); }
+Hook start_direct3d{0x82498310, StartDirect3D}, new_target{0x823D2140, NewTarget}, new_picture{0x823D22F8, NewPicture};
+
 // Draws the glow of bright light: (bloom, ...). Its strength counts in two passes, so 0.4 leaves about a sixth of it.
 extern Hook draw_bloom;
 void DrawBloom(PPCContext& __restrict ctx, uint8_t* base) {
@@ -1008,8 +1032,8 @@ bool is_exact_copy(const Memory& memory, uint32_t draw, uint32_t device) {
     constexpr uint32_t kCopies[] = {0x82074D10, 0x82077198, 0x820792F0, 0x8207EE10, 0x820750C0, 0x8207EB28, 0x820BB420, 0x820BCE48};
     if (std::ranges::contains(kHalfSizeEffects, file)) return true;
     const float width = std::bit_cast<float>(memory.get(device + 10504)) * 2, height = std::bit_cast<float>(memory.get(device + 10512)) * -2;
-    constexpr uint32_t kWholePicture = 719 << 13 | 1279;
-    return std::ranges::contains(kCopies, file) && width > 1278 && width < 1282 && height > 718 && height < 722 && (memory.get(device + 1160) & 0x3FFFFFF) == kWholePicture;
+    const uint32_t whole = (picture_height() - 1) << 13 | (picture_width() - 1);
+    return std::ranges::contains(kCopies, file) && std::abs(width - float(picture_width())) < 2 && std::abs(height - float(picture_height())) < 2 && (memory.get(device + 1160) & 0x3FFFFFF) == whole;
 }
 extern Hook draw;
 void Draw(PPCContext& __restrict ctx, uint8_t* base) {
@@ -1270,7 +1294,7 @@ void TexturesReady(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook textures_ready{0x823BF058, TexturesReady};
 
-Hook* const all[] = {&time_zone, &read_language, &start_up, &give_time, &wait_for_chip, &name_texts, &after_characters, &console_memory, &console_memory_back, &textures_ready, &save_checksum, &read_pad, &map_select, &draw_map_select, &show_card, &get_picture, &song_title, &song_file, &clip_camera, &projection, &play_song, &play_sound, &next_block, &draw_bloom, &shrink_scene, &lay_over_scene, &set_pixel_centre, &draw, &find_commands, &change_state, &take_memory, &take_small, &free_memory, &make_effects, &draw_layer, &material_state, &state_message, &move_fighters, &find_file, &place_of_file, &make_room, &list_block, &make_heap, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &find_forms, &strip_open, &strip_update, &strip_move, &strip_confirm, &enter_fight, &next_form, &next_fusion, &form_record, &loaded_record, &same_record, &find_display, &is_forbidden, &form_menu, &attack_names, &attack_bar, &skill_list, &find_rush, &remember_fighters};
+Hook* const all[] = {&start_direct3d, &new_target, &new_picture, &time_zone, &read_language, &start_up, &give_time, &wait_for_chip, &name_texts, &after_characters, &console_memory, &console_memory_back, &textures_ready, &save_checksum, &read_pad, &map_select, &draw_map_select, &show_card, &get_picture, &song_title, &song_file, &clip_camera, &projection, &play_song, &play_sound, &next_block, &draw_bloom, &shrink_scene, &lay_over_scene, &set_pixel_centre, &draw, &find_commands, &change_state, &take_memory, &take_small, &free_memory, &make_effects, &draw_layer, &material_state, &state_message, &move_fighters, &find_file, &place_of_file, &make_room, &list_block, &make_heap, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &find_forms, &strip_open, &strip_update, &strip_move, &strip_confirm, &enter_fight, &next_form, &next_fusion, &form_record, &loaded_record, &same_record, &find_display, &is_forbidden, &form_menu, &attack_names, &attack_bar, &skill_list, &find_rush, &remember_fighters};
 
 }  // namespace
 

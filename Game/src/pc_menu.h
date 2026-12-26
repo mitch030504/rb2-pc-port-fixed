@@ -14,6 +14,7 @@ bool PlayStationIcons();
 bool SuperRiseAssist();
 // Whether bright light glows less, and whether copies of the picture are made without blur.
 bool SoftBloom();
+bool ThreeQuarters();
 bool SharperImage();
 // Whether a second picture is made for every tick.
 bool Fps120();

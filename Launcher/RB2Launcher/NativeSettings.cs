@@ -58,7 +58,7 @@ public static class NativeSettings
 	public static void Load(string root, LauncherSettings settings, InputSettings input)
 	{
 		if (int.TryParse(NativeGame.Load(root, "gpu.resolution_scale_y"), out int scale) && scale is >= 1 and <= 4)
-			(settings.InternalWidth, settings.InternalHeight) = ((uint)scale * 1280, (uint)scale * 720);
+			(settings.InternalWidth, settings.InternalHeight) = NativeGame.Load(root, "rb2.three_quarters") == "true" ? ((uint)scale * 960, (uint)scale * 540) : ((uint)scale * 1280, (uint)scale * 720);
 		if (bool.TryParse(NativeGame.Load(root, "gpu.vsync"), out bool vsync))
 			settings.VSync = vsync;
 		if (NativeGame.Load(root, "rb2.button_icons") is string icons)
@@ -67,7 +67,7 @@ public static class NativeSettings
 
 	public static void Save(string root, LauncherSettings settings, InputSettings input)
 	{
-		int scale = (int)Math.Clamp((settings.InternalHeight + 719) / 720, 1, 8);  // the program knows whole steps of 720p only
+		int scale = (int)Math.Clamp((settings.InternalHeight + 719) / 720, 1, 8);  // times 720p, or three quarters of that: 540p and 1080p
 		bool window = settings.DisplayMode == LauncherDisplayMode.Windowed;
 		Dictionary<string, object> values = new()
 		{
@@ -78,6 +78,7 @@ public static class NativeSettings
 			["ui.window_height"] = window ? (int)settings.WindowHeight : 0,
 			["gpu.resolution_scale_x"] = scale,
 			["gpu.resolution_scale_y"] = scale,
+			["rb2.three_quarters"] = settings.InternalHeight is 540 or 1080,
 			["gpu.vsync"] = settings.VSync,
 			["gpu.xenos.swap_post_effect"] = settings.Msaa switch { 1 => "none", 2 => "fxaa", _ => "fxaa_extreme" },
 			["log.file"] = settings.DiagnosticLog,
