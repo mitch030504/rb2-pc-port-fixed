@@ -13,6 +13,8 @@
 #include <set>
 #include <vector>
 
+#include <rex/platform/thread.h>
+
 #include "character_list.h"
 #include "character_select.h"
 #include "clip_camera.h"
@@ -192,6 +194,56 @@ void TimeZone(PPCContext& __restrict ctx, uint8_t* base) {
     Memory{base}.set(zone, uint32_t(int32_t(std::difftime(std::mktime(&utc), now) / 60)));
 }
 Hook time_zone{0x823F60C8, TimeZone};
+
+// The disc has the texts in six languages, but this edition goes back to English at its start for all except French and Spanish. (the game's system object)
+constexpr uint32_t kSystem = 0x8264C23C, kLanguage = 312, kLastLanguage = 6;
+uint32_t language = kLastLanguage + 1;  // as the game numbers them: the one of the console
+extern Hook read_language, start_up;
+void ReadLanguage(PPCContext& __restrict ctx, uint8_t* base) {
+    const uint32_t system = ctx.r3.u32;
+    read_language.game(ctx, base);
+    language = Memory{base}.get(system + kLanguage);
+}
+Hook read_language{0x823A80A0, ReadLanguage};
+void StartUp(PPCContext& __restrict ctx, uint8_t* base) {
+    start_up.game(ctx, base);
+    const Memory memory{base};
+    if (const uint32_t system = memory.get(kSystem); system && language <= kLastLanguage) memory.set(system + kLanguage, language);
+}
+Hook start_up{0x821002C8, StartUp};
+
+#ifndef _WIN32
+// Threads of the game wait for each other by asking again and again: for the parts of a job, and the drawing thread for the graphics chip. Who asked
+// five times in a row sleeps a moment instead, which halves the processor's work in a fight. The game gives the thread's time away between the questions,
+// with true for "another thread had it". Not on Windows: a sleep can take ten times as long there.
+struct Patience {
+    std::chrono::steady_clock::time_point last;
+    int times = 0;
+    bool rest() {
+        using namespace std::chrono_literals;
+        times = std::chrono::steady_clock::now() - last < 150us ? times + 1 : 0;
+        const bool long_enough = times > 3;
+        if (long_enough) rex::platform::SleepFor(50us);
+        last = std::chrono::steady_clock::now();
+        return long_enough;
+    }
+};
+extern Hook give_time, wait_for_chip;
+void GiveTime(PPCContext& __restrict ctx, uint8_t* base) {
+    static thread_local Patience patience;
+    if (patience.rest()) ctx.r3.u64 = 1;
+    else give_time.game(ctx, base);
+}
+Hook give_time{0x823F0458, GiveTime};
+void WaitForChip(PPCContext& __restrict ctx, uint8_t* base) {
+    static thread_local Patience patience;
+    patience.rest();
+    wait_for_chip.game(ctx, base);
+}
+Hook wait_for_chip{0x82497C48, WaitForChip};
+#else
+Hook give_time{0x823F0458, nullptr}, wait_for_chip{0x82497C48, nullptr};
+#endif
 
 // Asks the console for memory: (size, address, alignment, protection), and gives it back: (address). The pictures of a film come from there, and the game
 // ends when it gets none. What it cannot have there it gets from its main heap, which has enough while a film plays.
@@ -1216,7 +1268,7 @@ void TexturesReady(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook textures_ready{0x823BF058, TexturesReady};
 
-Hook* const all[] = {&time_zone, &name_texts, &after_characters, &console_memory, &console_memory_back, &textures_ready, &save_checksum, &read_pad, &map_select, &draw_map_select, &show_card, &get_picture, &song_title, &song_file, &clip_camera, &projection, &play_song, &play_sound, &next_block, &draw_bloom, &shrink_scene, &lay_over_scene, &set_pixel_centre, &draw, &find_commands, &change_state, &take_memory, &take_small, &free_memory, &make_effects, &draw_layer, &material_state, &state_message, &move_fighters, &find_file, &place_of_file, &make_room, &list_block, &make_heap, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &find_forms, &strip_open, &strip_update, &strip_move, &strip_confirm, &enter_fight, &next_form, &next_fusion, &form_record, &loaded_record, &same_record, &find_display, &is_forbidden, &form_menu, &attack_names, &attack_bar, &skill_list, &find_rush, &remember_fighters};
+Hook* const all[] = {&time_zone, &read_language, &start_up, &give_time, &wait_for_chip, &name_texts, &after_characters, &console_memory, &console_memory_back, &textures_ready, &save_checksum, &read_pad, &map_select, &draw_map_select, &show_card, &get_picture, &song_title, &song_file, &clip_camera, &projection, &play_song, &play_sound, &next_block, &draw_bloom, &shrink_scene, &lay_over_scene, &set_pixel_centre, &draw, &find_commands, &change_state, &take_memory, &take_small, &free_memory, &make_effects, &draw_layer, &material_state, &state_message, &move_fighters, &find_file, &place_of_file, &make_room, &list_block, &make_heap, &form_under_cursor, &show_name, &move_sound, &take_picture, &load_picture, &find_forms, &strip_open, &strip_update, &strip_move, &strip_confirm, &enter_fight, &next_form, &next_fusion, &form_record, &loaded_record, &same_record, &find_display, &is_forbidden, &form_menu, &attack_names, &attack_bar, &skill_list, &find_rush, &remember_fighters};
 
 }  // namespace
 

@@ -29,6 +29,7 @@ public static class NativeSettings
 
 	public static readonly Extra[] Extras =
 	[
+		new("kernel.user_language", "Language", "Of the game's own menus and texts.", [(1, "English"), (4, "Français"), (5, "Español"), (3, "Deutsch"), (6, "Italiano"), (2, "日本語 (Japanese)")]),
 		new("gpu.anisotropic_override", "Texture filtering", "Keeps floors and walls sharp when seen at an angle.", [(-1, "Game default"), (2, "2×"), (3, "4×"), (4, "8×"), (5, "16×")]),
 		new("rb2.frame_rate", "Frame rate", "120 needs a 120 Hz screen and a strong graphics card.", [(60, "60"), (120, "120")]),
 		new("rb2.sharper_image", "Sharper image", "Removes the slight blur, and the outline around fighters.", [(false, "Off"), (true, "On")]),
