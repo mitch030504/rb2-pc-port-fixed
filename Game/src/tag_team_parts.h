@@ -33,6 +33,7 @@ struct Partner {
     uint32_t side, member, slot;  // slot: its place among the game's eight actors
     uint32_t helper = 0;          // who has that place without Tag Team
     enum { kNone, kLoading, kLive } state = kNone;
+    bool waits = false;           // its side's own fighter begins to fuse with it: nobody hits it meanwhile, and it does nothing new
     uint32_t left = 0;            // when it left the fight to fuse, in ticks
     uint32_t fighter = 0, input = 0, camera = 0, display = 0, sound = 0, computer = 0, key = 0;
     std::array<uint32_t, 5> tables{};  // its own places for the effects of its character
@@ -109,9 +110,10 @@ inline const uint8_t* record_of(const Memory& memory, int id) {
     return memory.base + member_record(memory, side, memory.get(fighter_of(id) + 0x1C));
 }
 inline int health_of(const Memory& memory, int id) { return int(__builtin_bswap32(*reinterpret_cast<const uint32_t*>(record_of(memory, id) + 0x2C))); }
-inline bool stands(const Memory& memory, int id) { return there(id) && health_of(memory, id) > 0 && !(record_of(memory, id)[0x3D] & 2); }
+inline bool stands(const Memory& memory, int id) { return there(id) && (id < 2 || !partners[size_t(id) - 2].waits) && health_of(memory, id) > 0 && !(record_of(memory, id)[0x3D] & 2); }
 inline uint32_t action_of(const Memory& memory, int id) { return memory.get(fighter_of(id) + 0xB90); }
 inline bool fuses(const Memory& memory, int id) { return action_of(memory, id) - 0x9E < 7; }
+inline bool begins_to_fuse(const Memory& memory, int id) { return action_of(memory, id) - 0x9E < 5; }  // a pose in which it can still be hit
 inline bool in_scene(const Memory& memory, int id) { return action_of(memory, id) - 0xA9 < 2; }  // an attack with its own cameras, or the one it hits
 
 // Puts two fighters into the places of their sides, for the game to see one against one. The next two can follow without a way back in between.

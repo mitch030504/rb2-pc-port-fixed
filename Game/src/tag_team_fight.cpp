@@ -162,6 +162,7 @@ void Think(PPCContext& __restrict ctx, uint8_t* base) {
     if (partners.empty()) return think.game(ctx, base);
     one_by_one(memory, [&](int id, Partner* partner) {
         if (id < 0) return void(call(think, ctx, base, {computer}));
+        if (id > 1 && partner->waits) return;
         const uint32_t shared = memory.get(kThinking), side = uint32_t(id) & 1, other = memory.get(computer + 8) + (1 - side) * 4, before = memory.get(other), thoughts = memory.get(computer + 4);
         const auto change = [&] { if (id > 1) std::swap_ranges(partner->thinking.begin(), partner->thinking.end(), base + shared); };
         change();
@@ -210,15 +211,19 @@ void show_team(const Memory& memory) {
     ShowTeam(std::move(team));
 }
 
-// A side's own fighter fuses: its mate is made anew for that, by the game. The one that fought beside it goes.
+// A side's own fighter fuses: its mate is made anew for that, by the game. The one that fought beside it goes, once nothing can stop the fusion any more.
 void leave(const PPCContext& ctx, const Memory& memory, int id);
 void fuse(const PPCContext& ctx, const Memory& memory) {
     constexpr uint32_t kMateOf = 156, kChoice = 172;
     for (uint32_t side = 0; side < 2; ++side) {
+        for (auto& partner : partners)
+            if (partner.side == side) partner.waits = false;
         if (!fuses(memory, int(side))) continue;
         const uint32_t list = memory.get(fight_of(memory) + kDisplays + side * 4), mate = memory.get(list + kMateOf + memory.get(list + kChoice) % 4 * 4);
         for (int id = int(side) + 2; id < count(); id += 2)
-            if (there(id) && partners[size_t(id) - 2].member == mate && !memory.get(fighter_of(id) + kChange)) leave(ctx, memory, id);
+            if (Partner& partner = partners[size_t(id) - 2]; !there(id) || partner.member != mate) continue;
+            else if (begins_to_fuse(memory, int(side))) partner.waits = true;
+            else leave(ctx, memory, id);
     }
 }
 
