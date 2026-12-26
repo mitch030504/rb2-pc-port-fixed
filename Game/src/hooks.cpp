@@ -215,18 +215,24 @@ void StartUp(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook start_up{0x821002C8, StartUp};
 
-#ifndef _WIN32
 // Threads of the game wait for each other by asking again and again: for the parts of a job, and the drawing thread for the graphics chip. Who asked
 // five times in a row sleeps a moment instead, which halves the processor's work in a fight. The game gives the thread's time away between the questions,
-// with true for "another thread had it". Not on Windows: a sleep can take ten times as long there.
+// with true for "another thread had it". On Windows the shortest sleep is about half a millisecond, so only who has waited for a whole one sleeps there.
 struct Patience {
-    std::chrono::steady_clock::time_point last;
+#ifdef _WIN32
+    static constexpr std::chrono::microseconds kFirst{1000}, kRest{500};
+#else
+    static constexpr std::chrono::microseconds kFirst{0}, kRest{50};
+#endif
+    std::chrono::steady_clock::time_point last, since;
     int times = 0;
     bool rest() {
         using namespace std::chrono_literals;
-        times = std::chrono::steady_clock::now() - last < 150us ? times + 1 : 0;
-        const bool long_enough = times > 3;
-        if (long_enough) rex::platform::SleepFor(50us);
+        const auto now = std::chrono::steady_clock::now();
+        if (now - last < 150us) ++times;
+        else times = 0, since = now;
+        const bool long_enough = times > 3 && now - since >= kFirst;
+        if (long_enough) rex::platform::SleepFor(kRest);
         last = std::chrono::steady_clock::now();
         return long_enough;
     }
@@ -244,9 +250,6 @@ void WaitForChip(PPCContext& __restrict ctx, uint8_t* base) {
     wait_for_chip.game(ctx, base);
 }
 Hook wait_for_chip{0x82497C48, WaitForChip};
-#else
-Hook give_time{0x823F0458, nullptr}, wait_for_chip{0x82497C48, nullptr};
-#endif
 
 // Asks the console for memory: (size, address, alignment, protection), and gives it back: (address). The pictures of a film come from there, and the game
 // ends when it gets none. What it cannot have there it gets from its main heap, which has enough while a film plays.
