@@ -104,7 +104,8 @@ public static class NativeGame
 		if (line < 0) return null;
 		string value = lines[line][(lines[line].IndexOf('=') + 1)..].Trim();
 		if (value.Length >= 2 && value[0] == '\'' && value[^1] == '\'') return value[1..^1];
-		return value.Trim('"').Replace("\\\"", "\"").Replace("\\\\", "\\");
+		if (value.Length >= 2 && value[0] == '"' && value[^1] == '"') value = value[1..^1];
+		return System.Text.RegularExpressions.Regex.Replace(value, @"\\(.)", "$1");
 	}
 
 	/// <summary>The line after the last one of the table, 0 if there is no such table, and the line of the key, -1 if there is none.</summary>

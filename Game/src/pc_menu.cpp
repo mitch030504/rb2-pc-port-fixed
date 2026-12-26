@@ -39,6 +39,10 @@ public:
     REX_SETTING(i32, select_stage, 0, "Stage of the Sparking! ZERO character select", rex::Range{0, 13});
     REX_SETTING(bool, select_stand, false, "Fighters stand at ease in the Sparking! ZERO character select");
     REX_SETTING(i32, tag_team, 1, "How many of a team fight at once in Team Battle. 1 is the game's own way, 4 is Battle Royale", rex::Range{1, 4});
+    REX_SETTING(bool, online, false, "The game's online modes work between two PCs, in the menu Xbox LIVE");
+    REX_SETTING(std::string, online_address, "", "Where a friend's match is looked for, as name or number, besides the own network");
+    REX_SETTING(std::string, online_name, "Player", "Name in online modes, up to 15 letters");
+    REX_SETTING(i32, online_port, 3074, "UDP port of online modes. Who creates a match opens it in the router", rex::Range{1024, 65535});
     REX_SETTING(bool, unlock_all, false, "Unlocks everything in the save file, the next time the game saves. Turns itself off then");
 };
 
@@ -150,7 +154,7 @@ private:
         drawing_ = 0;
         auto& picture = program->GetGraphics().GetSettings();
         if (pressed(pad::kY)) {
-            for (rex::SettingBase* setting : std::initializer_list<rex::SettingBase*>{&picture.anisotropic_override, &picture.resolution_scale_x, &picture.resolution_scale_y, &picture.vsync, &pc.frame_rate, &pc.fsr, &pc.sharper_image, &pc.soft_bloom, &pc.rising_rocks, &pc.raging_rain, &pc.planet_destruction, &pc.tag_team,
+            for (rex::SettingBase* setting : std::initializer_list<rex::SettingBase*>{&picture.anisotropic_override, &picture.resolution_scale_x, &picture.resolution_scale_y, &picture.vsync, &pc.frame_rate, &pc.fsr, &pc.sharper_image, &pc.soft_bloom, &pc.rising_rocks, &pc.raging_rain, &pc.planet_destruction, &pc.tag_team, &pc.online,
                                                                                      &pc.control_style, &pc.instant_triggers, &pc.super_rise_assist, &pc.button_icons}) (void)setting->Reset();
             set_timing();
             save();
@@ -181,6 +185,7 @@ private:
         else apply(pc.character_select, std::string(std::array{"rb2", "zero", "rb1"}[size_t(choice("Character Select", "Raging Blast 1 opens on the page with the characters of that game. Sparking! ZERO shows the fighters in 3D on a stage, with a list at the side.",
                                                                                                 std::array{"Raging Blast 2", "Sparking! ZERO", "Raging Blast 1"}, look == "zero" ? 1 : look == "rb1" ? 2 : 0))]));
         apply(pc.tag_team, choice("Tag Team", "In Team Battle and Power Battle the whole team fights at once. Counts from the next fight, and only offline.", std::array{"Off", "2 against 2", "3 against 3", "Battle Royale"}, std::clamp(pc.tag_team.Get(), 1, 4) - 1) + 1);
+        apply(pc.online, on_off("Online play (restart)", "The menu Xbox LIVE works between two PCs. Your name and a friend's address are set in the launcher.", pc.online.Get()));
         ImGui::SeparatorText("Controls");
         apply(pc.control_style, std::string(choice("Buttons in a fight", "Menus keep the game's buttons. For a layout of your own, use Options, Controller in the game's main menu.", std::array{"Raging Blast 2", "Budokai Tenkaichi 3"}, pc.control_style.Get() == "bt3") ? "bt3" : "rb2"));
         apply(pc.instant_triggers, on_off("Instant triggers", "A trigger counts as fully pressed as soon as it moves. Leave it off if your triggers do not return all the way.", pc.instant_triggers.Get()));
@@ -373,6 +378,15 @@ bool PlayStationIcons() { return pc.button_icons.Get() == "playstation"; }
 bool SuperRiseAssist() { return pc.super_rise_assist.Get(); }
 bool SoftBloom() { return pc.soft_bloom.Get(); }
 bool SharperImage() { return pc.sharper_image.Get(); }
+bool Online() { return pc.online.Get(); }
+std::string OnlineAddress() { return pc.online_address.Get(); }
+uint16_t OnlinePort() { return uint16_t(pc.online_port.Get()); }
+void TellPlayer(const char* text) { program->GetUI().ShowMessage(rex::MessageType::kInfo, "Online play", text); }
+std::string OnlineName() {  // the game's letters for it are only these
+    std::string name = pc.online_name.Get();
+    std::erase_if(name, [](char letter) { return letter < ' ' || letter > '~'; });
+    return name.empty() ? "Player" : name.substr(0, 15);
+}
 bool RisingRocks() { return pc.rising_rocks.Get(); }
 bool LeavesOutPictures() { return pc.frame_skip.Get(); }
 bool Fps120() { return pc.frame_rate.Get() == 120; }

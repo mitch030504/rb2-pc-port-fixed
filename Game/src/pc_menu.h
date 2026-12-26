@@ -65,5 +65,11 @@ void ShowTeam(std::vector<TeamMember> team);
 // Whether everything has to be unlocked in the save file, and the note that a save with that is being written.
 bool UnlockAll();
 void UnlockedAll();
+// The game's online modes between PCs: whether they are on, where to look for a match besides the own network, and who the player is there.
+bool Online();
+std::string OnlineAddress();
+std::string OnlineName();
+uint16_t OnlinePort();
+void TellPlayer(const char* text);  // in a box, and waits until it is closed
 // Changes what the game reads from a controller: an XINPUT_STATE in the game's memory, or null when there is no controller.
 void EditPad(uint32_t user, uint8_t* state, bool fight);

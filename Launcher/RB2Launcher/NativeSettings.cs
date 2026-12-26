@@ -24,7 +24,7 @@ public static class NativeSettings
 	/// <summary>The program has no name for these keys.</summary>
 	public static bool Knows(string key) => key is not ("IntlBackslash" or "NumpadDecimal" or "VK_C1" or "VK_C2");
 
-	/// <summary>One line of the EXTRAS page: a setting of the game itself, with its values and their names. The first is the default.</summary>
+	/// <summary>One line of the EXTRAS page: a setting of the game itself, with its values and their names. The first is the default. Without any it is a text.</summary>
 	public sealed record Extra(string Setting, string Title, string Hint, (object Value, string Name)[] Choices);
 
 	public static readonly Extra[] Extras =
@@ -41,7 +41,10 @@ public static class NativeSettings
 		new("rb2.tag_team", "Tag Team", "In Team Battle and Power Battle the whole team fights at once.", [(1, "Off"), (2, "2 against 2"), (3, "3 against 3"), (4, "Battle Royale")]),
 		new("rb2.control_style", "Buttons in a fight", "Menus keep the game's own buttons.", [("rb2", "Raging Blast 2"), ("bt3", "Budokai Tenkaichi 3")]),
 		new("rb2.instant_triggers", "Instant triggers", "A trigger counts as fully pressed as soon as it moves. Not for worn triggers.", [(false, "Off"), (true, "On")]),
-		new("rb2.super_rise_assist", "Super Rise Assist", "Ascend and Descend together start a Super Rise. Always off online.", [(false, "Off"), (true, "On")])
+		new("rb2.super_rise_assist", "Super Rise Assist", "Ascend and Descend together start a Super Rise. Always off online.", [(false, "Off"), (true, "On")]),
+		new("rb2.online", "Online play", "The game's menu Xbox LIVE works between two PCs.", [(false, "Off"), (true, "On")]),
+		new("rb2.online_name", "Name online", "Up to 15 letters, without accents.", []),
+		new("rb2.online_address", "Friend's address", "Where to look for a match outside your own network. Whoever creates one leaves it empty.", [])
 	];
 
 	/// <summary>Which of its choices is set now.</summary>

@@ -2572,26 +2572,43 @@ public sealed class MainWindow : Window
 	{
 		foreach (NativeSettings.Extra extra in NativeSettings.Extras)
 		{
-			ComboBox combo = new ComboBox
-			{
-				ItemsSource = extra.Choices.Select(choice => choice.Name).ToArray(),
-				SelectedIndex = NativeSettings.Chosen(LauncherEnvironment.InstallRoot, extra)
-			};
-			combo.SelectionChanged += (object? _, SelectionChangedEventArgs _) =>
+			void Keep(object value)
 			{
 				try
 				{
-					NativeGame.Save(LauncherEnvironment.InstallRoot, [new(extra.Setting, extra.Choices[combo.SelectedIndex].Value)]);
+					NativeGame.Save(LauncherEnvironment.InstallRoot, [new(extra.Setting, value)]);
 					SetStatus("Saved · applies the next time the game starts", SuccessBrush);
 				}
 				catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
 				{
 					SetStatus("Could not save: " + ex.Message, WarningBrush);
 				}
-			};
+			}
+			Control control;
+			if (extra.Choices.Length == 0)
+			{
+				string kept = NativeGame.Load(LauncherEnvironment.InstallRoot, extra.Setting) ?? "";
+				TextBox box = new TextBox { Text = kept, MaxLength = 253, CornerRadius = new CornerRadius(10.0), VerticalContentAlignment = VerticalAlignment.Center };
+				box.TextChanged += (object? _, TextChangedEventArgs _) =>
+				{
+					string text = (box.Text ?? "").Trim();
+					if (text != kept) Keep(kept = text);
+				};
+				control = box;
+			}
+			else
+			{
+				ComboBox combo = new ComboBox
+				{
+					ItemsSource = extra.Choices.Select(choice => choice.Name).ToArray(),
+					SelectedIndex = NativeSettings.Chosen(LauncherEnvironment.InstallRoot, extra)
+				};
+				combo.SelectionChanged += (object? _, SelectionChangedEventArgs _) => Keep(extra.Choices[combo.SelectedIndex].Value);
+				control = combo;
+			}
 			extrasBody.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-			AddSettingRow(extrasBody, extrasRows.Count, extra.Setting is "kernel.user_language" or "rb2.frame_rate" or "rb2.fsr" or "rb2.soft_bloom" or "rb2.sharper_image" or "gpu.anisotropic_override" or "rb2.rising_rocks" or "rb2.raging_rain" or "rb2.planet_destruction" ? Icons.Grid : Icons.Gamepad, extra.Title, extra.Hint, combo, separator: extra != NativeSettings.Extras[^1]);
-			extrasRows.Add([combo]);
+			AddSettingRow(extrasBody, extrasRows.Count, extra.Setting is "kernel.user_language" or "rb2.frame_rate" or "rb2.fsr" or "rb2.soft_bloom" or "rb2.sharper_image" or "gpu.anisotropic_override" or "rb2.rising_rocks" or "rb2.raging_rain" or "rb2.planet_destruction" ? Icons.Grid : Icons.Gamepad, extra.Title, extra.Hint, control, separator: extra != NativeSettings.Extras[^1]);
+			extrasRows.Add([control]);
 		}
 	}
 

@@ -21,7 +21,8 @@ On Windows you need Microsoft's [Visual C++ runtime](https://aka.ms/vs/17/releas
 
 | Part | State |
 |---|---|
-| Game (`Game`) | Runs natively on Linux and Windows: videos, menus, saves, sound, and all modes for one player: Galaxy Mode, Battle Zone, Tutorial, Training, the Battle modes, World Tournament with its prizes, and the Museum with replays. Two players on one screen and online play were not tried yet |
+| Game (`Game`) | Runs natively on Linux and Windows: videos, menus, saves, sound, and all modes for one player: Galaxy Mode, Battle Zone, Tutorial, Training, the Battle modes, World Tournament with its prizes, and the Museum with replays. Two players on one screen was only tried with a simulated second controller |
+| Online play | The game's own online modes between two PCs, without Xbox LIVE: see [Playing online](#playing-online). New, and so far only tried with two copies of the game on one PC |
 | Mods that replace game files | Work: Xbox 360 files (`.zpak` or `.pak`) and characters, movesets, attacks and stages from the PS3 game, which are converted by themselves |
 | Mods that add characters | Work in fights against the computer. On the select screen LB and RB turn to the pages with added characters. They are also among the forms of the character that the mod is based on. |
 | Mods that change a character of the game | Work: files, parameters (`.bin` or `.json`), attacks on the buttons, Power Battle costs and transformations. Forms that such a mod adds are chosen like added characters |
@@ -46,12 +47,27 @@ On Windows you need Microsoft's [Visual C++ runtime](https://aka.ms/vs/17/releas
 
 The Windows version was tried in GE-Proton only, not on Windows itself.
 
+## Playing online
+
+The original port has no online play. Here the menu Xbox LIVE works again, for two or more PCs: Standard and Freestyle, as Ranked or Player Match, and World Tournament. Between a Windows and a Linux PC too.
+
+1. Both switch on **Online play** on the launcher's EXTRAS page, choose a name there and start the game.
+2. In the same network nothing else is needed. Over the internet, whoever creates the match opens **UDP port 3074** in their router for their PC and tells the others their public address. The others write it into **Friend's address** on the EXTRAS page.
+3. One chooses Create Match, the others Quick Match or Custom Match, in the same mode.
+
+- Both need the same version of the port and the same mods. The game says so if the mods differ. Resolution, frame rate, effects and buttons can differ.
+- Added characters are not in the online character select. Tag Team, Planet Destruction and Super Rise Assist are off online.
+- There is no server: no list of all matches, no leaderboards beyond your own row, no voice, invitations or Xbox LIVE Party.
+- What the PCs send each other is not encrypted, and the game was not made for strangers without Xbox LIVE in between. Play with people you know, and close the port again afterwards.
+- Another port: `online_port = NUMBER` below `[rb2]` in `rb2.toml`, and `address:NUMBER` as the friend's address.
+
 ## Better than the original port
 
 - The game, launcher and mod manager are native Linux programs and use Wayland directly, or X11 where there is no Wayland. The launcher's menus work with a controller.
 - The game reads your disc image directly. Nothing is unpacked, which saves about 5.5 GB.
 - It works with the first release of the disc. The original port needs Rev 1.
 - Four attacks of the PS3 game that the original refuses are converted.
+- The game's online modes work between PCs.
 - Mods cannot point to files outside their own folder.
 - `scan_mods GAME_FOLDER` says which mods are fine and what is wrong with the others.
 
