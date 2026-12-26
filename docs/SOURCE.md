@@ -52,6 +52,15 @@ the same as `build.sh`, with the compiler in the folder `compiler`. From the com
 `Game/release.sh` makes the downloads. It needs no game. It takes clang and lld from LLVM's official releases of version 20.1.8:
 `LLVM-20.1.8-Linux-X64.tar.xz` and `clang+llvm-20.1.8-x86_64-pc-windows-msvc.tar.xz`, both unpacked. `Game/pack.sh` picks the few files that are needed.
 
+## The graphics library
+
+`Game/graphics/build.sh`, which `Game/build.sh` runs, builds one library of ReXGlue from its source with `Game/graphics/clears.patch`. The game clears
+its pictures by drawing over them with 4x anti-aliasing. ReXGlue copied the whole picture to another format for that, and back, four times a frame.
+With the patch it clears the picture where it is. At 3x resolution on an Intel Iris Xe that gave 42 instead of 31 pictures a second on Linux, and 27
+instead of 22 with the Windows version in Proton. On Windows the patch also makes Intel chips use the same way of drawing as others: it is the faster one now.
+`fill_cleared_edram = false` under `[gpu]` in `rb2.toml` turns it off. The patch has a test, which runs with those of ReXGlue.
+The idea to look there came from [dbz4](https://github.com/LBFury/dbz4), a recompilation of the first Raging Blast.
+
 ## Windows
 
 The Windows programs are built on Linux too. The game needs Microsoft's Windows SDK and C++ libraries. [xwin](https://github.com/Jake-Shadle/xwin)

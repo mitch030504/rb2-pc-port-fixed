@@ -27,6 +27,7 @@ else
     options="-DCMAKE_C_COMPILER=clang-20 -DCMAKE_CXX_COMPILER=clang++-20 -DCMAKE_PREFIX_PATH=/rb2/Game/sdk/linux-amd64"
 fi
 "$engine" build -t rb2-build - < Containerfile
+ENGINE=$engine MSVC_ROOT=$msvc graphics/build.sh $system
 "$engine" run --rm --security-opt label=disable -v "$PWD/..:/rb2" "${mount[@]}" -w /rb2/Game rb2-build bash -c "
     ${game:+sdk/linux-amd64/bin/rexglue codegen &&}
     cmake -S . -B $out -G Ninja -DCMAKE_BUILD_TYPE=Release $options &&

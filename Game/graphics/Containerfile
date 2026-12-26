@@ -1,0 +1,4 @@
+FROM rb2-build
+RUN apt-get update && apt-get install -y --no-install-recommends git python3 libxss-dev libxtst-dev libxcursor-dev libxi-dev libxrandr-dev libxfixes-dev libxext-dev libwayland-dev libxkbcommon-dev wayland-protocols libdecor-0-dev libegl-dev libdbus-1-dev \
+ && echo "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-22 main" >> /etc/apt/sources.list.d/llvm.list \
+ && apt-get update && apt-get install -y --no-install-recommends clang-22 lld-22 llvm-22 && rm -rf /var/lib/apt/lists/*
