@@ -49,6 +49,8 @@ void ResetActor(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook reset_actor{0x821D1378, ResetActor};
 
+uint32_t before_fight = 0;  // ticks since all stood at the start: for a replay to begin like its fight
+
 // To the place where the fight starts: (fight, actor).
 extern Hook to_start;
 void ToStart(PPCContext& __restrict ctx, uint8_t* base) {
@@ -57,7 +59,7 @@ void ToStart(PPCContext& __restrict ctx, uint8_t* base) {
     if (actor < 2 || id_of(memory.get(fight + kActorsToo + actor * 4)) < 2) to_start.game(ctx, base);
     if (actor != 7 || partners.empty()) return;
     for (int id = 0; id < count(); ++id) target[id] = id ^ 1;
-    wanted[0] = wanted[1] = -1, falls[0] = falls[1] = false;
+    wanted[0] = wanted[1] = -1, falls[0] = falls[1] = false, before_fight = 0;
     const Vec from = get_vec(memory, memory.get(fight + kActors) + 0x30), to = get_vec(memory, memory.get(fight + kActors + 4) + 0x30);
     const float across = to.x - from.x, along = to.z - from.z, distance = std::max(std::hypot(across, along), 0.01f) / 4.0f;
     for_partners(memory, [&](Partner& partner) {
@@ -100,7 +102,7 @@ void ValuesToStart(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook values_to_start{0x821FBA90, ValuesToStart};
 
-constexpr uint32_t kPicture = 0x8264C35C, kMostPictures = 18000;  // of the fight, counted
+constexpr uint32_t kPicture = 0x8264C35C;  // of the fight, counted
 
 void choose_targets(const Memory& memory) {
     for (int id = 0; id < count(); ++id) {
@@ -134,7 +136,6 @@ void choose_acting(const Memory& memory) {
         distance[size_t(id)] = with_player ? 0 : std::min(from(0), from(1)), crowd_by_distance.push_back(id);
     }
     std::ranges::sort(crowd_by_distance, {}, [&](int id) { return std::pair(distance[size_t(id)], id); });
-    static uint32_t before_fight = 0;
     const uint32_t picture = memory.get(kPicture), now = picture ? picture : ++before_fight;
     const auto turn = [&](int id) { return int(now % kTurns) == (target[target[id]] == id ? std::min(id, target[id]) : id) / 2 % kTurns; };
     for (size_t i = kNear; i < crowd_by_distance.size(); ++i) acts[size_t(crowd_by_distance[i])] = turn(crowd_by_distance[i]);
@@ -145,11 +146,12 @@ template <typename Work>
 void one_by_one(const Memory& memory, Work work) {
     const bool both = target[0] == 1 && target[1] == 0;
     if (both) work(-1, nullptr);
-    for (int id = both ? 2 : 0; id < count(); ++id) {
-        if (!there(id) || !acts[size_t(id)]) continue;
-        const Pair pair(memory, id, target[id]);
+    Pair pair(memory);
+    in_pairs(both ? 2 : 0, [&](int id) {
+        if (!there(id) || !acts[size_t(id)]) return;
+        pair.next(id, target[id]);
         work(id, &partners[size_t(id < 2 ? id : id - 2)]);  // a side's own fighter borrows from the first partner of its side
-    }
+    });
 }
 
 // The computer's players think: (players).
@@ -176,7 +178,7 @@ Hook think{0x82258520, Think};
 // The player of a side goes to the next opponent with left or right of the D-pad, which the game then does not see.
 void change_target(const Memory& memory, uint32_t side) {
     const uint32_t input = memory.get(fight_of(memory) + kInputs + side * 4), pressed = input + 0x20, picture = memory.get(kPicture);
-    if (const auto it = kept.chosen[side].find(picture); replays(memory) && it != kept.chosen[side].end()) wanted[side] = it->second;
+    if (const auto it = kept.chosen[side].find(picture); replays(memory) && it != kept.chosen[side].end() && it->second < count()) wanted[side] = it->second;
     if (memory.get(input + 0x2D4) != 1) return;
     const uint32_t held = memory.get(pressed) & (pad::kLeft | pad::kRight), fresh = held & ~std::exchange(arrows[side], held);
     memory.set(pressed, memory.get(pressed) & ~held);
@@ -255,7 +257,7 @@ void ReadInputs(PPCContext& __restrict ctx, uint8_t* base) {
         call(read_inputs, ctx, base, {fight});
         memory.set(other, before);
         if (partner && !again) {
-            pressed.resize(picture + 1);
+            pressed.resize(picture + 1, pressed.empty() ? 0 : pressed.back());  // one of a crowd does not act in every picture
             std::memcpy(&pressed[picture], place, 8);
         }
         if (partner) std::memcpy(place, &of_side, 8);
@@ -390,6 +392,7 @@ void NewEffect(PPCContext& __restrict ctx, uint8_t* base) {
 extern Hook new_effect, new_effect_too;
 Hook new_effect{0x82246BF0, NewEffect<&new_effect>}, new_effect_too{0x82242548, NewEffect<&new_effect_too>};
 
+extern Hook move_effect, draw_effect;
 template <Hook* hook>
 void EachEffect(PPCContext& __restrict ctx, uint8_t* base) {
     const Memory memory{base};
@@ -397,10 +400,12 @@ void EachEffect(PPCContext& __restrict ctx, uint8_t* base) {
     if (number >= made_by.size()) return hook->game(ctx, base);
     const int one = id_of(made_by[number][0]), other = id_of(made_by[number][1]);
     if (!there(one) || !there(other)) return hook->game(ctx, base);
+    // One that is not to be seen needs nobody in place: the game looks at that first.
+    const uint32_t state = memory.get(ctx.r3.u32 + 708);
+    if (hook == &draw_effect && ((state & 0x804) || !(state & 0x400) || !(memory.get(ctx.r3.u32 + 820) & 4))) return hook->game(ctx, base);
     const Pair pair(memory, one, other);
     hook->game(ctx, base);
 }
-extern Hook move_effect, draw_effect;
 Hook move_effect{0x8224BA00, EachEffect<&move_effect>}, draw_effect{0x8224C950, EachEffect<&draw_effect>};
 
 // An effect gets a signal, and hands it on to those that came out of it: (list, number, which one). With a crowd the store of effects is often full. The game

@@ -28,6 +28,7 @@
 #include "pc_menu.h"
 #include "photo_mode.h"
 #include "second_looks.h"
+#include "skinning.h"
 #include "small_pictures.h"
 #include "space_film.h"
 #include "select_fighters.h"
@@ -1246,7 +1247,7 @@ void SelectionDone() { selection_done = true; }
 
 bool InstallHooks(const GameCode& code) {
     std::vector<Hook*> hooks(std::begin(all), std::end(all));
-    for (const auto more : {WorldEffectHooks(), ClipCameraHooks(), PhotoModeHooks(), SpaceFilmHooks(), Fps120Hooks(), FormExtrasHooks(), ModelExtrasHooks(), EffectPackHooks(), MovesetEventHooks(), SecondLookHooks(), AuraHooks(), CharacterSelectHooks(), SmallPictureHooks(), SelectFightersHooks(), CharacterListHooks(), UltimateItemHooks(), CustomSetHooks(), GiantHooks(), TagTeamHooks(), tag_team::FightHooks()}) hooks.insert(hooks.end(), more.begin(), more.end());
+    for (const auto more : {WorldEffectHooks(), ClipCameraHooks(), PhotoModeHooks(), SpaceFilmHooks(), Fps120Hooks(), FormExtrasHooks(), ModelExtrasHooks(), EffectPackHooks(), MovesetEventHooks(), SecondLookHooks(), AuraHooks(), CharacterSelectHooks(), SmallPictureHooks(), SelectFightersHooks(), CharacterListHooks(), UltimateItemHooks(), CustomSetHooks(), GiantHooks(), SkinningHooks(), TagTeamHooks(), tag_team::FightHooks()}) hooks.insert(hooks.end(), more.begin(), more.end());
     for (Hook* hook : hooks) {
         const GameHook* place = code.hooks;
         while (place->address && place->address != hook->address) place++;

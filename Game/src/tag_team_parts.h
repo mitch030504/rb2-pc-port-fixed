@@ -4,11 +4,13 @@
 #include <array>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "hook.h"
 #include "pc_menu.h"
 #include "tag_team.h"
+#include "tag_team_replay.h"
 
 namespace tag_team {
 
@@ -54,17 +56,10 @@ inline uint32_t own[2] = {}, first[2] = {};  // the sides' own fighters, now and
 constexpr int kMost = 2 * kRoyale;
 inline int target[kMost], wanted[2] = {-1, -1};  // whom each one fights, and whom the players chose
 inline uint32_t arrows[2];                       // left and right as the players hold them
-// What the game does not keep of a fight for its replay, by picture: what each partner presses, and whom the players choose.
-// shortcut: only of the last fight and not in a saved replay, such a one is shown without partners later; a file next to the game's own would lift it
-struct Kept {
-    uint32_t seed = 0;
-    int mode = 0;
-    std::vector<std::vector<uint64_t>> pressed;
-    std::map<uint32_t, int> chosen[2];
-};
-inline Kept kept;
+inline Kept kept;                                // of the last fight, or of the replay that is shown
 constexpr uint32_t kSeed = 0xC;  // in the setup: another one for each fight
 inline bool replays(const Memory& memory) { return memory.get(memory.get(kFlags) + 0x2C) & 8; }
+bool knows_replay(const Memory& memory);  // what is shown is the fight in kept
 inline std::map<uint32_t, std::string> called;   // the characters' names
 inline std::array<uint32_t, 2> names[kMost];                 // what shows the name, picture and attacks of each one
 inline bool falls[2] = {};                       // the side's own fighter lies there beaten, a partner takes its place
@@ -117,12 +112,13 @@ inline bool stands(const Memory& memory, int id) { return there(id) && health_of
 inline uint32_t action_of(const Memory& memory, int id) { return memory.get(fighter_of(id) + 0xB90); }
 inline bool in_scene(const Memory& memory, int id) { return action_of(memory, id) - 0xA9 < 2; }  // an attack with its own cameras, or the one it hits
 
-// Puts two fighters into the places of their sides, for the game to see one against one.
+// Puts two fighters into the places of their sides, for the game to see one against one. The next two can follow without a way back in between.
 struct Pair {
-    Pair(const Memory& memory, int one, int other) : memory(memory) {
-        std::copy_n(in_place, 2, before);
+    explicit Pair(const Memory& memory) : memory(memory) { std::copy_n(in_place, 2, before); }
+    Pair(const Memory& memory, int one, int other) : Pair(memory) { next(one, other); }
+    void next(int one, int other) {
         put(memory, uint32_t(one) & 1, std::max(one - 2, -1));
-        if (other >= 0) put(memory, uint32_t(other) & 1, std::max(other - 2, -1));
+        put(memory, ~uint32_t(one) & 1, other >= 0 ? std::max(other - 2, -1) : before[~one & 1]);  // without an opponent: who was there
     }
     ~Pair() {
         for (uint32_t side = 0; side < 2; ++side) put(memory, side, before[side]);
@@ -138,15 +134,26 @@ constexpr int kNear = 10, kTurns = 4;
 inline std::array<bool, kMost> acts;
 inline std::vector<int> crowd_by_distance;  // the nearest first
 
+// All partners from a number on, those who fight each other one after the other: to put them in place is a good part of the work.
+template <typename Work>
+inline void in_pairs(int from, Work work) {
+    std::array<bool, kMost> done{};
+    for (int id = from; id < count(); ++id) {
+        if (std::exchange(done[size_t(id)], true)) continue;
+        work(id);
+        if (const int other = target[id]; other >= from && target[other] == id && !std::exchange(done[size_t(other)], true)) work(other);
+    }
+}
+
 template <typename Work>
 inline void for_partners(const Memory& memory, Work work, bool only_acting = false) {
-    for (auto& partner : partners)
-        if (partner.state == Partner::kLive) {
-            const int id = id_of(partner.fighter);
-            if (only_acting && !acts[size_t(id)]) continue;
-            const Pair pair(memory, id, target[id]);
-            work(partner);
-        }
+    Pair pair(memory);
+    in_pairs(2, [&](int id) {
+        Partner& partner = partners[size_t(id) - 2];
+        if (partner.state != Partner::kLive || (only_acting && !acts[size_t(id)])) return;
+        pair.next(id, target[id]);
+        work(partner);
+    });
 }
 
 inline bool rounds = false;  // the game lets all eight actors do one thing after the other

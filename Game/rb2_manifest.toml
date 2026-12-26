@@ -7,10 +7,61 @@ game_root = "assets"
 file_path = "assets/default.xex"
 out_directory_path = "generated/default"
 includes = []
+# Registers in local variables, which the compiler can keep in the processor's own ones: the game's code runs much faster. Not skip_lr: hooks ask who called.
+ctr_as_local = true
+xer_as_local = true
+reserved_as_local = true
+cr_as_local = true
+non_argument_as_local = true
+non_volatile_as_local = true
 
 [entrypoint.functions]
 # Reached only by a jump from another function, so the analysis takes it for a part of that one.
 0x82228868 = {}
+# These read registers that whoever called them has set, against the rules (rexglue codegen lists them), so they get those of their caller.
+0x824F8198 = { share_registers = true }
+0x82506508 = { share_registers = true }
+0x82509838 = { share_registers = true }
+0x82509CC0 = { share_registers = true }
+0x82536520 = { share_registers = true }
+0x82540640 = { share_registers = true }
+0x825808D8 = { share_registers = true }
+0x82580F10 = { share_registers = true }
+0x825A0710 = { share_registers = true }
+0x825A14C0 = { share_registers = true }
+0x825A1838 = { share_registers = true }
+0x825A3DE8 = { share_registers = true }
+0x825A4948 = { share_registers = true }
+0x825A6FC8 = { share_registers = true }
+0x825A7340 = { share_registers = true }
+0x825A7460 = { share_registers = true }
+0x825A7578 = { share_registers = true }
+0x825A76E8 = { share_registers = true }
+0x825A7828 = { share_registers = true }
+0x825A79D0 = { share_registers = true }
+0x825A7DC0 = { share_registers = true }
+0x825C1068 = { share_registers = true }
+0x825C2048 = { share_registers = true }
+0x825C2690 = { share_registers = true }
+0x825C2BE8 = { share_registers = true }
+0x825C3150 = { share_registers = true }
+0x825C34F8 = { share_registers = true }
+0x825C37B8 = { share_registers = true }
+0x825C3A20 = { share_registers = true }
+0x825C4B28 = { share_registers = true }
+0x825D51F8 = { share_registers = true }
+0x825D5340 = { share_registers = true }
+0x825D5598 = { share_registers = true }
+0x825D56E8 = { share_registers = true }
+0x825D5958 = { share_registers = true }
+0x825D5AB8 = { share_registers = true }
+0x825D5D68 = { share_registers = true }
+0x825D6158 = { share_registers = true }
+0x825ECB70 = { share_registers = true }
+0x825ED618 = { share_registers = true }
+0x825EDE10 = { share_registers = true }
+# And this one for a hook, which looks at r24 and r27 of the caller (GetGlow in src/second_looks.cpp).
+0x8212F928 = { share_registers = true }
 
 # Here the game asks whether a number is that of a character, that is below 100. Its tables get rows for the characters that mods add,
 # so these comparisons get another limit (see gamecode/game_code.cpp). Many others look the same, but are about a side or a place.

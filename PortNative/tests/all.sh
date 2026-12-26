@@ -28,4 +28,5 @@ run "effects from Sparking! ZERO" "$out/check_sz_effects"
 run "effects of this port's original" "$out/check_own_effects"
 run "controllers" "$out/check_pad"
 run "120 FPS" "$out/check_fps120"
+run "partners of a saved replay" "$out/check_tag_replay"
 exit $status

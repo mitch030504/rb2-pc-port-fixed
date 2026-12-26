@@ -4,14 +4,18 @@
 
 #include <rex/kernel/heap.h>
 #include <rex/kernel/thread_state.h>
+#include <rex/logging/log_category.h>
 
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "mods.h"
 #include "pc_menu.h"
 #include "world_draw.h"
 
@@ -243,10 +247,13 @@ void more_rows(const PPCContext& ctx, uint8_t* base) {
     }
 }
 
-// Only fights from the Battle menu, with a team: not online, not a replay, not the Galaxy mode, not a Single Battle.
+// How many fight at once: a replay has as many as its fight had.
+int mode(const Memory& memory) { return replays(memory) && knows_replay(memory) ? kept.mode : TagTeam(); }
+
+// Only fights from the Battle menu, with a team: not online, not the replay of an ordinary fight, not the Galaxy mode, not a Single Battle.
 bool team_battle(const Memory& memory) {
     const uint32_t setup = setup_of(memory);
-    if (replays(memory) && (kept.seed != memory.get(setup + kSeed) || kept.mode != TagTeam())) return false;
+    if (replays(memory) && !knows_replay(memory)) return false;
     return wide && !memory.get(setup + 0x10) && std::max(memory.get(setup + 0x5AC), memory.get(setup + 0xBE8 + 0x5AC)) > 1;
 }
 // How many of a team fight at once.
@@ -254,7 +261,7 @@ uint32_t team_size(const Memory& memory) {
     // shortcut: the smaller team counts for both, partners of the larger one stay out; a list with empty places would lift it
     const uint32_t setup = setup_of(memory);
     if (!team_battle(memory)) return 1;
-    return std::min({memory.get(setup + 0x5AC), memory.get(setup + 0xBE8 + 0x5AC), TagTeam() > 3 ? kRoyaleTeam : uint32_t(TagTeam()), rows(memory) > kRows ? 3u : 2u});
+    return std::min({memory.get(setup + 0x5AC), memory.get(setup + 0xBE8 + 0x5AC), mode(memory) > 3 ? kRoyaleTeam : uint32_t(mode(memory)), rows(memory) > kRows ? 3u : 2u});
 }
 uint32_t ask_for(const PPCContext& ctx, uint8_t* base, uint32_t side, uint32_t member) {
     const Memory memory{base};
@@ -267,7 +274,7 @@ bool load_files(const PPCContext& ctx, uint8_t* base) {
     const Memory memory{base};
     if (!partners.empty()) return true;  // a fight again
     if (asked.empty()) {
-        if (team_size(memory) > 1 && TagTeam() < 4) more_rows(ctx, base);
+        if (team_size(memory) > 1 && mode(memory) < 4) more_rows(ctx, base);
         for (uint32_t member = 1; member < team_size(memory); ++member)
             for (uint32_t side = 0; side < 2; ++side) asked.push_back(ask_for(ctx, base, side, member));
     }
@@ -416,7 +423,7 @@ bool load(const PPCContext& ctx, uint8_t* base) {
         std::ranges::fill(target, 0);  // those of the fight before may not be there yet
         for (uint32_t side = 0; side < 2; ++side) own[side] = first[side] = memory.get(fight + kActors + side * 4);
         members = team_size(memory);
-        if (members > 1 && TagTeam() < 4) more_rows(ctx, base);
+        if (members > 1 && mode(memory) < 4) more_rows(ctx, base);
         for (uint32_t member = 1; member < members; ++member)
             for (uint32_t side = 0; side < 2; ++side) partners.push_back({side, member, (member == 1 ? 6 : 4) + side});
         for (size_t i = 0; i < partners.size(); ++i) {
@@ -450,7 +457,7 @@ bool load(const PPCContext& ctx, uint8_t* base) {
         partner.state = Partner::kLive;
         return false;
     }
-    if (TagTeam() > 3 && team_battle(memory) && held.empty()) make_crowd(ctx, base);
+    if (mode(memory) > 3 && team_battle(memory) && held.empty()) make_crowd(ctx, base);
     return true;
 }
 
@@ -461,8 +468,8 @@ void Loading(PPCContext& __restrict ctx, uint8_t* base) {
     const auto there = [&](uint32_t side) { return int(memory.get(side_setup(memory, side) + 0xE18)) >= 0; };
     const uint32_t step = memory.get(ctx.r3.u32 + 0x2C);
     if (step == 1) asked.clear();
-    if (TagTeam() > 1 && ready == 5 && (step == 2 || step == 3) && !load_files(ctx, base)) return;  // the flight over the map comes next
-    if (TagTeam() > 1 && step - ready < 2 && there(0) && there(1) && !load(ctx, base)) return;
+    if (mode(memory) > 1 && ready == 5 && (step == 2 || step == 3) && !load_files(ctx, base)) return;  // the flight over the map comes next
+    if (mode(memory) > 1 && step - ready < 2 && there(0) && there(1) && !load(ctx, base)) return;
     hook->game(ctx, base);
 }
 extern Hook loading, names_loading;
@@ -470,11 +477,13 @@ Hook loading{0x82233F60, Loading<&loading, 6>}, names_loading{0x822317C0, Loadin
 
 void with_crowd(const Memory& memory, const Hook& method, const PPCContext& ctx) {
     constexpr uint32_t kFirstMethod = 0x820D0FC0 + 0x28;  // that one all do
-    for (size_t i = (members - 1) * 2; i < partners.size(); ++i)
-        if (const uint32_t fighter = partners[i].fighter; acts[i + 2] && (memory.get(kFirstMethod) == method.address || (base_byte(memory, fighter + kShown) & 1))) {
-            const Duel duel(memory, fighter);
-            call(method, ctx, memory.base, {fighter});
-        }
+    Pair pair(memory);
+    in_pairs(int(members) * 2, [&](int id) {
+        const uint32_t fighter = fighter_of(id);
+        if (!acts[size_t(id)] || (memory.get(kFirstMethod) != method.address && !(base_byte(memory, fighter + kShown) & 1))) return;
+        pair.next(id, target[id]);
+        call(method, ctx, memory.base, {fighter});
+    });
 }
 template <Hook* hook>
 void Method(PPCContext& __restrict ctx, uint8_t* base) {
@@ -512,7 +521,7 @@ void ListForms(PPCContext& __restrict ctx, uint8_t* base) {
     const Memory memory{base};
     const uint32_t list = ctx.r3.u32;
     list_forms.game(ctx, base);
-    if (!team_battle(memory) || (team_size(memory) < 2 && TagTeam() < 4)) return;
+    if (!team_battle(memory) || (team_size(memory) < 2 && mode(memory) < 4)) return;
     constexpr uint32_t kFusions = 124, kMateOf = 156;
     for (uint32_t i = 0; i < 4; ++i) memory.set(list + kFusions + i * 4, ~0u), memory.set(list + kMateOf + i * 4, ~0u);
 }
@@ -603,7 +612,34 @@ void EndBattle(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook end_battle{0x8218DFF0, EndBattle};
 
-Hook* const all[] = {&draw_item, &move_skeletons, &move_bodies, &use_effects, &use_files, &take_memory, &new_fighter, &new_part_1, &new_part_2, &new_part_3, &new_part_4, &new_input,
+// The game saves a replay: (menu, place). Its partners get a file of their own for that place.
+uint64_t pads_of(const Memory& memory, uint32_t pads) {  // a number made of what both sides pressed
+    constexpr uint32_t kPadsSize = 0x46510;
+    uint64_t sum = 0xCBF29CE484222325;
+    for (uint32_t i = 0; i < kPadsSize; ++i) sum = (sum ^ memory.base[pads + i]) * 0x100000001B3;
+    return sum;
+}
+extern Hook save_replay;
+void SaveReplay(PPCContext& __restrict ctx, uint8_t* base) {
+    constexpr uint32_t kHead = 0x60, kPadsInFile = 0x1AE0;  // the file has the start of the setup, and then what was pressed
+    const Memory memory{base};
+    const uint32_t saved = memory.get(memory.get(ctx.r3.u32 + 48) + 4), place = ctx.r4.u32;
+    const std::filesystem::path file = GetUltimateFile("replays") / (std::to_string(place + 1) + ".txt");
+    std::error_code error;
+    std::filesystem::remove(file, error);  // of the replay that was there before
+    if (kept.mode > 1 && kept.seed == memory.get(saved + kHead + kSeed)) {
+        std::filesystem::create_directories(file.parent_path(), error);
+        std::ofstream out(file);
+        kept.names = called;
+        write(out, kept, pads_of(memory, saved + kPadsInFile));
+        out.close();
+        if (!out) REXLOG_WARN("the partners of this replay cannot be saved");
+    }
+    save_replay.game(ctx, base);
+}
+Hook save_replay{0x8211B6D8, SaveReplay};
+
+Hook* const all[] = {&save_replay, &draw_item, &move_skeletons, &move_bodies, &use_effects, &use_files, &take_memory, &new_fighter, &new_part_1, &new_part_2, &new_part_3, &new_part_4, &new_input,
     &new_camera, &new_display, &new_sound, &new_computer, &load_character, &use_character, &change_character, &link, &unlink, &release_character,
     &new_pool, &fight_again, &change_form, &change_form_too, &loading, &names_loading, &end_battle, &stop_sounds, &empty_effects, &end_input,
     &end_fighter, &end_sound, &end_computer, &free_memory, &method_821B5D88, &method_821B08F0, &method_821B5E98, &method_821B5ED0, &method_821B0928,
@@ -612,6 +648,24 @@ Hook* const all[] = {&draw_item, &move_skeletons, &move_bodies, &use_effects, &u
     &method_821B0798, &method_821B90A8, &method_821B0808, &begin, &begin_now, &list_forms, &clear_effects};
 
 }  // namespace
+
+bool tag_team::knows_replay(const Memory& memory) {
+    static uint32_t looked = 0;  // for the files of this fight
+    if (!replays(memory)) return looked = 0, false;
+    const uint32_t setup = setup_of(memory), seed = memory.get(setup + kSeed);
+    if (std::exchange(looked, seed) != seed) {
+        const uint64_t pads = pads_of(memory, setup + 0x3500);
+        std::error_code error;
+        for (const auto& entry : std::filesystem::directory_iterator(GetUltimateFile("replays"), error)) {
+            std::ifstream in(entry.path());
+            if (auto found = read(in, seed, pads, kRoyale)) {
+                kept = std::move(*found), called.merge(kept.names);
+                break;
+            }
+        }
+    }
+    return kept.seed == seed;
+}
 
 // True when there is room for another character. The game also keeps the last form of each fighter: those go first.
 bool tag_team::room(const PPCContext& ctx, uint8_t* base) {
