@@ -309,7 +309,7 @@ public sealed class MainWindow : Window
 		internalResolutions = list;
 		if (LauncherEnvironment.IsNative)
 		{
-			list.Insert(0, new ResolutionOption(960u, 540u, "540p, for weak graphics cards  ·  0.75×  ·  960 × 540"));
+			list.Insert(0, new ResolutionOption(960u, 540u, "qHD 540p  ·  0.75×  ·  960 × 540"));
 			list.Add(new ResolutionOption(5120u, 2880u, "5K  ·  4×  ·  5120 × 2880"));
 		}
 		num = 4;

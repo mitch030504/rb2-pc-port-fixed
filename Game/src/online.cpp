@@ -560,10 +560,35 @@ ASK(EndReceive, 823F66B8) {  // (socket, overlapped, got, wait, how)
     const std::lock_guard guard(lock);
     if (const auto it = receives.find(overlapped); it != receives.end()) true_sender(memory, it->second);
 }
+// After 10 seconds without news, or 12 without the keys of the other player in a fight, the game says that the opponent has left. It counts ticks for that. A busy PC
+// that loads a stage can be silent for longer, so it takes 30 seconds by the clock. (where it counts, how many are too many)
+void wait_longer(const Memory& memory, uint32_t ticks, uint32_t most) {
+    static std::map<uint32_t, Clock::time_point> last_news;  // only the game's main thread comes here
+    auto& news = last_news[ticks];
+    if (memory.get(ticks) <= 1) news = Clock::now();  // the tick with news can count too
+    else if (memory.get(ticks) >= most && Clock::now() - news < std::chrono::seconds(30)) memory.set(ticks, most - 1);
+}
+ASK(Hear, 82397648) {  // once a tick for every player at another PC: (connection)
+    OR_GAME(Hear);
+    wait_longer(memory, ctx.r3.u32 + 1508, 600);
+    ask_Hear.game(ctx, base);
+}
+ASK(WaitForKeys, 82388498) {  // once a tick in a fight: (what is waited for)
+    OR_GAME(WaitForKeys);
+    wait_longer(memory, ctx.r3.u32 + 28, 720);
+    ask_WaitForKeys.game(ctx, base);
+}
+ASK(SetLinks, 82452DA0) {  // when the game sets up its connections: (all links, player, which setting, its value, size)
+    OR_GAME(SetLinks);
+    // 9: how often a packet is repeated without an answer before a connection is closed (8 is the same while connecting). The game's 20 are over after 13 seconds,
+    // before the 30 of wait_longer.
+    if (ctx.r5.u32 == 9) memory.set(ctx.r6.u32, 100);
+    ask_SetLinks.game(ctx, base);
+}
 
 Hook* const all[] = {&ask_SignedIn, &ask_MayDo, &ask_WhoIs, &ask_NameOf, &ask_NumberOf, &ask_PluggedIn, &ask_ChanceBytes, &ask_OwnAddress, &ask_ToShort, &ask_ToLong, &ask_MachineOf, &ask_Connect, &ask_Connected,
                      &ask_SetContext, &ask_SetProperty, &ask_Create, &ask_JoinHere, &ask_JoinThere, &ask_LeaveHere, &ask_LeaveThere, &ask_Register, &ask_Begin, &ask_End, &ask_Leave, &ask_Look, &ask_LetKnow, &ask_Quality,
-                     &ask_EndQuality, &ask_Bind, &ask_CloseSocket, &ask_Send, &ask_SendParts, &ask_Receive, &ask_StartReceive, &ask_LastError, &ask_EndReceive};
+                     &ask_EndQuality, &ask_Bind, &ask_CloseSocket, &ask_Send, &ask_SendParts, &ask_Receive, &ask_StartReceive, &ask_LastError, &ask_EndReceive, &ask_Hear, &ask_WaitForKeys, &ask_SetLinks};
 
 }  // namespace
 
