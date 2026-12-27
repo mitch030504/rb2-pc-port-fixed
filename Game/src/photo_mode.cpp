@@ -10,6 +10,7 @@
 
 #include "pad.h"
 #include "pc_menu.h"
+#include "planet_destruction.h"
 #include "space_film.h"
 #include "tag_team.h"
 #include "world_draw.h"
@@ -412,6 +413,7 @@ extern Hook frame_start;
 void FrameStart(PPCContext& __restrict ctx, uint8_t* base) {
     const uint32_t program = ctx.r3.u32;
     frame_start.game(ctx, base);
+    PreparePlanetDestruction(base);
     photo.tick(ctx, Memory{base}, program);
 }
 Hook frame_start{0x823A4BA0, FrameStart};

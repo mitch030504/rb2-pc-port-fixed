@@ -13,6 +13,7 @@
 #include "own_sound.h"
 #include "pc_menu.h"
 #include "space_film.h"
+#include "tag_team.h"
 
 namespace {
 
@@ -67,32 +68,41 @@ Pictures read_pictures() {
     return pictures;
 }
 
-// Reads them in the background when they are first wanted. True once they can be drawn.
+// Reads them in the background once the effect is switched on: a fight of many leaves no memory for them. True once they can be drawn.
 std::array<uint32_t, kAllPictures> textures{};
+std::array<Texture, kAllPictures> made{};
+bool done = false, lent = false;
 bool ready(uint8_t* base) {
     static std::future<Pictures> reading;
-    static bool started = false, done = false;
-    if (done || !started) {
-        if (!started) reading = std::async(std::launch::async, read_pictures), started = true;
-        return textures[0];
-    }
-    if (reading.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return false;
-    done = true;
-    try {
-        const Pictures pictures = reading.get();
-        std::array<uint32_t, kAllPictures> made{};
-        for (int i = 0; i < kAllPictures; ++i) {
-            if (pictures[i].pixels.empty()) continue;
-            const Texture texture = new_texture(base, pictures[i].width, pictures[i].height, i < kPictures);
-            if (!texture.at && i >= kPictures) break;
-            if (!texture.at) throw std::runtime_error("no memory left");
-            std::memcpy(base + texture.pixels, pictures[i].pixels.data(), pictures[i].pixels.size());
-            made[i] = texture.at;
+    static Pictures pictures;  // stay for after a Battle Royale
+    static bool started = false;
+    static std::chrono::steady_clock::time_point next_try{};
+    if (!started) reading = std::async(std::launch::async, read_pictures), started = true;
+    if (done || lent) return textures[0];
+    if (reading.valid()) {
+        if (reading.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return false;
+        try {
+            pictures = reading.get();
+        } catch (const std::exception& error) {
+            REXLOG_WARN("Planet Destruction stays off: {}", error.what());
+            return done = true, false;
         }
-        textures = made;
-    } catch (const std::exception& error) {
-        REXLOG_WARN("Planet Destruction stays off: {}", error.what());
     }
+    const auto now = std::chrono::steady_clock::now();
+    if (now < next_try) return textures[0];
+    done = true;
+    for (int i = 0; i < kAllPictures; ++i) {
+        if (pictures[i].pixels.empty() || made[i].at) continue;
+        const Texture texture = new_texture(base, pictures[i].width, pictures[i].height, i < kPictures);
+        if (!texture.at) {
+            if (next_try == decltype(next_try){}) REXLOG_WARN("Planet Destruction waits for memory");
+            next_try = now + std::chrono::seconds(10), done = false;
+            break;
+        }
+        std::memcpy(base + texture.pixels, pictures[i].pixels.data(), pictures[i].pixels.size());
+        made[i] = texture;
+    }
+    if (made[kPictures - 1].at) std::ranges::transform(made, textures.begin(), &Texture::at);  // those of a mod may come later
     return textures[0];
 }
 
@@ -129,7 +139,7 @@ public:
             if (!PlanetDestruction() || mode == 7 || mode == 8 || !ready(base)) return;  // not online: it changes how long the attack takes
             attacker_ = action(0) == kUltimate ? 0 : 1;
             sound_ = {};
-            if (action(attacker_) == kUltimate) phase_ = wanted(memory) ? Phase::kWaits : Phase::kNot;
+            if (action(attacker_) == kUltimate) phase_ = FightsOther(attacker_) && wanted(memory) ? Phase::kWaits : Phase::kNot;
             return;
         }
         const uint32_t at = fighter(memory, attacker_);
@@ -372,6 +382,16 @@ void PlayEffect(PPCContext& __restrict ctx, uint8_t* base) {
     // A mod may lack a bank of sounds; the game would read from nothing.
     if (ctx.r4.u32 < 39 && !Memory{base}.get(ctx.r3.u32 + 16 + ctx.r4.u32 * 4)) return void(ctx.r3.s64 = -1);
     play_effect.game(ctx, base);
+}
+void LendPlanetMemory(bool lend) {
+    if (std::exchange(lent, lend) || !lend) return;
+    auto* const heap = rex::kernel::ThreadState::Get()->GetAddressSpace();
+    for (Texture& texture : made)
+        if (const Texture gone = std::exchange(texture, {}); gone.at) heap->SystemHeapFree(gone.pixels), heap->SystemHeapFree(gone.at);
+    if (std::exchange(textures, {})[0]) done = false;  // else the disc does not have them
+}
+void PreparePlanetDestruction(uint8_t* base) {
+    if (PlanetDestruction()) ready(base);
 }
 void TickPlanetDestruction(PPCContext& ctx, uint8_t* base) { scene.tick(ctx, base); }
 bool DrawPlanetDestruction(PPCContext& ctx, uint8_t* base, uint32_t list, const Camera& camera) { return scene.draw(ctx, base, list, camera); }

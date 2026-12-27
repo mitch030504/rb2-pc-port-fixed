@@ -12,6 +12,7 @@
 #include <rex/logging/log_category.h>
 
 #include "hook.h"
+#include "tag_team.h"
 
 namespace {
 
@@ -46,7 +47,7 @@ struct SecondLook {
     std::vector<Material> materials;
     std::vector<Picture> pictures;
 };
-SecondLook looks[2];
+SecondLook looks[kMostFighters];  // in Tag Team the fighters of a side take turns in its place
 
 struct Pixels {
     uint32_t at = 0, size = 0, shape = 0, format = 0;
@@ -180,14 +181,16 @@ void change(const Memory& memory, uint32_t side, SecondLook& look) {
 }  // namespace
 
 void SetSecondLook(const Memory& memory, uint32_t side, uint32_t model, bool on, float seconds) {
-    SecondLook& look = looks[side];
+    SecondLook& look = looks[InPlace(side)];
     if (look.model != model) put_back(memory, look), look.model = model;
     look.goal = on;
     look.step = seconds > 0 && seconds < 10 ? 1 / (seconds * 60) : 1;
 }
 
 void TickSecondLook(const Memory& memory, uint32_t side, uint32_t model) {
-    SecondLook& look = looks[side];
+    SecondLook& look = looks[InPlace(side)];
+    for (SecondLook& other : looks)
+        if (model && other.model == model && &other != &look) put_back(memory, other);  // of a partner in an earlier fight
     if (!look.model) return;
     if (look.model != model) return put_back(memory, look);
     if (look.part != look.goal) change(memory, side, look);

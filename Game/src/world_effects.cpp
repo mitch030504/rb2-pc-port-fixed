@@ -13,6 +13,7 @@
 #include "photo_mode.h"
 #include "planet_destruction.h"
 #include "space_film.h"
+#include "tag_team.h"
 #include "world_draw.h"
 #include <rex/logging/log_category.h>
 
@@ -530,11 +531,11 @@ struct View {
     float dark = 0;  // 1 in the dark of Raging Soul
 } first_view;
 
-// Once per view and tick of a fight, not during a pause.
+// Once per view and tick of a fight, not during a pause. In Tag Team each partner has a view too, and all but the first one's is not shown.
 extern Hook view_tick;
 void ViewTick(PPCContext& __restrict ctx, uint8_t* base) {
     const uint32_t view = ctx.r3.u32;
-    const bool first = Memory{base}.get(view) == 0;
+    const bool first = Memory{base}.get(view) == 0 && InPlace(0) == 0;
     view_tick.game(ctx, base);
     MovesetEvents(ctx, base, view);
     if (!first) return;
@@ -545,6 +546,7 @@ void ViewTick(PPCContext& __restrict ctx, uint8_t* base) {
         if (const uint32_t at = fighter(memory, player)) raging |= memory.get(at + 0x1450) == 2;
     first_view.dark = clamp01(first_view.dark + (raging ? 1 : -1) / 30.f);
     rain.tick(ctx, base, raging, first_view.eye, first_view.forward);
+    const Duel own(memory);
     for (auto& of_player : rocks) of_player.tick(ctx, base, first_view.eye, first_view.forward);
     if (!GetAuras().empty())
         for (uint32_t player = 0; player < 2; ++player) {

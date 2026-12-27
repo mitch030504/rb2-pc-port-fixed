@@ -54,7 +54,7 @@ struct Side {
     uint32_t ticks = 0, vanishing = 0;
     uint32_t clip = 0, phase = 0;
     struct {  // stays longer in the reaction to a hit
-        uint32_t ticks = 0, left = 0, frozen = 0, attack = 0;
+        uint32_t ticks = 0, left = 0, frozen = 0, attack = 0, attacker = 0;
         bool seen = false;
         float percent = -1, speed = 1, length = 24;  // of the reaction; its length in ticks
     } held;
@@ -63,13 +63,14 @@ struct Side {
         uint32_t action = 0;  // ends when the fighter does something else; 0: goes on
     } own[8];
 };
-Side sides[2];
+Side sides[kMostFighters];  // in Tag Team the fighters of a side take turns in its place
+Side& side_now(uint32_t side) { return sides[InPlace(side)]; }
 
 bool in_attack(uint32_t action) { return action - 0xA5 < 7; }
 
 // The place of a running effect of a moveset, or 0.
 uint32_t running(const Memory& memory, uint32_t side, uint32_t slot) {
-    const int32_t number = sides[side].own[slot].effect;
+    const int32_t number = side_now(side).own[slot].effect;
     const uint32_t effects = memory.get(0x8264C37C), list = effects ? memory.get(effects) : 0;
     if (number < 0 || number >= 128 || !list) return 0;
     const uint32_t at = list + uint32_t(number) * Effect::kSize;
@@ -79,7 +80,7 @@ uint32_t running(const Memory& memory, uint32_t side, uint32_t slot) {
 }
 
 void signal(const PPCContext& ctx, uint8_t* base, uint32_t side, uint32_t slot, uint32_t bit) {
-    if (running({base}, side, slot)) call(signal_effect, ctx, base, {Memory{base}.get(0x8264C37C), uint32_t(sides[side].own[slot].effect), bit});
+    if (running({base}, side, slot)) call(signal_effect, ctx, base, {Memory{base}.get(0x8264C37C), uint32_t(side_now(side).own[slot].effect), bit});
 }
 
 void begin_effect(const PPCContext& ctx, uint8_t* base, uint32_t side, uint32_t bone, uint32_t data, uint32_t action) {
@@ -105,7 +106,7 @@ void begin_effect(const PPCContext& ctx, uint8_t* base, uint32_t side, uint32_t 
     memory.set(room + 0x50, memory.get(0x820C56E4));  // as the game does it for its own
     const uint32_t made = call(start_effect, own, base, {kEffects[slot].bank, room, 0});
     RememberEffect(made);
-    sides[side].own[slot] = {int32_t(made), flags & 2 ? action : 0};
+    side_now(side).own[slot] = {int32_t(made), flags & 2 ? action : 0};
 }
 
 void move(const PPCContext& ctx, uint8_t* base, uint32_t fighter, float distance, bool start) {
@@ -118,7 +119,7 @@ void teleport(const PPCContext& ctx, uint8_t* base, uint32_t side, uint32_t figh
     const Memory memory{base};
     const uint32_t state = memory.get(fighter + Fighter::kPursuitState);
     if (!in_attack(memory.get(fighter + Fighter::kAction)) || !state) return;
-    Side& of = sides[side];
+    Side& of = side_now(side);
     const float given = data ? get_float(memory, data) : 0;
     if ((value & ~1u) == 2) {  // the game's effect of vanishing, for some ticks
         of.vanishing = value == 3 && given > 0 && given < 60 ? std::max(1u, uint32_t(given * 60 + .5f)) : 20;
@@ -135,20 +136,20 @@ void teleport(const PPCContext& ctx, uint8_t* base, uint32_t side, uint32_t figh
 void hold(const Memory& memory, uint32_t opponent, uint32_t attack, uint32_t data) {
     const uint32_t ticks = std::min(memory.get(data), 120u), frozen = memory.get(data + 4);
     if (!ticks) return;
-    auto& held = sides[opponent].held;
+    auto& held = side_now(opponent).held;
     if (!held.left) held = {};
     held.left = ticks == 1 ? 1 : std::max(ticks, held.left);  // 1 ends it
     held.frozen = ticks == 1 || frozen > 10 ? 0 : frozen;
-    held.attack = attack, held.ticks = 0, held.seen = false;
+    held.attack = attack, held.attacker = fighter(memory, opponent ^ 1), held.ticks = 0, held.seen = false;
 }
 
 void hold_on(const PPCContext& ctx, uint8_t* base, uint32_t side, uint32_t at) {
     constexpr uint32_t kMovement = 0x280, kSpeed = 0xA04, kHitStop = 0xA14;
     const Memory memory{base};
-    auto& held = sides[side].held;
+    auto& held = side_now(side).held;
     if (!held.left || !--held.left) return;
-    const uint32_t ticks = held.ticks++, attacker = fighter(memory, side ^ 1), action = memory.get(at + Fighter::kAction);
-    if (!attacker || memory.get(attacker + Fighter::kAction) != held.attack) return void(held = {});
+    const uint32_t ticks = held.ticks++, action = memory.get(at + Fighter::kAction);
+    if (!held.attacker || memory.get(held.attacker + Fighter::kAction) != held.attack) return void(held = {});
     if (action != 0x59 && action != 0x5A) {
         if (held.seen || ticks >= 4) held = {};
         return;
@@ -189,7 +190,7 @@ extern Hook triggers;
 void Triggers(PPCContext& __restrict ctx, uint8_t* base) {
     const uint32_t side = ctx.r3.u32, bits = ctx.r4.u32;
     triggers.game(ctx, base);
-    if (side < 2 && sides[side].triggers) Memory{base}.set(bits, Memory{base}.get(bits) | sides[side].triggers);
+    if (side < 2 && side_now(side).triggers) Memory{base}.set(bits, Memory{base}.get(bits) | side_now(side).triggers);
 }
 Hook triggers{0x8223F450, Triggers};
 
@@ -197,8 +198,8 @@ extern Hook effect_tick;
 void EffectTick(PPCContext& __restrict ctx, uint8_t* base) {
     const Memory memory{base};
     const uint32_t at = ctx.r3.u32, side = memory.get(at + Effect::kSource);
-    if (side < 2 && sides[side].trigger_bone >= 0 && (memory.get(at + Effect::kOf) & 3) == 1) {
-        memory.set(at + Effect::kBone, uint32_t(sides[side].trigger_bone));
+    if (side < 2 && side_now(side).trigger_bone >= 0 && (memory.get(at + Effect::kOf) & 3) == 1) {
+        memory.set(at + Effect::kBone, uint32_t(side_now(side).trigger_bone));
         memory.set(at + Effect::kFlags, memory.get(at + Effect::kFlags) | 0x10000);
     }
     effect_tick.game(ctx, base);
@@ -394,8 +395,8 @@ void MovesetEvents(const PPCContext& ctx, uint8_t* base, uint32_t view) {
     const Memory memory{base};
     const uint32_t side = memory.get(view), at = side < 2 ? fighter(memory, side) : 0;
     if (side > 1) return;
-    Side& of = sides[side];
-    if (!at) return void(of = {});
+    Side& of = side_now(side);
+    if (!at) return void(std::ranges::fill(sides, Side{}));
     const uint32_t action = memory.get(at + Fighter::kAction);
     of.triggers = 0, of.trigger_bone = -1;
     hold_on(ctx, base, side, at);

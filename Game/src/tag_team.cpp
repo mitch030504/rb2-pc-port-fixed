@@ -17,6 +17,7 @@
 
 #include "mods.h"
 #include "pc_menu.h"
+#include "planet_destruction.h"
 #include "world_draw.h"
 
 using namespace tag_team;
@@ -197,6 +198,7 @@ void give_back() {
         if (more[i]) memory_of(i > 0)->Release(std::exchange(more[i], 0));
     for (const Arena::Chunk& chunk : pictures.chunks) memory_of(true)->Release(chunk.start);
     pictures.chunks.clear(), pictures.console = true;
+    LendPlanetMemory(false);
 }
 
 extern Hook new_pool;
@@ -353,6 +355,7 @@ void set_rows(const Memory& memory, uint32_t pool, uint32_t count) { memory.set(
 
 // Battle Royale: the rest of each side are copies of its team, with the same files and a model of their own.
 void make_crowd(const PPCContext& ctx, uint8_t* base) {
+    LendPlanetMemory(true);
     const Memory memory{base};
     const uint32_t models = memory.get(memory.get(kBattle) + 0x34), unused = models + 0x18, used = models + 0xC;
     const auto model_at = [&](uint32_t place) { return models + 0x3C + place * 4; };
@@ -749,10 +752,17 @@ Duel::Duel(const Memory& memory, uint32_t fighter) : memory_(memory) {
     std::copy_n(in_place, 2, before_);
     put(memory, uint32_t(id) & 1, std::max(id - 2, -1)), put(memory, ~uint32_t(id) & 1, std::max(target[id] - 2, -1));
 }
+Duel::Duel(const Memory& memory) : memory_(memory), on_(!partners.empty()) {
+    std::copy_n(in_place, 2, before_);
+    for (uint32_t side = 0; on_ && side < 2; ++side) put(memory, side, -1);
+}
 Duel::~Duel() {
     if (on_)
         for (uint32_t side = 0; side < 2; ++side) put(memory_, side, before_[side]);
 }
+static_assert(kMostFighters == kMost);
+uint32_t InPlace(uint32_t side) { return in_place[side] < 0 ? side : uint32_t(in_place[side]) + 2; }
+bool FightsOther(uint32_t side) { return partners.empty() || target[InPlace(side)] == int(InPlace(side ^ 1)); }
 uint32_t CameraFighter(const Memory& memory, uint32_t camera) {
     for (const auto& partner : partners)
         if (partner.camera == camera) return partner.fighter;

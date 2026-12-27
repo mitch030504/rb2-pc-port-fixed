@@ -11,6 +11,7 @@ std::span<Hook* const> TagTeamHooks();
 class Duel {
 public:
     Duel(const Memory& memory, uint32_t fighter);
+    explicit Duel(const Memory& memory);  // both sides' own fighters
     ~Duel();
     Duel(const Duel&) = delete;
 
@@ -19,6 +20,12 @@ private:
     int before_[2];
     bool on_;
 };
+
+// Who is in the place of a side now: 0 and 1 are the sides' own fighters, partners have the numbers after them. Without Tag Team it is the side.
+constexpr uint32_t kMostFighters = 100;
+uint32_t InPlace(uint32_t side);
+// Whether the one in the place of this side fights the one in the other place.
+bool FightsOther(uint32_t side);
 
 // The fighter that a camera follows, or 0.
 uint32_t CameraFighter(const Memory& memory, uint32_t camera);
