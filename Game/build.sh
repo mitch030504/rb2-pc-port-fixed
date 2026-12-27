@@ -28,7 +28,8 @@ else
 fi
 "$engine" build -t rb2-build - < Containerfile
 ENGINE=$engine MSVC_ROOT=$msvc graphics/build.sh $system
-"$engine" run --rm --security-opt label=disable -v "$PWD/..:/rb2" "${mount[@]}" -w /rb2/Game rb2-build bash -c "
+# As the owner of this folder: with Docker everything would belong to root otherwise. (With Podman that owner is root in the container.)
+"$engine" run --rm --security-opt label=disable -v "$PWD/..:/rb2" "${mount[@]}" -w /rb2/Game rb2-build bash -c 'exec setpriv --reuid "$(stat -c %u /rb2)" --regid "$(stat -c %g /rb2)" --clear-groups bash -c "$0"' "
     ${game:+sdk/linux-amd64/bin/rexglue codegen &&}
     cmake -S . -B $out -G Ninja -DCMAKE_BUILD_TYPE=Release $options &&
     ninja -C $out -j${JOBS:-$(nproc)} ${game:+&& JOBS=${JOBS:-$(nproc)} gamecode/build.sh $system $out}"

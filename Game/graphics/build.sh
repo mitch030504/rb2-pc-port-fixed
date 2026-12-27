@@ -21,5 +21,5 @@ fi
     echo '#include <objbase.h>' > /names/ObjBase.h; echo '#include <sdkddkver.h>' > /names/SDKDDKVer.h
     cmake -S . -B /out -G Ninja -DCMAKE_BUILD_TYPE=Release $options -DCMAKE_C_FLAGS='$flags -march=x86-64-v2' -DCMAKE_CXX_FLAGS='$flags -march=x86-64-v2' \
         -DCMAKE_CXX_STANDARD=23 -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON -DREXGLUE_BUILD_TESTS=OFF
-    cmake --build /out -j ${JOBS:-$(nproc)} --target $target; cp out/$file /game/graphics/"
+    cmake --build /out -j ${JOBS:-$(nproc)} --target $target; cp out/$file /game/graphics/; chown --reference=/game /game/graphics/$(basename $file)"
 mv "$(basename $file)" $to/; echo "$now" > "$done"
