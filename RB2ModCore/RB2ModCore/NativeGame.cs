@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Text;
 
 namespace RB2ModCore;
 
@@ -42,6 +43,27 @@ public static class NativeGame
 	}
 
 	public static ProcessStartInfo Start(string root) => new(Program(root)!, ["--app.root=" + root]) { WorkingDirectory = root, UseShellExecute = false };
+
+	/// <summary>Writes ~ for the player's home folder in the logs of games that have ended: logs go into bug reports, and that folder often has the player's name.</summary>
+	public static void HideHome(string root, string home)
+	{
+		string logs = Path.Combine(root, "logs");
+		if (home.Length < 2 || !Directory.Exists(logs)) return;
+		string name = Encoding.Latin1.GetString(Encoding.UTF8.GetBytes(home));  // Latin-1 keeps every byte of the log as it is
+		foreach (string log in Directory.GetFiles(logs, "*.log"))
+		{
+			try
+			{
+				string text = File.ReadAllText(log, Encoding.Latin1);
+				string hidden = text.Replace(name + "/", "~/").Replace(name + "\\", "~\\");
+				if (hidden != text) File.WriteAllText(log, hidden, Encoding.Latin1);
+			}
+			catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+			{
+				// in use or read-only: the next time
+			}
+		}
+	}
 
 	/// <summary>Writes these settings to rb2.toml. What else is in there stays: the game's own settings screen saves there too.</summary>
 	public static void Save(string root, IEnumerable<KeyValuePair<string, object>> settings)

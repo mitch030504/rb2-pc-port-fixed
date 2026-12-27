@@ -76,6 +76,10 @@ public static class SelfTest
 			string backup = RB2ModCore.NativeGame.UnlockAll(text, true)!;
 			Check(File.ReadAllText(Path.Combine(backup, "1", "2", "DB_SAVE")) == "mine" && File.ReadAllText(save) == "mine" && File.ReadAllText(Path.Combine(text, "rb2.toml")).Contains("unlock_all = true"), "unlock all: the save is copied and the game told");
 			Check(RB2ModCore.NativeGame.Saves(text).Length == 1, "unlock all: a copy does not count as a save");
+			string log = Path.Combine(Directory.CreateDirectory(Path.Combine(text, "logs")).FullName, "rb2.log");
+			File.WriteAllText(log, "from '/Users/Zoë/rb2/a.so' and '/Users/Zoë\\b', not '/Users/Zoë2/c' ü");
+			RB2ModCore.NativeGame.HideHome(text, "/Users/Zoë");
+			Check(File.ReadAllText(log) == "from '~/rb2/a.so' and '~\\b', not '/Users/Zoë2/c' ü", "logs without the home folder");
 			string fullName = Directory.CreateDirectory(Path.Combine(text, "downloads")).FullName;
 			byte[] array = new byte[4] { 1, 2, 3, 4 };
 			string zipSha = Convert.ToHexString(SHA256.HashData(array));

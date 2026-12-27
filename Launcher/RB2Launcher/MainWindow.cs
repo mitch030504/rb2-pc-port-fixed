@@ -390,6 +390,7 @@ public sealed class MainWindow : Window
 				RefreshInstallState();
 				RunInstallTestIfAsked();
 				CheckForUpdates();
+				HideHomeInLogs();
 			};
 			Closed += (object? _, EventArgs _) =>
 			{
@@ -1806,6 +1807,7 @@ public sealed class MainWindow : Window
 				{
 					Hide();
 					await process.WaitForExitAsync();
+					HideHomeInLogs();
 				}
 				Close();
 			}
@@ -1817,6 +1819,8 @@ public sealed class MainWindow : Window
 			}
 		}
 	}
+
+	private static void HideHomeInLogs() => RB2ModCore.NativeGame.HideHome(LauncherEnvironment.InstallRoot, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
 
 	private async Task OpenModManager()
 	{
