@@ -32,7 +32,7 @@ inline uint32_t choice_of(const Memory& memory, uint32_t side, uint32_t member) 
 struct Partner {
     uint32_t side, member, slot;  // slot: its place among the game's eight actors
     uint32_t helper = 0;          // who has that place without Tag Team
-    enum { kNone, kLoading, kLive } state = kNone;
+    enum { kNone, kLoading, kLive, kAbsent } state = kNone;  // absent: its team is smaller than the other one
     bool waits = false;           // its side's own fighter begins to fuse with it: nobody hits it meanwhile, and it does nothing new
     uint32_t left = 0;            // when it left the fight to fuse, in ticks
     uint32_t fighter = 0, input = 0, camera = 0, display = 0, sound = 0, computer = 0, key = 0;
@@ -46,7 +46,7 @@ struct Partner {
     bool crowd() const { return like >= 0; }
 };
 inline std::vector<Partner> partners;
-inline uint32_t members = 1;  // of each team in the fight, without the crowd
+inline uint32_t members = 1;  // of the larger team in the fight, without the crowd
 inline std::vector<uint32_t> held;  // what keeps the files of the crowd
 inline uint32_t shown = 0, unshown = 0;  // two that stand for the crowd as it is drawn: one is there, the other is not
 inline std::vector<uint32_t> asked;  // files of the partners to come

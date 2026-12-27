@@ -256,13 +256,15 @@ bool team_battle(const Memory& memory) {
     if (replays(memory) && !knows_replay(memory)) return false;
     return wide && !memory.get(setup + 0x10) && std::max(memory.get(setup + 0x5AC), memory.get(setup + 0xBE8 + 0x5AC)) > 1;
 }
-// How many of a team fight at once.
-uint32_t team_size(const Memory& memory) {
-    // shortcut: the smaller team counts for both, partners of the larger one stay out; a list with empty places would lift it
-    const uint32_t setup = setup_of(memory);
+// How many of a side's team fight at once. In Battle Royale the smaller team counts for both, for the crowd fills them up.
+uint32_t side_size(const Memory& memory, uint32_t side) {
     if (!team_battle(memory)) return 1;
-    return std::min({memory.get(setup + 0x5AC), memory.get(setup + 0xBE8 + 0x5AC), mode(memory) > 3 ? kRoyaleTeam : uint32_t(mode(memory)), rows(memory) > kRows ? 3u : 2u});
+    const uint32_t size = memory.get(side_setup(memory, side) + 0x5AC), other = memory.get(side_setup(memory, side ^ 1) + 0x5AC), most = rows(memory) > kRows ? 3 : 2;
+    if (mode(memory) > 3) return std::min({size, other, kRoyaleTeam, most});
+    // A replay has no more than its fight had: up to 1.9.1 the smaller team counted for both.
+    return std::min({size, uint32_t(mode(memory)), most, replays(memory) ? std::max(uint32_t(kept.pressed.size() / 2), 1u) : most});
 }
+uint32_t team_size(const Memory& memory) { return std::max(side_size(memory, 0), side_size(memory, 1)); }
 uint32_t ask_for(const PPCContext& ctx, uint8_t* base, uint32_t side, uint32_t member) {
     const Memory memory{base};
     return call(load_character, ctx, base, {loader_of(memory), 0, side, choice_of(memory, side, member)});
@@ -276,7 +278,7 @@ bool load_files(const PPCContext& ctx, uint8_t* base) {
     if (asked.empty()) {
         if (team_size(memory) > 1 && mode(memory) < 4) more_rows(ctx, base);
         for (uint32_t member = 1; member < team_size(memory); ++member)
-            for (uint32_t side = 0; side < 2; ++side) asked.push_back(ask_for(ctx, base, side, member));
+            for (uint32_t side = 0; side < 2; ++side) asked.push_back(member < side_size(memory, side) ? ask_for(ctx, base, side, member) : ~0u);
     }
     return std::ranges::all_of(asked, [&](uint32_t key) { return files_ready(memory, key); });
 }
@@ -428,13 +430,14 @@ bool load(const PPCContext& ctx, uint8_t* base) {
             for (uint32_t side = 0; side < 2; ++side) partners.push_back({side, member, (member == 1 ? 6 : 4) + side});
         for (size_t i = 0; i < partners.size(); ++i) {
             set_up(ctx, base, partners[i]);
+            if (partners[i].member >= side_size(memory, partners[i].side)) partners[i].state = Partner::kAbsent;
             if (i < asked.size() && asked[i] != ~0u) partners[i].key = asked[i], partners[i].state = Partner::kLoading;
         }
         asked.clear();
     }
     for (size_t i = 0; i < partners.size(); ++i) {
         auto& partner = partners[i];
-        if (partner.state == Partner::kLive) continue;
+        if (partner.state == Partner::kLive || partner.state == Partner::kAbsent) continue;
         if (partner.state == Partner::kNone) {
             // A fight again: the game put the last models of the sides' own fighters aside, and only clears them away in a fight.
             if (!room(ctx, base)) return call(clear_aside, ctx, base, {memory.get(memory.get(kBattle) + 0x34)}), false;

@@ -49,6 +49,9 @@ void ResetActor(PPCContext& __restrict ctx, uint8_t* base) {
 }
 Hook reset_actor{0x821D1378, ResetActor};
 
+// Whom it faces when there is nobody else: the one with its own number, or the other side's own fighter if that one is not there.
+int opposite(int id) { return there(id ^ 1) ? id ^ 1 : (id & 1) ^ 1; }
+
 uint32_t before_fight = 0;  // ticks since all stood at the start: for a replay to begin like its fight
 
 // To the place where the fight starts: (fight, actor).
@@ -58,7 +61,7 @@ void ToStart(PPCContext& __restrict ctx, uint8_t* base) {
     const uint32_t fight = ctx.r3.u32, actor = ctx.r4.u32;
     if (actor < 2 || id_of(memory.get(fight + kActorsToo + actor * 4)) < 2) to_start.game(ctx, base);
     if (actor != 7 || partners.empty()) return;
-    for (int id = 0; id < count(); ++id) target[id] = id ^ 1;
+    for (int id = 0; id < count(); ++id) target[id] = opposite(id);
     wanted[0] = wanted[1] = -1, falls[0] = falls[1] = false, before_fight = 0;
     const Vec from = get_vec(memory, memory.get(fight + kActors) + 0x30), to = get_vec(memory, memory.get(fight + kActors + 4) + 0x30);
     const float across = to.x - from.x, along = to.z - from.z, distance = std::max(std::hypot(across, along), 0.01f) / 4.0f;
@@ -106,12 +109,13 @@ constexpr uint32_t kPicture = 0x8264C35C;  // of the fight, counted
 
 void choose_targets(const Memory& memory) {
     for (int id = 0; id < count(); ++id) {
+        if (!there(target[id])) target[id] = opposite(id);  // it has no model, also for one who lies there beaten
         if (!stands(memory, id) || in_scene(memory, id)) continue;
         constexpr uint32_t kHurt = 0x25;  // the first action of one that is hit
         if (id < 2 && wanted[id] >= 0 && action_of(memory, id) < kHurt && stands(memory, wanted[id])) target[id] = wanted[id];
         if (stands(memory, target[id])) continue;
         float best = 1e9f;
-        target[id] = id ^ 1;
+        target[id] = opposite(id);
         for (int other = (id & 1) ^ 1; other < count(); other += 2) {
             if (!stands(memory, other)) continue;
             const Vec from = get_vec(memory, fighter_of(id) + 0x30), to = get_vec(memory, fighter_of(other) + 0x30);
